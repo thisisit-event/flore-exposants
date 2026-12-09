@@ -14,7 +14,11 @@
   // ------------------------------------------------------------------ Supabase
   function apiSupabase() {
     var client = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'flore-exposants-session' }
+      auth: {
+        persistSession: true, autoRefreshToken: true, detectSessionInUrl: false,
+        // Sessions séparées : l'admin et l'espace exposant peuvent être ouverts en même temps dans le même navigateur
+        storageKey: /\/admin\//.test(location.pathname) ? 'flore-admin-session' : 'flore-exposants-session'
+      }
     });
 
     async function rpc(nom, params) {
