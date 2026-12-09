@@ -1,0 +1,327 @@
+# FLORE 2027 · Espace exposant · Consignes de construction
+
+À placer à la racine d'un **nouveau dépôt GitHub, séparé du site principal** (par exemple `flore-exposants`), sous le nom `CONSIGNES.md`, et à référencer depuis `CLAUDE.md` avec la ligne :
+`Pour l'espace exposant, lire et suivre CONSIGNES.md (fait foi).`
+
+Le site principal (flore-festival.fr) n'est **pas touché**. L'espace exposant vit dans son propre dépôt et à sa propre adresse : `https://exposants.flore-festival.fr`.
+
+---
+
+## 0. Pour Claude Code : comment travailler
+
+1. Lis tout ce fichier avant d'écrire du code.
+2. Propose à Morgan un plan court (10 lignes maximum) : structure des fichiers, mise en ligne, ce que tu crées dans Supabase. Attends son accord.
+3. Construis par étapes (section 12), en testant chaque étape avant la suivante.
+4. Site **statique** (HTML, CSS, JavaScript), sans framework lourd ni étape de compilation obligatoire. La bibliothèque `@supabase/supabase-js` est chargée par CDN avec une version exacte.
+5. Ce fichier fait foi. Si une demande de Morgan le contredit, signale-le et demande confirmation avant de changer.
+
+---
+
+## 1. Le partage des rôles (important)
+
+| Où | Qui | Ce qui s'y fait |
+|---|---|---|
+| Ce dépôt, dans VS Code | Claude Code | La **structure** : pages, connexion, formulaires, envoi de fichiers, structure de la base (migrations SQL), sécurité |
+| Supabase | (la base) | Comptes, fiches, options, produits, documents, demandes, fichiers |
+| claude.ai (chat du projet FLORE) | Claude, avec le connecteur Supabase | La **gestion au quotidien** : créer les exposants, lire les fiches, valider les documents, répondre aux demandes, suivre les options, préparer les factures Pennylane, mettre à jour le tableau de bord |
+
+Conséquences :
+- Les **noms de tables et de champs** ci-dessous sont un contrat avec Claude dans claude.ai : les garder stables, lisibles, en français.
+- Tout changement de **structure** de la base passe par une migration de ce dépôt (`supabase/migrations/`). Claude dans claude.ai ne modifie que les **données**.
+- Créer un exposant doit pouvoir se faire par un simple `insert` dans la table `exposants` (aucune étape manuelle dans l'interface Supabase), pour que Claude le fasse depuis le chat.
+
+---
+
+## 2. Le contexte
+
+- **FLORE** : festival sans gluten et sans lactose, 1re édition, **samedi 17 avril 2027, 11h-22h**, Ainterexpo, Bourg-en-Bresse.
+- **Organisateur** : MG Entertainment (association loi 1901). Contact : contact@flore-festival.fr.
+- **Objectif** : chaque exposant a **son compte** et remplit sa fiche en ligne (communication, produits, documents, logistique, options, demandes) jusqu'à la date de verrouillage. FLORE voit tout.
+- **Hors périmètre** : paiement en ligne et facturation. Les devis et factures sont faits dans **Pennylane** ; l'outil indique seulement leur état.
+
+---
+
+## 3. L'offre exposant (règles métier)
+
+- **Un seul format pour tous** : emplacement de **3 m de façade × 3 m**, présenté comme **3 × 2 m de stand + une bande arrière de 1 × 3 m** pour le stock et la préparation.
+- **Prix unique** : 99 € HT (valeur dans `parametres.prix_ticket_ht`, modifiable), pour le Jardin des Saveurs, la Boutique Flore et les food trucks. TVA 20 %.
+- **Rien d'autre n'est inclus** : ni structure, ni raidisseur, ni enseigne, ni éclairage, ni mobilier, ni électricité. Le panneau au nom de l'exposant fourni par FLORE dépend de `parametres.panneau_inclus` (vrai par défaut).
+- **Options** au choix de l'exposant (catalogue, section 6), avec un prix HT fixé par FLORE.
+- **Facturation en deux fois (dans Pennylane)** :
+  - facture 1 en janvier 2027 : le ticket. Payée, elle confirme la place ;
+  - facture 2 après la date de verrouillage : les options figées.
+- **Date de verrouillage : 15 mars 2027, 23h59 (heure de Paris)**, modifiable dans `parametres`. Avant : l'exposant modifie tout. Après : lecture seule, **sauf les demandes**.
+- **Espaces** : `jardin` (Jardin des Saveurs, hall A, on mange sur place, 100 % sans gluten et sans lactose), `boutique` (Boutique Flore, hall B, vente à emporter, sans gluten et/ou sans lactose), `foodtruck` (100 % sans gluten et sans lactose), `cocon` (espace bien-être, interventions).
+- **Remboursement** (texte des CGV, aucune logique dans l'outil) : faute de l'exposant (fausse déclaration, pièces non fournies, manquement le jour J), aucun remboursement. Refus par FLORE sans faute de l'exposant : ticket remboursé, hors options déjà engagées.
+
+---
+
+## 4. L'accès : de vrais comptes, connexion par code e-mail
+
+### Principe
+- Pas de mot de passe. L'exposant saisit son adresse e-mail, reçoit un **code à 6 chiffres**, le saisit, et il est connecté (Supabase Auth, `signInWithOtp` puis `verifyOtp` avec `type: 'email'`).
+- La session reste ouverte sur son appareil (rafraîchissement automatique de supabase-js). Bouton « Se déconnecter ».
+- **Seules les adresses connues peuvent se connecter** : celles listées dans `exposants.emails_acces` ou dans `admins`. Une adresse inconnue reçoit le message neutre « Cette adresse n'est pas reconnue. Écrivez-nous à contact@flore-festival.fr. » sans en dire plus.
+  - Mise en place : Auth Hook **« Before User Created »** (fonction Postgres) qui refuse toute adresse absente de ces deux listes. La création du compte se fait alors à la première connexion, sans action de l'administration.
+  - Le lien entre le compte et l'exposant se fait par l'e-mail du jeton de connexion (`auth.jwt() ->> 'email'`, comparé en minuscules à `emails_acces`).
+- Un exposant peut avoir **jusqu'à 3 adresses d'accès** (par exemple le gérant et un associé).
+
+### Les e-mails de connexion (SMTP Infomaniak)
+- Supabase envoie le code via le **SMTP personnalisé** de la boîte `contact@flore-festival.fr` chez Infomaniak : hôte `mail.infomaniak.com`, port 465 (SSL), expéditeur « FLORE Festival ».
+- **Le mot de passe SMTP est saisi par Morgan lui-même** dans le tableau de bord Supabase (Authentication, SMTP Settings). Il n'apparaît jamais dans le dépôt, dans le code ni dans une conversation.
+- Modèle d'e-mail « Magic Link » à remplacer par un e-mail de **code** (variable `{{ .Token }}`), en français, sans emoji ni tiret long :
+  - Objet : « Votre code de connexion FLORE »
+  - Texte : « Bonjour, voici votre code pour accéder à votre espace exposant FLORE : {{ .Token }}. Il est valable 15 minutes. Si vous n'avez rien demandé, ignorez ce message. L'équipe FLORE »
+- Durée de validité du code : 15 minutes. Relever la limite d'envoi d'e-mails par heure dans Supabase (au moins 100).
+- Vérifier avec Morgan que le domaine flore-festival.fr a bien ses enregistrements SPF et DKIM chez Infomaniak (sinon les codes partent en indésirables).
+- **Aucun autre e-mail automatique** dans cette version : seulement le code de connexion.
+
+### Administration
+- Même connexion par code, réservée aux adresses de la table `admins` (Morgan et le comité).
+- Rôles : `admin` (tout) et `comite` (voit tout, modifie seulement les exposants qui lui sont attribués, répond aux demandes).
+
+---
+
+## 5. La sécurité (impératif)
+
+- **Le dépôt est public.** Ne jamais y mettre : la clé `service_role`, un mot de passe (dont celui du SMTP), ni aucune donnée d'exposant, même un exemple réel. Seules l'URL du projet et la clé **anon** (publishable) de Supabase peuvent être dans le code client.
+- **RLS activé sur toutes les tables.** Le rôle `anon` n'a **aucun** accès aux tables.
+- **Les exposants n'écrivent jamais directement dans les tables.** Tout passe par des fonctions Postgres `SECURITY DEFINER`, appelées par le rôle `authenticated`, qui retrouvent l'exposant à partir de l'e-mail du compte connecté, vérifient la date de verrouillage et ne touchent **que** ses lignes :
+  - `espace_lire()` : renvoie toute la fiche de l'exposant connecté en JSON (stand, options avec prix, produits, documents, logistique, demandes, paramètres utiles) ;
+  - `espace_enregistrer(p_section text, p_donnees jsonb)` : met à jour une section, refusé après verrouillage, n'accepte que les champs autorisés pour l'exposant (jamais `etape`, `facture_*`, `couleur_conformite`, `membre_comite`, `note_interne`, `numero_emplacement`) ;
+  - `espace_demande(p_texte text)` : ajoute une demande, toujours autorisé.
+- Fixer `search_path` dans chaque fonction `SECURITY DEFINER`. Limiter la taille des textes (5 000 caractères maximum).
+- **Administration** : politiques RLS pour `authenticated` dont l'e-mail est dans `admins`. Un membre `comite` ne modifie que les exposants où `membre_comite` = son e-mail.
+- **Fichiers** : bucket Storage **privé** `exposants`, chemin `<exposant_id>/<type>/<fichier>`. Politiques Storage : l'exposant connecté lit et envoie seulement dans son dossier (et n'envoie plus après verrouillage) ; les admins lisent tout. Affichage par URL signée de courte durée.
+- Limites du bucket : 10 Mo par fichier, types autorisés `application/pdf`, `image/jpeg`, `image/png`, `image/heic`, `image/heif`.
+
+---
+
+## 6. Les données (Supabase)
+
+Projet Supabase sur l'**offre Pro**, région **Europe (Paris, eu-west-3)**. Noms en français, sans accents, en minuscules. Tous les enregistrements ont `cree_le` et `maj_le` (timestamptz, `maj_le` mis à jour par trigger).
+
+### `parametres` (une seule ligne)
+`date_verrouillage` (timestamptz, défaut 2027-03-15 23:59 Europe/Paris), `prix_ticket_ht` (numeric, 99), `tva` (numeric, 0.20), `panneau_inclus` (bool, true), `texte_infos_pratiques` (text), `cgv_url` (text).
+
+### `admins`
+`email` (pk, minuscules), `nom`, `role` (`admin` | `comite`).
+
+### `exposants`
+- `id` (uuid), `slug` (text, unique, même identifiant que le tableau de bord de Claude, par exemple `wibon-eada2`).
+- Accès : `emails_acces` (text[], 1 à 3 adresses en minuscules, index GIN). Une même adresse ne peut appartenir qu'à un seul exposant (contrainte vérifiée par trigger).
+- Identité : `nom_affiche`, `raison_sociale`, `statut_juridique`, `siret`, `tva_intra`, `responsable`, `email` (adresse de contact principale), `telephone`, `adresse_facturation`, `ville`.
+- Stand : `espace` (`jardin` | `boutique` | `foodtruck` | `cocon` | null), `numero_emplacement` (text, attribué par FLORE, visible par l'exposant seulement une fois rempli).
+- Suivi FLORE : `etape` (`appele` | `devis_envoye` | `signe` | `paye` | `fiche_recue` | `conforme` | `refuse` | `desiste`), `facture_ticket` (`a_faire` | `envoyee` | `payee`), `facture_options` (`a_faire` | `envoyee` | `payee`), `couleur_conformite` (`vert` | `orange` | `rouge` | null, calculée, section 8), `membre_comite` (email), `note_interne` (jamais visible par l'exposant), `derniere_connexion` (timestamptz).
+- Communication : `texte_court` (max 300), `texte_long` (max 800), `instagram`, `site`, `facebook`.
+- Logistique : `equipe` (jsonb, liste de 2 à 4 `{prenom, nom}`), `vehicules` (jsonb, liste de 1 ou 2 `{type, plaque}`), `materiel_apporte` (text), `arrivee` (`vendredi_14_18` | `samedi_7_9`), `heure_arrivee_precise` (text), `tel_jour_j`.
+- Produits (niveau stand) : `atelier_partage` (bool, « votre atelier travaille aussi avec du blé ou du gluten »), `analyse_ou_certification` (bool).
+- Engagements : `declaration_honneur` (bool), `declaration_le` (timestamptz), `cgv_acceptees` (bool).
+
+### `options_catalogue`
+`code` (pk), `libelle`, `categorie` (`electricite` | `eau` | `froid` | `separation` | `mobilier`), `prix_ht` (numeric, **null tant que Morgan ne l'a pas fixé** : l'option est alors masquée côté exposant), `cout_ht` (numeric, interne, jamais montré à l'exposant), `unite` (`forfait` | `jour` | `piece`), `quantite_max`, `actif` (bool), `ordre`.
+
+Contenu initial (coûts Ainterexpo en cours de confirmation, prix exposant à fixer par Morgan, donc `prix_ht` null au départ) :
+
+| code | libellé | catégorie | coût HT | unité |
+|---|---|---|---|---|
+| elec_1kw | Électricité 1 kW (bloc partagé) | electricite | 40 | forfait |
+| elec_4kw | Électricité 4 kW | electricite | 162 | forfait |
+| elec_8_15kw | Électricité de 8 à 15 kW | electricite | 223 | forfait |
+| eau_froide | Point d'eau froide (évier et raccordement) | eau | 140 | forfait |
+| eau_chaude | Point d'eau chaude et froide (évier, cumulus, raccordement) | eau | 217 | forfait |
+| froid_vitrine | Vitrine ou armoire réfrigérée | froid | 108 | jour |
+| paravent | Paravent autoportant | separation | null | piece |
+| table | Table 1,80 × 0,80 m | mobilier | 10 | piece |
+| chaise | Chaise | mobilier | 2 | piece |
+| mange_debout | Mange-debout | mobilier | 37 | piece |
+| tabouret | Tabouret haut | mobilier | 28 | piece |
+| comptoir | Comptoir 1 m | mobilier | 85 | piece |
+
+Ce contenu initial n'est pas une donnée d'exposant : il peut être dans une migration (`seed`).
+
+### `exposant_options`
+`exposant_id`, `option_code`, `quantite` (int ≥ 1), `prix_ht_fige` (rempli au verrouillage), clé unique (`exposant_id`, `option_code`).
+
+### `produits`
+`id`, `exposant_id`, `nom`, `sans_gluten` (bool), `sans_lactose` (bool), `vegan` (bool), `source` (`certifie_afdiag` | `emballe_mention` | `fait_maison`), `allergenes` (text[], parmi les 14 : gluten, crustaces, oeufs, poissons, arachides, soja, lait, fruits_a_coque, celeri, moutarde, sesame, sulfites, lupin, mollusques), `frais` (bool, à conserver au froid), `ordre`.
+
+### `documents`
+`id`, `exposant_id`, `type` (`assurance` | `kbis` | `logo` | `photo` | `etiquette` | `presentoir` | `hygiene` | `certification` | `autre`), `chemin` (Storage), `nom_original`, `taille`, `format`, `etat` (`recu` | `valide` | `a_refaire`), `commentaire_flore`, `valide_jusqu_au` (date, pour l'assurance).
+
+### `demandes`
+`id`, `exposant_id`, `texte`, `statut` (`recue` | `en_cours` | `repondue`), `reponse`, `repondu_par`, `repondu_le`.
+
+### `journal`
+`id`, `exposant_id`, `qui` (`exposant` | email admin | `claude`), `action`, `section`, `details` (jsonb), `le`. Chaque enregistrement (exposant, admin ou Claude) y écrit une ligne : Claude s'en sert pour savoir ce qui a changé depuis son dernier passage.
+
+### Vue `vue_suivi`
+Une ligne par exposant : slug, nom, espace, étape, couleur, factures, nombre d'options, documents reçus ou validés, demandes ouvertes, dernière connexion, dernière modification. Lecture admin seulement.
+
+---
+
+## 7. Les écrans exposant (`https://exposants.flore-festival.fr`)
+
+Français, vouvoiement, ton chaleureux et simple. **Aucun emoji, aucun tiret long ou moyen** dans les textes. Montants en HT, TTC indiqué à côté. Pensé d'abord pour le téléphone. `<meta name="robots" content="noindex">` sur toutes les pages.
+
+0. **Connexion** : « Votre espace exposant FLORE ». Champ e-mail, bouton « Recevoir mon code », puis champ code à 6 chiffres. Lien « Je n'ai pas reçu le code » (renvoi après 60 secondes, et rappel de regarder les indésirables).
+1. **Accueil** : « Bonjour <prénom>, voici votre espace FLORE ». Barre de progression : réservation, communication, produits, documents, logistique. En haut, ce qui reste à faire avec la date limite (« Il vous reste 2 éléments avant le 15 mars »).
+2. **Mon stand** : son espace et le format (3 × 2 m + bande arrière de 1 m). Les options du catalogue avec leur prix et la quantité. Le total estimé HT et TTC (ticket + options). L'état des factures. Message : « Les options sont facturées après le 15 mars. Vous pouvez les modifier jusque-là. »
+3. **Ma communication** : nom affiché, texte court (300 caractères, compteur), texte long (800), Instagram, site. Envoi du logo et de **4 photos au maximum**. Aperçu de la carte telle qu'elle apparaîtra sur le site.
+4. **Mes produits** : liste de produits (ajouter, modifier, supprimer), et pour chacun les cases sans gluten, sans lactose, vegan, la provenance, les allergènes (14 cases), « à conserver au froid ». Question unique pour le stand : atelier partagé. Envoi des photos d'étiquettes et d'une photo de présentoir. Case de **déclaration sur l'honneur** (texte section 9), obligatoire pour passer l'étape.
+   - Alerte bloquante : un produit annoncé sans gluten avec un atelier partagé, sans analyse ni certification, n'est pas accepté. Afficher : « Avec un atelier partagé, ce produit ne peut pas être annoncé sans gluten, sauf analyse ou certification. »
+   - Alerte : au Jardin des Saveurs et en food truck, chaque produit doit être sans gluten **et** sans lactose.
+5. **Mes documents** : assurance responsabilité civile valable le 17 avril 2027, Kbis de moins de 6 mois, et selon les cas une attestation d'hygiène (Jardin et food truck) ou une certification. État de chaque pièce : reçue, validée, à refaire (avec le commentaire FLORE).
+6. **Ma logistique** : équipe (2 à 4 personnes, pour les badges), véhicule et plaque, matériel apporté, créneau d'arrivée (vendredi 16 avril 14h-18h ou samedi 17 avril 7h-9h), téléphone joignable le jour J.
+7. **Mes demandes** : bouton « Poser une question ou faire une demande », liste avec statut et réponse. Toujours ouvert, même après le verrouillage.
+8. **Infos pratiques** : règles (section 9), horaires, CGV (lien), contact par e-mail. **Aucun numéro de téléphone de FLORE affiché.**
+
+Après la date de verrouillage : bandeau « Votre fiche est verrouillée depuis le 15 mars. Pour toute modification, faites une demande. » Tous les champs passent en lecture seule.
+
+**Envoi de fichiers** :
+- Formats acceptés : PDF, JPG, PNG, HEIC (photos d'iPhone). 10 Mo maximum par fichier.
+- Les images sont **réduites dans le navigateur avant l'envoi** (2 000 px maximum sur le plus grand côté, JPEG qualité 0,8). Les HEIC sont convertis en JPEG dans le navigateur (bibliothèque `heic2any` par CDN, version exacte) ; si la conversion échoue, le fichier part tel quel s'il fait moins de 10 Mo.
+- Les PDF ne sont pas modifiés. Au-delà de 10 Mo : message « Ce fichier dépasse 10 Mo. Envoyez une version plus légère ou une photo de chaque page. »
+- Afficher la progression et un message clair en cas d'erreur.
+
+**Enregistrement** : bouton « Enregistrer » par section, avec un message de confirmation. Ne rien perdre si l'exposant quitte la page en cours de saisie (brouillon local dans le navigateur, effacé après enregistrement).
+
+---
+
+## 8. La conformité : calcul de la couleur
+
+Calculée à chaque enregistrement (fonction ou trigger), stockée dans `exposants.couleur_conformite` :
+- **rouge** : espace `jardin` ou `foodtruck` (cuisine sur place) ;
+- sinon **orange** : au moins un produit `fait_maison`, ou `atelier_partage` = vrai, ou au moins un produit `frais` ;
+- sinon **vert** : produits certifiés ou emballés avec la mention, rien au frais, atelier non partagé ;
+- null tant qu'aucun produit n'est déclaré.
+
+Usage pour le comité : vert = vérification rapide (étiquettes) ; orange = étiquettes des ingrédients à risque, chaîne du froid ; rouge = échange approfondi, hygiène, poste de cuisine.
+
+---
+
+## 9. Les textes à afficher
+
+**Déclaration sur l'honneur** (case à cocher) :
+« Je certifie l'exactitude de mes déclarations (sans gluten, sans lactose, allergènes, conservation au froid). Je m'engage à respecter les règles de vente de FLORE et je reste responsable de mes produits, couverts par mon assurance. Je sais qu'une fausse déclaration ou un manquement grave entraîne le retrait des produits concernés ou l'exclusion, sans remboursement. »
+
+**Règles de vente (Infos pratiques)** :
+1. Ce qui est annoncé sans gluten l'est vraiment : jamais de mention « peut contenir des traces de gluten ».
+2. Un produit présenté déballé (sous cloche ou vitrine fermée, servi à la pince) est sans gluten et sans lactose. Sinon, il reste emballé.
+3. Chaque produit affiche ses mentions (sans gluten, sans lactose) et ses allergènes.
+4. Au Jardin des Saveurs et en food truck, tout est sans gluten et sans lactose, avec un plan de travail et une friteuse dédiés.
+5. Produits frais : votre propre froid (ou l'option vitrine), thermomètre visible, 4 °C maximum.
+6. Une pince par produit, mains lavées ou gel avant de servir.
+7. Contrôle le jour J entre 9h et 11h : un produit non déclaré ne se vend pas. Une erreur se corrige, une tromperie entraîne l'exclusion.
+8. Présentation : nappe unie blanche ou naturelle jusqu'au sol, aucun carton visible, un seul kakémono ou une seule bâche (classés M1, 2,5 m de haut au maximum).
+9. Pas de vente de boissons sur les stands (réservée à la buvette de l'association).
+10. Présence de 11h à 22h, sans démontage avant la fermeture.
+
+Ne jamais écrire que tout le festival est « 100 % sans gluten et sans lactose » : seuls le Jardin des Saveurs et les food trucks le sont. On écrit « sans lactose », jamais « sans lait ». On parle de « demande d'inscription », jamais de « candidature ».
+
+---
+
+## 10. L'administration (`/admin/`)
+
+Priorité plus basse que l'espace exposant : la gestion courante se fait surtout depuis claude.ai. L'administration sert à Morgan et au comité pour consulter et agir vite.
+
+- **Liste** des exposants : nom, espace, étape, couleur, factures, membre du comité, dernière connexion, dernière modification. Filtres par couleur, étape, espace et membre. Recherche.
+- **Fiche détaillée** : tout ce que l'exposant a rempli, ses documents (aperçu par URL signée), et les actions :
+  - changer l'étape, l'état des factures, la couleur (forçable), le membre du comité, le numéro d'emplacement ;
+  - modifier les adresses d'accès ;
+  - valider un document ou le marquer « à refaire », avec un commentaire ;
+  - répondre aux demandes ;
+  - note interne.
+  - Toute confirmation se fait dans la page (pas de `confirm()` du navigateur).
+- **Créer un exposant** : nom, adresses d'accès, téléphone, espace, slug (proposé à partir du nom). Aucun e-mail n'est envoyé : Morgan prévient l'exposant lui-même (« connectez-vous sur exposants.flore-festival.fr avec cette adresse »).
+- **Catalogue des options** : modifier libellés, prix HT, actif ou non.
+- **Paramètres** : date de verrouillage, textes, lien des CGV.
+- **Exports CSV** :
+  - options commandées (commande groupée à Ainterexpo et facture 2 dans Pennylane) : exposant, option, quantité, prix HT ;
+  - badges : exposant, prénom, nom ;
+  - parking : exposant, véhicule, plaque, créneau d'arrivée ;
+  - liste complète.
+- **Demandes** : boîte commune des demandes non répondues, tous exposants confondus.
+
+---
+
+## 11. Le style et la mise en ligne
+
+**Style**
+- Reprendre la charte du site principal si elle est définie. Sinon : fond crème `#FAF8F3`, cartes blanches, texte bleu nuit `#163657`, accent vert anis `#D9ED4D`, titres en Poppins, texte en Inter.
+- Fond clair et sobre, même si l'appareil est en mode sombre.
+- Gros boutons, lisible sur téléphone, accessible (contrastes, libellés, navigation au clavier).
+
+**Mise en ligne**
+- **GitHub Pages** sur ce dépôt séparé, domaine personnalisé `exposants.flore-festival.fr` (fichier `CNAME` dans le dépôt, HTTPS forcé).
+- Chez Infomaniak (DNS de flore-festival.fr) : un enregistrement `CNAME` `exposants` vers `<compte-github>.github.io`. Morgan l'ajoute ; donne-lui la valeur exacte.
+- Dans Supabase (Authentication, URL Configuration) : Site URL `https://exposants.flore-festival.fr`.
+- Navigation : pages HTML séparées ou routes par `#` (GitHub Pages ne gère pas les routes côté serveur).
+
+---
+
+## 12. Les étapes de construction
+
+1. **Base Supabase** : tables, triggers `maj_le`, RLS, fonctions `espace_*`, Auth Hook « Before User Created », bucket privé et ses politiques, catalogue initial des options. Migrations versionnées dans `supabase/migrations/`, **sans aucune donnée d'exposant**.
+2. **Connexion par code** : écran de connexion, modèle d'e-mail, réglages SMTP (Morgan saisit le mot de passe), test avec l'adresse de Morgan.
+3. **Espace exposant** : lecture de la fiche, puis chaque section l'une après l'autre.
+4. **Fichiers** : envoi avec réduction des images et conversion HEIC, affichage par URL signée.
+5. **Verrouillage** et alertes de conformité.
+6. **Administration** minimale, exports et boîte des demandes.
+7. **Mise en ligne** sur exposants.flore-festival.fr.
+8. **Tests** (section 13) avec un exposant fictif « Test FLORE », supprimé avant l'ouverture.
+
+---
+
+## 13. Les tests obligatoires avant l'ouverture
+
+- Une adresse absente de `emails_acces` et de `admins` ne peut pas créer de compte ni recevoir de code exploitable.
+- L'exposant A ne peut lire ni modifier aucune donnée de l'exposant B, ni ses fichiers (essayer directement avec la clé anon et un compte A sur l'API REST et Storage : tout doit être refusé).
+- L'exposant ne peut pas modifier `etape`, `facture_*`, `couleur_conformite`, `membre_comite`, `note_interne`, `numero_emplacement`.
+- Après la date de verrouillage (la mettre dans le passé pour tester) : toute modification et tout envoi de fichier sont refusés côté serveur ; les demandes passent toujours.
+- Fichier de 15 Mo ou au format .exe : refusé. Photo de téléphone de 5 Mo (JPG et HEIC) : envoyée et réduite à moins de 1 Mo. PDF scanné de 8 Mo : accepté.
+- Un membre `comite` ne peut pas modifier un exposant qui ne lui est pas attribué.
+- Le code de connexion arrive bien depuis contact@flore-festival.fr, hors indésirables (Gmail, Outlook, Orange).
+- Le dépôt ne contient aucune clé `service_role`, aucun mot de passe et aucune donnée d'exposant (`git grep` avant chaque commit).
+- Affichage correct sur téléphone (400 px de large) et sur ordinateur.
+
+---
+
+## 14. Le RGPD
+
+- Mention en bas de l'espace : données traitées par MG Entertainment pour l'organisation de FLORE, droit d'accès, de rectification et de suppression à contact@flore-festival.fr.
+- Après le festival : suppression des assurances, Kbis, étiquettes et photos de présentoir **3 mois après** (fonction de purge que Morgan lance). Conserver seulement la communication et les infos de facturation.
+
+---
+
+## 15. Ce qu'il ne faut jamais faire
+
+- Mettre une clé secrète, un mot de passe ou une donnée d'exposant dans le dépôt.
+- Toucher au dépôt ou au site principal flore-festival.fr.
+- Donner au rôle `anon` un accès aux tables, ou laisser un exposant écrire directement dans une table.
+- Envoyer d'autres e-mails automatiques que le code de connexion.
+- Afficher un numéro de téléphone de FLORE ou proposer un appel.
+- Ajouter un paiement en ligne ou une facturation (c'est Pennylane).
+- Ajouter des formats de stand, des niveaux de prix ou des structures (raidisseurs, enseignes, lumière) : l'offre est volontairement unique.
+- Changer les noms des tables et des champs sans prévenir Morgan (Claude les lit depuis claude.ai).
+
+---
+
+## 16. Annonce pour tous et message personnel (ajout du 9 décembre 2026)
+
+### Annonce pour tous les exposants
+- Table `parametres` : `annonce` (text, 500 caractères maximum, vide = rien n'est affiché) et `annonce_le` (timestamptz, remplie automatiquement).
+- Espace exposant : si l'annonce n'est pas vide, bandeau tout en haut « Information FLORE » avec sa date.
+- Admin, page Paramètres : champ annonce avec aperçu et bouton « Effacer l'annonce ».
+
+### Message personnel à un exposant
+- Table `exposants` : `message_flore` (text, 1 000 caractères maximum, vide = rien n'est affiché), `message_flore_le` (timestamptz), `message_flore_par` (e-mail de l'admin ou « claude »), remplis automatiquement.
+- Espace exposant : si le message n'est pas vide, encadré « Message de l'équipe FLORE » avec sa date, sous l'annonce, en haut de l'accueil. Bouton « Répondre » qui ouvre une nouvelle demande.
+- Admin, fiche exposant : écrire, modifier ou effacer ce message.
+
+### Règles
+- L'annonce et le message restent visibles après le verrouillage du 15 mars.
+- L'exposant ne peut jamais les modifier : `espace_enregistrer` refuse `annonce` et `message_flore*`.
+- `espace_lire` renvoie l'annonce et le message de l'exposant connecté uniquement (sans `message_flore_par`).
+- Chaque modification écrit une ligne dans `journal`.
+- Tests : le message de A n'apparaît jamais chez B ; l'annonce apparaît chez tous ; un exposant ne peut pas modifier son message.

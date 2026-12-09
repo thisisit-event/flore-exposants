@@ -1,0 +1,19 @@
+# FLORE 2027 · Espace exposant
+
+Pour l'espace exposant, lire et suivre CONSIGNES.md (fait foi).
+
+## Repères techniques
+- Site statique (HTML, CSS, JavaScript), sans compilation. Servi par GitHub Pages sur https://exposants.flore-festival.fr (fichier `CNAME`).
+- `index.html` + `assets/app.js` : l'espace exposant (navigation par `#/section`).
+- `admin/index.html` + `assets/admin.js` : l'administration (table `admins`, rôles `admin` et `comite`).
+- `assets/api.js` : accès aux données (Supabase) et mode démonstration (`?demo`, données fictives, code 123456).
+- `assets/fichiers.js` : réduction des photos, conversion HEIC (heic2any 0.0.4 par CDN), contrôle des 10 Mo.
+- `assets/config.js` : URL du projet et clé publique (anon ou publishable) uniquement.
+- `supabase/migrations/` : la structure de la base. `supabase/installation.sql` est généré par `scripts/assembler-installation.sh` (à coller dans le SQL Editor de Supabase).
+- Les exposants n'écrivent que par `espace_lire()`, `espace_enregistrer(section, données)` et `espace_demande(texte)`. Sections : identite, communication, options, produits, logistique, document_ajouter, document_supprimer.
+
+## Règles
+- Toujours en français, vouvoiement côté exposant, aucun emoji, aucun tiret long ou moyen dans les textes.
+- Jamais « 100 % » : « entièrement sans gluten et sans lactose » seulement pour le Jardin des Saveurs et les food trucks. « Sans lactose », jamais « sans lait ». « Demande d'inscription », jamais « candidature ».
+- Jamais de clé `service_role`, de mot de passe ou de donnée d'exposant dans le dépôt (public). Le hook `.githooks/pre-commit` bloque les clés secrètes ; activer avec `git config core.hooksPath .githooks`.
+- Avant de livrer un changement de base : `node` + PGlite, script de tests dans l'historique de la session (88 contrôles), ou tester sur un exposant fictif « Test FLORE ».
