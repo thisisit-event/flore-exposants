@@ -290,6 +290,21 @@ create policy demandes_suppr_admin   on public.demandes for delete to authentica
 create policy journal_lecture_admin on public.journal for select to authenticated using (public.est_admin());
 
 -- ===========================================================================
+-- Droits explicites (le projet n'expose pas automatiquement les nouvelles tables)
+-- anon : rien. authenticated : les droits nécessaires à l'administration, filtrés par RLS.
+-- Un exposant connecté n'a aucune politique RLS : ces droits ne lui donnent accès à aucune ligne.
+-- ===========================================================================
+grant usage on schema public to authenticated;
+grant select on public.parametres, public.admins, public.exposants, public.options_catalogue,
+                public.exposant_options, public.produits, public.documents, public.demandes, public.journal
+  to authenticated;
+grant insert, update, delete on public.admins, public.exposants, public.options_catalogue,
+                                public.exposant_options, public.produits, public.documents
+  to authenticated;
+grant update on public.parametres to authenticated;
+grant update, delete on public.demandes to authenticated;
+
+-- ===========================================================================
 -- espace_lire() : toute la fiche de l'exposant connecté, en JSON
 -- ===========================================================================
 create or replace function public.espace_lire()
@@ -709,6 +724,7 @@ select
 from public.exposants e;
 
 revoke all on public.vue_suivi from anon;
+grant select on public.vue_suivi to authenticated;
 
 -- ===========================================================================
 -- Droits d'exécution : rien pour anon, le strict nécessaire pour authenticated
