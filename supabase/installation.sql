@@ -1,9 +1,9 @@
 -- FLORE 2027 · Espace exposant · Installation complète de la base
 -- Fichier généré par scripts/assembler-installation.sh à partir de supabase/migrations/. Ne pas modifier à la main.
--- À coller en entier dans Supabase > SQL Editor, puis « Run ». À exécuter une seule fois, sur un projet vide.
+-- Uniquement pour un projet Supabase VIDE (nouveau projet de test, par exemple). Déjà installé sur flore-exposants le 9 décembre 2026 : ne pas relancer.
 
 -- ======================================================================
--- 20261209120000_tables.sql
+-- 20261209224024_tables.sql
 -- ======================================================================
 -- FLORE 2027 · Espace exposant · 1/5 · Tables
 -- Ce fichier ne contient aucune donnée d'exposant (CONSIGNES.md, section 5).
@@ -345,7 +345,7 @@ create trigger parametres_annonce   before update on public.parametres for each 
 create trigger exposants_message    before insert or update on public.exposants for each row execute function public.exposants_message();
 
 -- ======================================================================
--- 20261209120100_securite_fonctions.sql
+-- 20261209224207_securite_fonctions.sql
 -- ======================================================================
 -- FLORE 2027 · Espace exposant · 2/5 · Sécurité (RLS), conformité, journal et fonctions espace_*
 -- Règle : les exposants n'écrivent jamais directement dans les tables. Tout passe par
@@ -1095,7 +1095,7 @@ grant execute on function public.fiche_verrouillee()               to authentica
 grant execute on function public.document_valide(text)             to authenticated;
 
 -- ======================================================================
--- 20261209120200_acces_comptes.sql
+-- 20261209224213_acces_comptes.sql
 -- ======================================================================
 -- FLORE 2027 · Espace exposant · 3/5 · Qui peut créer un compte
 -- Auth Hook « Before User Created » : seules les adresses présentes dans exposants.emails_acces
@@ -1132,7 +1132,7 @@ grant usage on schema public to supabase_auth_admin;
 grant execute on function public.hook_avant_creation_compte(jsonb) to supabase_auth_admin;
 
 -- ======================================================================
--- 20261209120300_fichiers.sql
+-- 20261209224218_fichiers.sql
 -- ======================================================================
 -- FLORE 2027 · Espace exposant · 4/5 · Fichiers (Storage)
 -- Bucket privé « exposants », chemin <exposant_id>/<type>/<fichier>.
@@ -1186,7 +1186,7 @@ create policy "flore_admin_gere_tout"
   with check (bucket_id = 'exposants' and public.est_admin_complet());
 
 -- ======================================================================
--- 20261209120400_catalogue_options.sql
+-- 20261209224223_catalogue_options.sql
 -- ======================================================================
 -- FLORE 2027 · Espace exposant · 5/5 · Catalogue initial des options
 -- Coûts Ainterexpo en cours de confirmation. Les prix exposant (prix_ht) restent vides tant que

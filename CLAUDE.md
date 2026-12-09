@@ -9,7 +9,7 @@ Pour l'espace exposant, lire et suivre CONSIGNES.md (fait foi).
 - `assets/api.js` : accès aux données (Supabase) et mode démonstration (`?demo`, données fictives, code 123456).
 - `assets/fichiers.js` : réduction des photos, conversion HEIC (heic2any 0.0.4 par CDN), contrôle des 10 Mo.
 - `assets/config.js` : URL du projet et clé publique (anon ou publishable) uniquement.
-- `supabase/migrations/` : la structure de la base. `supabase/installation.sql` est généré par `scripts/assembler-installation.sh` (à coller dans le SQL Editor de Supabase).
+- `supabase/migrations/` : la structure de la base. Les 5 premières (20261209224024 à 20261209224223) sont **déjà appliquées** sur le projet `flore-exposants` (le 9/12/2026, par le connecteur Supabase de claude.ai) : ne jamais les modifier ni les relancer. Toute évolution = nouvelle migration avec un numéro plus récent. `supabase/installation.sql` (généré par `scripts/assembler-installation.sh`) ne sert que pour un projet vide.
 - Les exposants n'écrivent que par `espace_lire()`, `espace_enregistrer(section, données)` et `espace_demande(texte)`. Sections : identite, communication, options, produits, logistique, document_ajouter, document_supprimer.
 
 ## Règles

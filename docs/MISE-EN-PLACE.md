@@ -3,9 +3,11 @@
 Comptez 15 minutes. Tout se fait dans le tableau de bord Supabase du projet `flore-exposants`, sauf l'étape 9 (Infomaniak).
 Aucun mot de passe ni aucune clé secrète ne doit être envoyé à Claude ni copié dans le dépôt.
 
-## 1. Créer la base
-1. Supabase > **SQL Editor** > **New query**.
-2. Coller **tout** le contenu de `supabase/installation.sql`, puis **Run**. Le message attendu est « Success. No rows returned ».
+## 1. Créer la base (fait le 9 décembre 2026)
+La base a été installée sur `flore-exposants` par le connecteur Supabase de claude.ai, en 5 migrations :
+`20261209224024_tables`, `20261209224207_securite_fonctions`, `20261209224213_acces_comptes`, `20261209224218_fichiers`, `20261209224223_catalogue_options`.
+**Ne pas relancer `supabase/installation.sql`** : ce fichier ne sert que pour un projet vide.
+Toute évolution passe par une nouvelle migration (numéro plus récent) dans `supabase/migrations/`.
 
 ## 2. Se déclarer admin
 Dans une nouvelle requête du SQL Editor, remplacer l'adresse puis **Run** :
