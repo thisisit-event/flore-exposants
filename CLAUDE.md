@@ -16,4 +16,4 @@ Pour l'espace exposant, lire et suivre CONSIGNES.md (fait foi).
 - Toujours en français, vouvoiement côté exposant, aucun emoji, aucun tiret long ou moyen dans les textes.
 - Jamais « 100 % » : « entièrement sans gluten et sans lactose » seulement pour le Jardin des Saveurs et les food trucks. « Sans lactose », jamais « sans lait ». « Demande d'inscription », jamais « candidature ».
 - Jamais de clé `service_role`, de mot de passe ou de donnée d'exposant dans le dépôt (public). Le hook `.githooks/pre-commit` bloque les clés secrètes ; activer avec `git config core.hooksPath .githooks`.
-- Avant de livrer un changement de base : `node` + PGlite, script de tests dans l'historique de la session (88 contrôles), ou tester sur un exposant fictif « Test FLORE ».
+- Avant de livrer un changement de base : `cd tests && npm install && npm test` (PGlite, 88 contrôles, sans droits automatiques comme le projet réel), puis `./scripts/assembler-installation.sh`. Le projet Supabase n'expose pas automatiquement les nouvelles tables : chaque migration donne ses GRANT à `authenticated`, rien à `anon`.

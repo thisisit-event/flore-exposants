@@ -1,0 +1,8 @@
+{
+  "name": "flore-exposants-tests",
+  "private": true,
+  "type": "module",
+  "description": "Tests de la base (RLS, fonctions espace_*, verrouillage) sur PGlite, sans Supabase",
+  "scripts": { "test": "node base.mjs ../supabase/migrations" },
+  "devDependencies": { "@electric-sql/pglite": "0.6.0" }
+}
