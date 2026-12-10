@@ -718,3 +718,4 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .conseil-elec.pris { border-color: var(--ok-trait); border-left-color: var(--ok); background: var(--ok-fond); }
 .conseil-elec-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--blanc); border: 1px solid var(--ligne); border-radius: var(--rayon-petit); padding: 8px 10px; }
 .conseil-elec-option > span { display: flex; flex-direction: column; }
+.etiq-autre { align-self: flex-start; cursor: pointer; font-size: 14px; }

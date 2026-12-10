@@ -2068,7 +2068,7 @@
       function rendre() {
         var n = p.etiquettes.length;
         var input = h('input', { type: 'file', accept: 'image/*,.heic,.heif', class: 'sr' });
-        var lab = lecture() || n >= 4 ? null : h('label', { class: 'ingr-bouton' + (n ? '' : ' a-faire') }, input, h('span', { text: n ? '+ Une autre photo' : 'Photo de l\'étiquette' }));
+        var lab = lecture() || n >= 4 ? null : h('label', { class: n ? 'bouton-lien etiq-autre' : 'ingr-bouton a-faire' }, input, h('span', { text: n ? 'Ajouter une autre photo' : 'Photo de l\'étiquette' }));
         if (lab) input.addEventListener('change', async function () {
           var fic = input.files && input.files[0]; if (!fic) return;
           lab.classList.add('en-cours'); lab.lastChild.textContent = 'Envoi…';
@@ -2076,9 +2076,8 @@
           catch (e) { rendre(); toast(messageErreur(e)); }
         });
         remplacer(zone,
-          h('div', { class: 'ingr-tete' }, h('b', { text: 'L\'étiquette du produit' }),
-            h('span', { class: 'ingr-compte' + (n ? ' complet' : ''), text: n ? (n > 1 ? n + ' photos' : '1 photo') : 'À photographier' })),
-          h('p', { class: 'discret', text: 'Pas besoin de décrire les ingrédients : l\'étiquette fait foi. Photographiez l\'emballage, la face avant et la liste des ingrédients avec les allergènes, bien lisibles.' }),
+          h('div', { class: 'ingr-tete' }, h('b', { text: 'L\'étiquette du produit' })),
+          n ? null : h('p', { class: 'discret', text: 'Une photo de l\'étiquette suffit.' }),
           n ? h('div', { class: 'etiq-photos' }, p.etiquettes.map(function (c, i) {
             return h('span', { class: 'etiq-photo' }, miniature(c, 'Étiquette ' + (i + 1)),
               lecture() ? null : h('button', { type: 'button', class: 'ingr-retirer', 'aria-label': 'Retirer cette photo', text: '\u00d7', onclick: function () { p.etiquettes.splice(i, 1); maj(); rendre(); } }));
