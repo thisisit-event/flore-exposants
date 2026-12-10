@@ -971,14 +971,14 @@
     var W = 1080, H = format === 'story' ? 1920 : 1440;
     var c = document.createElement('canvas'); c.width = W; c.height = H;
     var x = c.getContext('2d');
-    try { await Promise.all([document.fonts.load('800 80px Telegraf'), document.fonts.load('400 40px "Plex Sans"')]); } catch (err) { /* polices de secours */ }
+    try { await Promise.all([document.fonts.load('700 80px Inter'), document.fonts.load('400 40px Inter')]); } catch (err) { /* polices de secours */ }
     x.fillStyle = '#0E1E3D'; x.fillRect(0, 0, W, H);
     // Grain léger
     var g = x.getImageData(0, 0, W, H), d = g.data;
     for (var i = 0; i < d.length; i += 4) { var n = (Math.random() - 0.5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
     x.putImageData(g, 0, 0);
     var marge = 90, y = format === 'story' ? 220 : 120;
-    x.fillStyle = '#DAEF52'; x.font = '800 38px Telegraf, sans-serif'; x.textBaseline = 'top';
+    x.fillStyle = '#DAEF52'; x.font = '700 38px Inter, sans-serif'; x.textBaseline = 'top';
     x.fillText('EXPOSANT ' + (etat.fiche.parametres.edition || 2027), marge, y);
     y += 90;
     // Carte du logo
@@ -993,20 +993,20 @@
       } catch (err) { /* logo indisponible */ }
     }
     y += cote + 70;
-    x.fillStyle = '#FFFFFF'; x.font = '800 84px Telegraf, sans-serif';
+    x.fillStyle = '#FFFFFF'; x.font = '700 84px Inter, sans-serif';
     lignesTexte(x, e.nom_affiche || 'Nom du stand', W - 2 * marge, 2).forEach(function (l) { x.fillText(l, marge, y); y += 94; });
     y += 16;
-    x.fillStyle = '#C9D6E8'; x.font = '400 38px "Plex Sans", sans-serif';
+    x.fillStyle = '#C9D6E8'; x.font = '400 38px Inter, sans-serif';
     lignesTexte(x, e.texte_court || '', W - 2 * marge, format === 'story' ? 5 : 3).forEach(function (l) { x.fillText(l, marge, y); y += 52; });
     var esp = ESPACES[e.espace];
     var bas = H - (format === 'story' ? 300 : 190);
     if (esp) {
-      x.font = '800 32px Telegraf, sans-serif';
+      x.font = '700 32px Inter, sans-serif';
       var t = esp.nom.toUpperCase(), lw = x.measureText(t).width + 48;
       x.fillStyle = '#DAEF52'; x.beginPath(); x.roundRect ? x.roundRect(marge, bas - 80, lw, 58, 29) : x.rect(marge, bas - 80, lw, 58); x.fill();
       x.fillStyle = '#0E1E3D'; x.fillText(t, marge + 24, bas - 68);
     }
-    x.fillStyle = '#FFFFFF'; x.font = '400 34px "Plex Sans", sans-serif';
+    x.fillStyle = '#FFFFFF'; x.font = '400 34px Inter, sans-serif';
     x.fillText('Samedi 17 avril 2027 · Ainterexpo, Bourg-en-Bresse', marge, bas + 10);
     try {
       var logoFlore = await chargerImage((window.FLORE_CONFIG && window.FLORE_CONFIG.base ? window.FLORE_CONFIG.base : 'https://exposants.flore-festival.fr/') + 'assets/logo-flore-blanc.png');
