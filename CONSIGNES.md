@@ -374,3 +374,16 @@ Fond crème `#FAF8F3`, cartes blanches, texte bleu nuit `#163657`, accent vert a
 - `espace_lire()` renvoie seulement les contenus où `statut = 'publie'` et `visible_exposant = vrai`.
 - Admin : onglet « Textes » avec deux sections, « Références v1 » (lecture, avec bouton « Créer un brouillon à partir de ce texte ») et « Nos textes » (brouillons et publiés, éditeur simple avec aperçu, bouton Publier). Chaque modification est tracée dans le journal. La clé étant unique, un brouillon tiré d'une référence reçoit sa propre clé (proposée automatiquement, par exemple `cgv` pour `cgv_v1`).
 - Espace exposant : la page Infos pratiques affiche les contenus publiés et visibles.
+
+---
+
+## 19. Vue exposant, barres latérales, connexion de 30 jours et compression (ajout du 10 décembre 2026)
+
+- **Vue exposant pour l'équipe.** Dans l'administration, un clic sur une structure ouvre sa page avec deux vues :
+  - « Vue exposant » : son espace exactement comme il le voit (mêmes pages, mêmes intitulés, sa barre latérale), en lecture seule, pour le guider au téléphone. Données lues par `admin_espace_lire(p_exposant_id)` (équipe seulement), construites par `prive.fiche_json` (schéma interne, jamais exposé par l'API).
+  - « Suivi FLORE » : ce qui manque et relance, accès, suivi, coordonnées, message, produits, options, documents (Valider, À refaire, ajout d'une pièce par un admin), demandes, historique.
+- **Barre latérale** pour l'exposant comme pour l'équipe : menu vertical à gauche sur ordinateur, menu escamotable sur téléphone.
+- **Rester connecté 30 jours sur cet appareil** (case cochée par défaut à la connexion) : la session reste sur l'appareil 30 jours, puis un nouveau code est demandé. Décochée : session effacée à la fermeture du navigateur. Pas de règle par adresse IP (elle change en 4G et se partage sur un même réseau).
+- **Compression dans le navigateur avant tout envoi** (exposant ou admin), cible : moins de 1 Mo par fichier.
+  - Images : 2 000 px maximum sur le plus grand côté, JPEG à qualité abaissée par paliers jusqu'à passer sous 1 Mo (puis dimensions réduites si besoin) ; PNG seulement pour un logo réellement transparent ; HEIC converti en JPEG.
+  - PDF : envoyés tels quels ; au-delà de 1 Mo, l'exposant se voit proposer d'envoyer plutôt une photo de chaque page (compressée comme une image), ou le PDF quand même. Limite dure : 10 Mo.

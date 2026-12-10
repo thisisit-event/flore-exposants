@@ -12,26 +12,36 @@
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preload" href="assets/fonts/telegraf-regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/telegraf-ultrabold.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/style.css?v=20261210b">
+<link rel="stylesheet" href="assets/style.css?v=20261210c">
 </head>
 <body>
-<header class="entete">
-  <div class="entete-in">
-    <a class="marque" href="#/accueil"><img src="assets/logo-flore-blanc.png" alt="FLORE" width="92" height="40"><span>Espace exposant</span></a>
-    <button type="button" class="bouton-sortie cache" id="sortie">Se déconnecter</button>
+<div class="cadre">
+  <aside class="laterale cache" id="laterale" aria-label="Menu de votre espace">
+    <a class="lat-marque" href="#/accueil"><img src="assets/logo-flore-blanc.png" alt="FLORE" width="96" height="42"><span>Espace exposant</span></a>
+    <div class="lat-nom" id="lat-nom"></div>
+    <nav class="lat-nav" id="onglets-in" aria-label="Sections de votre espace"></nav>
+    <div class="lat-pied"><button type="button" class="lat-sortie cache" id="sortie">Se déconnecter</button></div>
+  </aside>
+  <div class="principal">
+    <header class="entete">
+      <div class="entete-in">
+        <a class="marque" href="#/accueil"><img src="assets/logo-flore-blanc.png" alt="FLORE" width="92" height="40"><span>Espace exposant</span></a>
+        <button type="button" class="bouton-menu cache" id="menu" aria-controls="laterale" aria-expanded="false">Menu</button>
+      </div>
+    </header>
+    <main id="app" tabindex="-1"><div class="chargement">Chargement…</div></main>
+    <footer class="pied">
+      <p>FLORE Festival, samedi 17 avril 2027, Ainterexpo, Bourg-en-Bresse. Une question : <a href="mailto:contact@flore-festival.fr">contact@flore-festival.fr</a></p>
+      <p>Vos données sont traitées par MG Entertainment pour l'organisation de FLORE. Vous pouvez y accéder, les rectifier ou demander leur suppression en écrivant à contact@flore-festival.fr.</p>
+    </footer>
   </div>
-</header>
-<nav class="onglets cache" id="onglets" aria-label="Sections de votre espace"><div class="onglets-in" id="onglets-in"></div></nav>
-<main id="app" tabindex="-1"><div class="chargement">Chargement…</div></main>
-<footer class="pied">
-  <p>FLORE Festival, samedi 17 avril 2027, Ainterexpo, Bourg-en-Bresse. Une question : <a href="mailto:contact@flore-festival.fr">contact@flore-festival.fr</a></p>
-  <p>Vos données sont traitées par MG Entertainment pour l'organisation de FLORE. Vous pouvez y accéder, les rectifier ou demander leur suppression en écrivant à contact@flore-festival.fr.</p>
-</footer>
+</div>
+<div class="voile-menu" id="voile-menu"></div>
 <script src="assets/config.js?v=20261210"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.min.js"></script>
-<script src="assets/api.js?v=20261210"></script>
-<script src="assets/fichiers.js?v=20261210"></script>
+<script src="assets/api.js?v=20261210c"></script>
+<script src="assets/fichiers.js?v=20261210c"></script>
 <script src="assets/markdown.js?v=20261210b"></script>
-<script src="assets/app.js?v=20261210b"></script>
+<script src="assets/app.js?v=20261210d"></script>
 </body>
 </html>

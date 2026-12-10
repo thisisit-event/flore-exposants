@@ -219,10 +219,10 @@
     return ecrire(function () { return q(db.from('relances').insert(lignes)); }, ids.length > 1 ? pluriel(ids.length, 'relance notée', 'relances notées') : 'Relance notée');
   }
   async function rafraichir() {
-    var corps = document.querySelector('.fiche'); var y = corps ? corps.scrollTop : 0; var py = window.scrollY;
+    var py = window.scrollY;
     await charger();
-    rendre(true);
-    if (etat.fiche && PAR_ID[etat.fiche]) { await ouvrirFiche(etat.fiche, true); var c2 = document.querySelector('.fiche'); if (c2) c2.scrollTop = y; }
+    if (etat.vue === 'structure' && etat.mode === 'exposant') { majOnglets(); var t = document.querySelector('.st-tete'); if (t) { /* l'en-tête se met à jour au prochain affichage */ } return; }
+    await rendre(true);
     window.scrollTo(0, py);
   }
 
@@ -232,32 +232,35 @@
     ['demandes', 'Demandes'], ['textes', 'Textes'], ['exports', 'Exports'], ['reglages', 'Réglages']
   ];
   function lireHash() {
-    var m = location.hash.match(/^#\/?([a-z]+)(?:\/([0-9a-f-]{36}))?/);
-    etat.vue = m && VUES.some(function (v) { return v[0] === m[1]; }) ? m[1] : (m && m[1] === 'nouvelle' ? 'nouvelle' : 'accueil');
-    etat.fiche = m && m[2] ? m[2] : null;
+    var m = location.hash.match(/^#\/?([a-z]+)(?:\/([0-9a-f-]{36}))?(?:\/([a-z]+))?/);
+    var v = m && m[1];
+    if (v === 'structure' && m[2]) { etat.vue = 'structure'; etat.fiche = m[2]; etat.mode = m[3] === 'suivi' || m[3] === 'exposant' ? m[3] : null; return; }
+    // Anciennes adresses #/accueil/<id> : ouvrent la structure
+    if (m && m[2]) { etat.vue = 'structure'; etat.fiche = m[2]; etat.mode = null; return; }
+    etat.vue = VUES.some(function (x) { return x[0] === v; }) ? v : (v === 'nouvelle' ? 'nouvelle' : 'accueil');
+    etat.fiche = null; etat.mode = null;
+    if (etat.vue !== 'nouvelle') etat.retour = etat.vue;
   }
   function majOnglets() {
     var nbDem = D ? D.demandes.filter(function (d) { return d.statut !== 'repondue'; }).length : 0;
     var nbRel = D ? ['sans_nouvelles', 'pieces_manquantes', 'ticket_non_paye'].reduce(function (t, k) { return t + membresGroupe(k).length; }, 0) : 0;
     $('#onglets').innerHTML = VUES.map(function (v) {
       var nb = v[0] === 'demandes' ? nbDem : v[0] === 'relances' ? nbRel : 0;
-      return '<a href="#/' + v[0] + '"' + (etat.vue === v[0] ? ' aria-current="page"' : '') + '>' + esc(v[1]) + (nb ? '<span class="nb">' + nb + '</span>' : '') + '</a>';
+      var actif = etat.vue === v[0] || (etat.vue === 'structure' && (etat.retour || 'accueil') === v[0]);
+      return '<a href="#/' + v[0] + '"' + (actif ? ' aria-current="page"' : '') + '><span>' + esc(v[1]) + '</span>' + (nb ? '<span class="nb">' + nb + '</span>' : '') + '</a>';
     }).join('');
   }
   function rendre(silencieux) {
     if (!D) return;
     majOnglets();
-    var f = { accueil: vueAccueil, relances: vueRelances, argent: vueArgent, contacts: vueContacts, offre: vueOffre, demandes: vueDemandes, textes: vueTextes, exports: vueExports, reglages: vueReglages, nouvelle: vueNouvelle }[etat.vue] || vueAccueil;
-    var r = f();
-    if (r && r.then) r.catch(function (e) { $('#vue').innerHTML = '<div class="vide">' + esc(erreurTexte(e)) + '</div>'; });
+    document.body.classList.remove('menu-ouvert');
+    var f = { accueil: vueAccueil, relances: vueRelances, argent: vueArgent, contacts: vueContacts, offre: vueOffre, demandes: vueDemandes, textes: vueTextes, exports: vueExports, reglages: vueReglages, nouvelle: vueNouvelle, structure: vueStructure }[etat.vue] || vueAccueil;
     if (!silencieux) window.scrollTo(0, 0);
+    var r = f();
+    if (r && r.then) return r.catch(function (e) { $('#vue').innerHTML = '<div class="vide">' + esc(erreurTexte(e)) + '</div>'; });
+    return r;
   }
-  window.addEventListener('hashchange', function () {
-    var avant = etat.vue; lireHash();
-    if (!D) return;
-    if (etat.vue !== avant) rendre();
-    if (etat.fiche) ouvrirFiche(etat.fiche); else fermerFiche(true);
-  });
+  window.addEventListener('hashchange', function () { lireHash(); if (D) rendre(); });
 
   // ================================================================== Accueil : la grille
   function filtrer() {
@@ -341,18 +344,35 @@
     r.addEventListener('input', function () { etat.recherche = r.value; var pos = r.selectionStart; vueAccueil(); var r2 = $('#recherche'); r2.focus(); try { r2.setSelectionRange(pos, pos); } catch (e) { /* rien */ } });
   }
 
-  // ================================================================== Fiche (panneau latéral)
-  function fermerFiche(depuisHash) {
-    etat.fiche = null; $('#fiche-zone').innerHTML = ''; document.body.style.overflow = '';
-    if (!depuisHash) { try { history.replaceState(null, '', '#/' + etat.vue); } catch (e) { /* rien */ } }
-  }
-  async function ouvrirFiche(id, silencieux) {
-    var e = PAR_ID[id]; if (!e) { fermerFiche(); return; }
-    etat.fiche = id;
-    if (!silencieux) { try { history.replaceState(null, '', '#/' + etat.vue + '/' + id); } catch (er) { /* rien */ } }
+  // ================================================================== Structure : Vue exposant ou Suivi FLORE
+  async function vueStructure() {
+    var id = etat.fiche, e = PAR_ID[id];
+    if (!e) { $('#vue').innerHTML = '<div class="vide">Cette structure n\'existe plus. <a href="#/accueil">Retour au tableau de bord</a></div>'; return; }
+    var x = e.x, R = relanceDe(e);
+    var mode = etat.mode || (e.exposant ? 'exposant' : 'suivi');
+    var tete = '<div class="st-tete esp-' + e.esp + '">' +
+      '<a class="lien st-retour" href="#/' + (etat.retour || 'accueil') + '">← Tableau de bord</a>' +
+      '<h1>' + esc(e.nom) + '</h1>' +
+      '<div class="etat"><i class="p-' + e.point + '"></i>' + esc(e.raison) + ' · ' + esc(ETAPES[x.etape]) + ' · ' + esc(ESPACES[e.esp]) + ' · ' + esc(TYPES[x.type_contact]) + (x.acces_ouvert ? ' · <span class="tag lime">Fiche ouverte</span>' : ' · <span class="tag">Accès fermé</span>') + '</div>' +
+      '<div class="coord">' +
+        (e.tel ? '<button type="button" class="cbtn" data-copier="' + esc(e.tel) + '"><small>Tél.</small>' + esc(e.tel) + '</button>' : '<span class="cbtn manque"><small>Tél.</small>à récupérer</span>') +
+        (e.mail ? '<button type="button" class="cbtn" data-copier="' + esc(e.mail) + '"><small>E-mail</small>' + esc(e.mail) + '</button>' : '<span class="cbtn manque"><small>E-mail</small>à récupérer</span>') +
+        (e.mail ? '<a class="btn lime" href="' + esc(mailto(e.mail, R.objet, R.corps)) + '" data-relancer="' + e.id + '" data-motif="' + R.motif + '" data-objet="' + esc(R.objet) + '">Relancer</a>' : '') +
+      '</div>' +
+      '<div class="bascule" role="tablist">' +
+        '<a role="tab" href="#/structure/' + id + '/exposant"' + (mode === 'exposant' ? ' aria-current="page"' : '') + '>Vue exposant</a>' +
+        '<a role="tab" href="#/structure/' + id + '/suivi"' + (mode === 'suivi' ? ' aria-current="page"' : '') + '>Suivi FLORE' + (e.manq.length ? ' <span class="nb">' + e.manq.length + '</span>' : '') + '</a>' +
+      '</div></div>';
+    if (mode === 'exposant') {
+      $('#vue').innerHTML = '<div class="structure">' + tete +
+        '<p class="histo st-note">L\'espace de cette structure, exactement comme l\'exposant le voit, en lecture seule. Au téléphone, guidez-le avec les mêmes intitulés.' + (x.acces_ouvert ? '' : ' Son accès est fermé : il ne peut pas encore s\'y connecter.') + '</p>' +
+        '<iframe class="vue-exposant" src="../?apercu=' + id + '&v=' + Date.now().toString(36) + '#/accueil" title="Espace de ' + esc(e.nom) + ', vu comme l\'exposant"></iframe></div>';
+      return;
+    }
     var journal = [];
     try { journal = await q(db.from('journal').select('le,qui,action,section').eq('exposant_id', id).order('le', { ascending: false }).limit(40)); } catch (er) { /* historique facultatif */ }
-    var x = e.x, R = relanceDe(e), lecture = !(estAdmin() || x.membre_comite === moi.email);
+    if (etat.fiche !== id || etat.vue !== 'structure') return;
+    var lecture = !(estAdmin() || x.membre_comite === moi.email);
     var membres = {}; D.admins.filter(function (a) { return a.role === 'comite'; }).forEach(function (a) { membres[a.email] = a.nom || a.email; });
     var champ = function (id2, lab, v, attrs) { return '<div class="champ' + (attrs && attrs.large ? ' large' : '') + '"><label for="' + id2 + '">' + esc(lab) + '</label><input id="' + id2 + '" value="' + esc(v || '') + '"' + (attrs && attrs.type ? ' type="' + attrs.type + '"' : '') + (attrs && attrs.liste ? ' list="' + attrs.liste + '"' : '') + '></div>'; };
     var dl = function (paires) { return '<dl class="lignes">' + paires.filter(function (p) { return p[1]; }).map(function (p) { return '<dt>' + esc(p[0]) + '</dt><dd>' + esc(p[1]) + '</dd>'; }).join('') + '</dl>'; };
@@ -361,14 +381,7 @@
       .concat(journal.map(function (j) { return { le: j.le, t: j.qui + ' · ' + j.action + (j.section ? ' · ' + j.section : '') }; }))
       .sort(function (a, b) { return String(b.le).localeCompare(String(a.le)); }).slice(0, 40);
 
-    $('#fiche-zone').innerHTML = '<div class="voile" id="voile"><div class="fiche" role="dialog" aria-modal="true" aria-label="' + esc(e.nom) + '">' +
-      '<div class="fiche-tete esp-' + e.esp + '"><div style="min-width:0;flex:1">' +
-        '<h2>' + esc(e.nom) + '</h2>' +
-        '<div class="etat"><i class="p-' + e.point + '"></i>' + esc(e.raison) + ' · ' + esc(ETAPES[x.etape]) + ' · ' + esc(ESPACES[e.esp]) + ' · ' + esc(TYPES[x.type_contact]) + (x.acces_ouvert ? ' · <span class="tag lime">Fiche ouverte</span>' : '') + '</div>' +
-        '<div class="coord">' +
-          (e.tel ? '<button type="button" class="cbtn" data-copier="' + esc(e.tel) + '"><small>Tél.</small>' + esc(e.tel) + '</button>' : '<span class="cbtn manque"><small>Tél.</small>à récupérer</span>') +
-          (e.mail ? '<button type="button" class="cbtn" data-copier="' + esc(e.mail) + '"><small>E-mail</small>' + esc(e.mail) + '</button>' : '<span class="cbtn manque"><small>E-mail</small>à récupérer</span>') +
-        '</div></div><button type="button" class="fermer" id="fermer" aria-label="Fermer">×</button></div>' +
+    $('#vue').innerHTML = '<div class="structure">' + tete +
       '<div class="corps">' +
 
       // Ce qui manque et relance
@@ -439,7 +452,12 @@
             '<span class="tag ' + (d.etat === 'valide' ? 'vert' : d.etat === 'a_refaire' ? 'rouge' : '') + '" style="align-self:flex-start">' + esc(ETATS_DOC[d.etat]) + '</span>' +
             (d.commentaire_flore ? '<span class="com">' + esc(d.commentaire_flore) + '</span>' : '') +
             (lecture ? '' : '<div class="actions"><button type="button" class="btn petit lime" data-doc="valide" data-id="' + d.id + '">Valider</button><button type="button" class="btn petit sec" data-doc="a_refaire" data-id="' + d.id + '">À refaire</button></div>') + '</div>';
-        }).join('') + '</div>' : '<p class="histo">Aucun document reçu.</p>') + '</section>' +
+        }).join('') + '</div>' : '<p class="histo">Aucun document reçu.</p>') +
+        (estAdmin() ? '<div class="form" style="margin-top:14px"><div class="champ"><label for="f-doc-type">Ajouter une pièce pour cet exposant</label><select id="f-doc-type">' +
+          options({ assurance: DOCS.assurance, kbis: DOCS.kbis, hygiene: DOCS.hygiene, certification: DOCS.certification, logo: DOCS.logo, photo: DOCS.photo, etiquette: DOCS.etiquette, presentoir: DOCS.presentoir, autre: DOCS.autre }, 'autre') + '</select></div>' +
+          '<div class="champ"><label for="f-doc-fichier">Fichier (PDF, JPG, PNG ou HEIC)</label><input type="file" id="f-doc-fichier" accept="application/pdf,image/jpeg,image/png,image/heic,image/heif,.heic,.heif"></div></div>' +
+          '<div class="actions" style="margin-top:8px"><button type="button" class="btn sec petit" data-action="doc-ajouter">Envoyer (allégé automatiquement)</button><span class="histo" id="f-doc-msg"></span></div>' : '') +
+        '</section>' +
 
       // Demandes
       '<section class="bloc"><h3>Demandes <small>' + e.dem.length + (e.demOuvertes ? ' · ' + e.demOuvertes + ' à traiter' : '') + '</small></h3>' +
@@ -447,8 +465,8 @@
 
       // Coordonnées remplies par l'exposant
       '<section class="bloc"><h3>Logistique et communication</h3>' + dl([
-        ['Équipe', (x.equipe || []).map(function (p) { return p.prenom + ' ' + p.nom; }).join('\n')],
-        ['Véhicules', (x.vehicules || []).map(function (v) { return v.type + ' · ' + v.plaque; }).join('\n')],
+        ['Équipe', (x.equipe || []).map(function (p) { return [p.prenom, p.nom].filter(Boolean).join(' '); }).filter(Boolean).join('\n')],
+        ['Véhicules', (x.vehicules || []).map(function (v) { return [v.type, v.plaque].filter(Boolean).join(' · '); }).filter(Boolean).join('\n')],
         ['Arrivée', (ARRIVEES[x.arrivee] || '') + (x.heure_arrivee_precise ? ', ' + x.heure_arrivee_precise : '')],
         ['Matériel', x.materiel_apporte], ['Tél. jour J', x.tel_jour_j],
         ['Texte court', x.texte_court], ['Texte long', x.texte_long], ['Facebook', x.facebook],
@@ -460,9 +478,8 @@
         (histo.length ? histo.map(function (h) { return '<div><b>' + esc(dateH(h.le)) + '</b> · ' + esc(h.t) + '</div>'; }).join('') : 'Rien pour le moment.') + '</div></details>' +
 
       (estAdmin() ? '<section class="bloc"><h3>Zone sensible</h3><div id="zone-suppr"><button type="button" class="btn sec" data-action="supprimer-demande">Supprimer cette structure</button></div></section>' : '') +
-      '</div></div></div>' +
+      '</div></div>' +
       '<datalist id="liste-categories">' + CATEGORIES.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>';
-    document.body.style.overflow = 'hidden';
     chargerVignettes();
   }
   function blocDemande(d) {
@@ -661,7 +678,7 @@
         det.push({ exposant: e.nom, emplacement: e.x.numero_emplacement || '', option: c.libelle || o.option_code, quantite: o.quantite }); });
       return csv('flore-options-ainterexpo', Object.keys(tot).map(function (c) { return tot[c]; }).concat(det.sort(function (a, b) { return a.exposant.localeCompare(b.exposant, 'fr'); })));
     }
-    if (k === 'badges') { var b = []; engages.forEach(function (e) { (e.x.equipe || []).forEach(function (p) { b.push({ exposant: e.nom, prenom: p.prenom, nom: p.nom }); }); }); return csv('flore-badges', b); }
+    if (k === 'badges') { var b = []; engages.forEach(function (e) { (e.x.equipe || []).forEach(function (p) { b.push({ exposant: e.nom, prenom: p.prenom || '', nom: p.nom || '' }); }); }); return csv('flore-badges', b); }
     if (k === 'parking') { var pk = []; engages.forEach(function (e) { (e.x.vehicules || []).forEach(function (v) { pk.push({ exposant: e.nom, vehicule: v.type, plaque: v.plaque, arrivee: ARRIVEES[e.x.arrivee] || '', heure_prevue: e.x.heure_arrivee_precise || '', tel_jour_j: e.x.tel_jour_j || '' }); }); }); return csv('flore-parking', pk); }
     if (k === 'complet') return csv('flore-structures', E.map(function (e) { var x = Object.assign({}, e.x); x.emails_acces = (x.emails_acces || []).join(', '); x.point_etat = POINTS[e.point]; x.derniere_relance = e.derniereRelance || ''; return x; }));
   }
@@ -723,15 +740,13 @@
   // ================================================================== Actions
   document.addEventListener('click', async function (ev) {
     var t = ev.target.closest('button, a, tr.cl, label');
-    if (!t) { if (ev.target.id === 'voile') fermerFiche(); return; }
-    if (t.id === 'voile') { fermerFiche(); return; }
+    if (!t) return;
     var ds = t.dataset;
 
     if (ds.copier !== undefined) { copier(ds.copier, ds.msg); return; }
     if (ds.relancer) { var ids = [ds.relancer]; setTimeout(function () { noterRelance(ids, ds.motif || 'autre', ds.objet); }, 50); return; }
-    if (ds.fiche && !t.closest('.fiche')) { ouvrirFiche(ds.fiche); return; }
-    if (ds.fiche && t.closest('.fiche')) { ouvrirFiche(ds.fiche); return; }
-    if (t.id === 'fermer') { fermerFiche(); return; }
+    if (ds.fiche) { location.hash = '#/structure/' + ds.fiche; return; }
+    if (t.id === 'menu') { var ouvert = document.body.classList.toggle('menu-ouvert'); t.setAttribute('aria-expanded', ouvert ? 'true' : 'false'); return; }
     if (ds.cpt) {
       var k = ds.cpt;
       if (k === 'prospect') { etat.etape = etat.etape === 'prospect' ? '' : 'prospect'; etat.cpt = ''; }
@@ -793,6 +808,25 @@
       majStructure(f.id, { nom_affiche: val('f-nom') || null, responsable: val('f-resp') || null, email: val('f-email') || null, telephone: val('f-tel') || null, ville: val('f-ville') || null,
         site: val('f-site') || null, instagram: val('f-insta') || null, raison_sociale: val('f-rs') || null, siret: val('f-siret') || null, tva_intra: val('f-tva') || null, adresse_facturation: val('f-adr') || null }, 'Coordonnées enregistrées'); return;
     }
+    if (a === 'doc-ajouter') {
+      var inp = document.getElementById('f-doc-fichier'), fic = inp && inp.files && inp.files[0], typeDoc = val('f-doc-type'), zm = document.getElementById('f-doc-msg');
+      if (!fic) { toast('Choisissez d\'abord un fichier.'); return; }
+      t.disabled = true;
+      var chemin = null;
+      try {
+        zm.textContent = 'Préparation…';
+        var prep = await window.FLORE_FICHIERS.preparer(fic, typeDoc);
+        chemin = f.id + '/' + typeDoc + '/' + window.FLORE_FICHIERS.nomFichier(fic.name, prep.ext);
+        await api.envoyerFichier(chemin, prep.blob, prep.type, function (x) { zm.textContent = 'Envoi : ' + Math.round(x * 100) + '\u00a0%'; });
+        await q(db.from('documents').insert({ exposant_id: f.id, type: typeDoc, chemin: chemin, nom_original: fic.name, taille: prep.blob.size, format: prep.type, etat: 'recu' }));
+        toast(prep.apres < prep.avant ? 'Pièce envoyée (' + window.FLORE_FICHIERS.mo(prep.avant) + ' → ' + window.FLORE_FICHIERS.mo(prep.apres) + ')' : prep.lourd ? 'PDF envoyé tel quel (' + window.FLORE_FICHIERS.mo(prep.apres) + ')' : 'Pièce envoyée');
+        await rafraichir();
+      } catch (er) {
+        if (chemin) { try { await api.supprimerFichier(chemin); } catch (e3) { /* rien */ } }
+        toast(erreurTexte(er)); t.disabled = false; zm.textContent = '';
+      }
+      return;
+    }
     if (a === 'message') { majStructure(f.id, { message_flore: val('f-message') || null }, 'Message publié'); return; }
     if (a === 'message-effacer') { majStructure(f.id, { message_flore: null }, 'Message effacé'); return; }
     if (a === 'supprimer-demande') {
@@ -800,7 +834,7 @@
         var chemins = f.docs.map(function (d) { return d.chemin; });
         if (chemins.length) { try { await db.storage.from(C.bucket).remove(chemins); } catch (er) { /* fichiers déjà retirés */ } }
         await q(db.from('exposants').delete().eq('id', f.id));
-        toast('Structure supprimée'); fermerFiche(); await rafraichir();
+        toast('Structure supprimée'); await charger(); location.hash = '#/' + (etat.retour || 'accueil');
       }); return;
     }
     if (a === 'annonce') { ecrire(function () { return q(db.from('parametres').update({ annonce: val('r-annonce') || null }).eq('id', true).select('id')); }, 'Annonce publiée'); return; }
@@ -822,7 +856,7 @@
         var r2 = await q(db.from('exposants').insert({ slug: slugDe(nom), nom_affiche: nom, type_contact: val('n-type'), espace: val('n-espace') || null, etape: val('n-etape'),
           responsable: val('n-resp') || null, email: val('n-email') || null, telephone: val('n-tel') || null, ville: val('n-ville') || null,
           categorie_offre: val('n-cat') || null, activite: val('n-activite') || null, note_interne: val('n-note') || null }).select('id').single());
-        toast('Structure créée'); await charger(); location.hash = '#/accueil/' + r2.id;
+        toast('Structure créée'); await charger(); location.hash = '#/structure/' + r2.id + '/suivi';
       } catch (er) { toast(erreurTexte(er)); }
     }
   });
@@ -831,7 +865,12 @@
     if (t.dataset && t.dataset.filtre) { etat[t.dataset.filtre] = t.value; if (t.dataset.filtre === 'etape') etat.cpt = ''; vueAccueil(); }
     if (t.id === 'inactifs') { etat.inactifs = t.checked; vueAccueil(); }
   });
-  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && etat.fiche) fermerFiche(); });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape') return;
+    if (document.body.classList.contains('menu-ouvert')) { document.body.classList.remove('menu-ouvert'); return; }
+    if (etat.vue === 'structure' && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) location.hash = '#/' + (etat.retour || 'accueil');
+  });
+  document.getElementById('voile-menu').addEventListener('click', function () { document.body.classList.remove('menu-ouvert'); });
 
   // Confirmation dans la page (jamais confirm())
   function confirmerDansPage(bouton, question, action) {
@@ -846,12 +885,14 @@
   // ================================================================== Connexion
   function ecranConnexion(message) {
     moi = { email: '', role: '' }; D = null;
+    document.body.classList.remove('connecte', 'menu-ouvert');
     $('#onglets').innerHTML = ''; $('#barre').classList.add('cache');
     var etape = 1;
     $('#vue').innerHTML = '<div class="connexion"><h1>Administration FLORE</h1><p>Réservée à l\'équipe. Connexion par code reçu par e-mail.</p>' +
       '<form id="f-connexion" class="actions" style="flex-direction:column;align-items:stretch;gap:10px" novalidate>' +
       '<label class="sr" for="c-email">Adresse e-mail</label><input id="c-email" type="email" autocomplete="email" placeholder="vous@flore-festival.fr">' +
       '<label class="sr" for="c-code">Code reçu par e-mail</label><input id="c-code" class="code cache" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Code">' +
+      '<label class="case-cocher"><input type="checkbox" id="c-rester" checked> Rester connecté 30 jours sur cet appareil</label>' +
       '<button class="btn lime" type="submit" id="c-bouton" style="justify-content:center;padding:12px">Recevoir mon code</button>' +
       '<div id="c-msg">' + (message ? '<div class="msg erreur">' + esc(message) + '</div>' : '') + '</div></form></div>';
     var form = $('#f-connexion'), em = $('#c-email'), code = $('#c-code'), b = $('#c-bouton'), msg = $('#c-msg');
@@ -863,7 +904,7 @@
           etape = 2; code.classList.remove('cache'); em.disabled = true; b.textContent = 'Se connecter'; code.focus();
           msg.innerHTML = '<div class="msg info">Code envoyé. Pensez aux courriers indésirables.</div>';
         } else {
-          await api.verifierCode(em.value.trim().toLowerCase(), code.value.replace(/\D/g, ''));
+          await api.verifierCode(em.value.trim().toLowerCase(), code.value.replace(/\D/g, ''), coche('c-rester'));
           await demarrerSession();
         }
       } catch (e) {
@@ -881,12 +922,12 @@
     var r = await db.from('admins').select('email, role').eq('email', email).maybeSingle();
     if (r.error || !r.data) { await api.deconnexion(); return ecranConnexion('Cette adresse n\'a pas accès à l\'administration.'); }
     moi = { email: email, role: r.data.role };
+    document.body.classList.add('connecte');
     $('#barre').classList.remove('cache'); $('#moi').textContent = email + (moi.role === 'comite' ? ' · comité' : '');
     $('#vue').innerHTML = '<div class="chargement">Chargement du tableau de bord…</div>';
     try { await charger(); }
     catch (e) { $('#vue').innerHTML = '<div class="vide">' + esc(erreurTexte(e)) + ' <button type="button" class="btn" onclick="location.reload()">Réessayer</button></div>'; return; }
     lireHash(); rendre();
-    if (etat.fiche) ouvrirFiche(etat.fiche);
   }
 
   $('#sortie').addEventListener('click', async function () { await api.deconnexion(); ecranConnexion(); });

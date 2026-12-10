@@ -25,18 +25,49 @@ a { color: var(--texte); }
 .cache { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* ---------- En-tête et onglets ---------- */
-.page { max-width: 1320px; margin: 0 auto; padding: 14px max(16px, env(safe-area-inset-left)) 70px max(16px, env(safe-area-inset-right)); }
-.haut { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.haut .logo { height: 30px; width: auto; display: block; }
+/* ---------- Barre latérale ---------- */
+.cadre { min-height: 100vh; }
+.principal { min-width: 0; }
+#vue { max-width: 1320px; margin: 0 auto; padding: 18px max(16px, env(safe-area-inset-left)) 70px max(16px, env(safe-area-inset-right)); }
+.laterale { background: var(--carte); border-right: 1px solid var(--trait); padding: 18px 12px 16px; display: flex; flex-direction: column; gap: 14px; }
+.lat-tete { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 0 8px; }
+.lat-tete .logo { height: 32px; width: auto; display: block; }
 .jm { background: var(--lime); color: var(--texte); font-weight: 800; border-radius: 999px; padding: 4px 12px; font-size: 13px; }
-.haut .droite { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.moi { font-size: 13px; color: var(--doux); }
-.onglets { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 16px; scrollbar-width: none; }
-.onglets::-webkit-scrollbar { display: none; }
-.onglets a { flex: none; text-decoration: none; background: var(--carte); border: 1px solid var(--trait); padding: 8px 15px; border-radius: 999px; font-weight: 800; font-size: 14px; white-space: nowrap; }
-.onglets a[aria-current="page"] { background: var(--texte); color: var(--bg); border-color: var(--texte); }
-.onglets a .nb { display: inline-block; min-width: 20px; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--rouge); color: #fff; font-size: 12px; text-align: center; }
+.lat-nav { display: flex; flex-direction: column; gap: 2px; }
+.lat-nav a { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 12px; text-decoration: none; font-weight: 800; font-size: 15px; }
+.lat-nav a:hover { background: var(--gris-bg); }
+.lat-nav a[aria-current="page"] { background: var(--texte); color: var(--bg); }
+.nb { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--rouge); color: #fff; font-size: 12px; text-align: center; font-weight: 800; }
+.lat-pied { margin-top: auto; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 0 8px; }
+.lat-pied .btn { justify-content: center; }
+.moi { font-size: 12.5px; color: var(--doux); overflow-wrap: anywhere; }
+.mobile-tete { display: none; }
+.voile-menu { display: none; }
+body:not(.connecte) .laterale, body:not(.connecte) .mobile-tete { display: none !important; }
+@media (min-width: 900px) {
+  body.connecte .cadre { display: grid; grid-template-columns: 232px minmax(0, 1fr); }
+  body.connecte .laterale { position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+}
+@media (max-width: 899px) {
+  .mobile-tete { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--carte); border-bottom: 1px solid var(--trait); position: sticky; top: 0; z-index: 20; }
+  .laterale { position: fixed; inset: 0 auto 0 0; width: min(290px, 86vw); z-index: 40; transform: translateX(-105%); transition: transform .2s ease; overflow-y: auto; box-shadow: 0 0 40px rgba(0, 0, 0, .25); }
+  body.menu-ouvert .laterale { transform: none; }
+  body.menu-ouvert .voile-menu { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(40, 36, 28, .35); }
+  body.menu-ouvert { overflow: hidden; }
+}
+
+/* ---------- Page d'une structure ---------- */
+.structure { display: flex; flex-direction: column; gap: 12px; }
+.st-tete { position: relative; background: var(--carte); border: 1px solid var(--trait); border-radius: var(--r); padding: 18px 18px 0; overflow: hidden; box-shadow: var(--ombre); }
+.st-tete::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 6px; background: var(--esp, var(--nd)); }
+.st-tete h1 { font-size: 24px; margin-top: 6px; overflow-wrap: anywhere; }
+.st-retour { font-size: 14px; }
+.bascule { display: flex; gap: 4px; margin-top: 14px; border-top: 1px solid var(--trait); padding-top: 8px; overflow-x: auto; }
+.bascule a { padding: 10px 14px; border-radius: 12px 12px 0 0; text-decoration: none; font-weight: 800; white-space: nowrap; border-bottom: 3px solid transparent; display: inline-flex; gap: 6px; align-items: center; }
+.bascule a[aria-current="page"] { border-bottom-color: var(--texte); }
+.st-note { margin: 0; }
+.vue-exposant { width: 100%; height: calc(100vh - 120px); min-height: 640px; border: 1px solid var(--trait); border-radius: var(--r); background: #fff; box-shadow: var(--ombre); }
+.structure .corps { padding: 0; }
 
 /* ---------- Boutons ---------- */
 .btn { border: 0; border-radius: 999px; padding: 9px 16px; font-weight: 800; font-size: 14px; background: var(--texte); color: var(--bg); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }

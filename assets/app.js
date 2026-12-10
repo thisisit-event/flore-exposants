@@ -8,7 +8,8 @@
   var api = window.FLORE_API;
   var F = window.FLORE_FICHIERS;
   var app = document.getElementById('app');
-  var etat = { fiche: null, email: '' };
+  var APERCU = (location.search.match(/[?&]apercu=([0-9a-f-]{36})/) || [])[1] || null;
+  var etat = { fiche: null, email: '', apercu: !!APERCU, rester: true };
 
   // ================================================================== Outils
   function h(tag, attrs) {
@@ -46,7 +47,8 @@
   };
   var pluriel = function (n, mot) { return n + ' ' + mot + (n > 1 ? 's' : ''); };
   var copie = function (o) { return JSON.parse(JSON.stringify(o)); };
-  var lecture = function () { return !!(etat.fiche && etat.fiche.verrouille); };
+  // Lecture seule : fiche verrouillée, ou vue FLORE (l'équipe regarde l'espace d'un exposant)
+  var lecture = function () { return !!(etat.fiche && (etat.apercu || etat.fiche.verrouille)); };
   var NBSP = ' ';
 
   function toast(texte) {
@@ -208,7 +210,7 @@
   }
 
   function bandeauVerrou() {
-    if (!lecture()) return null;
+    if (!(etat.fiche && etat.fiche.verrouille)) return null;
     return h('div', { class: 'bandeau-verrou', role: 'status' },
       'Votre fiche est verrouillée depuis le ' + dateLongue(etat.fiche.parametres.date_verrouillage) + '. Pour toute modification, ',
       h('a', { href: '#/demandes', style: 'color:inherit', text: 'faites une demande' }), '.');
@@ -232,7 +234,7 @@
         h('h2', { id: 't-message', text: 'Message de l\'équipe FLORE' }),
         e.message_flore_le ? h('span', { class: 'discret', text: dateLongue(e.message_flore_le) }) : null),
       h('p', { class: 'texte-libre', text: e.message_flore }),
-      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'bouton bouton-secondaire', text: 'Répondre', onclick: function () {
+      etat.apercu ? null : h('div', { class: 'actions' }, h('button', { type: 'button', class: 'bouton bouton-secondaire', text: 'Répondre', onclick: function () {
         etat.reponseA = e.message_flore_le || true;
         location.hash = '#/demandes';
       } })));
@@ -359,7 +361,8 @@
     return fig;
   }
 
-  // Zone d'envoi : prépare, envoie avec la progression, puis enregistre le document
+  // Zone d'envoi : compresse dans le navigateur (moins de 1 Mo visé), envoie avec la progression,
+  // puis enregistre le document. Un PDF de plus de 1 Mo : on propose plutôt une photo de chaque page.
   function zoneEnvoi(type, libelle, options) {
     options = options || {};
     var max = MAX_DOCS[type] || 5;
@@ -367,41 +370,83 @@
     var id = 'f' + (++compteurId);
     var jauge = h('div', { class: 'jauge cache' }, h('span'));
     var msg = h('div', { 'aria-live': 'polite' });
+    var choix = h('div');
+    var envoyes = 0;
+    var infos = function (t) { remplacer(msg, h('div', { class: 'discret', text: t })); };
+
+    async function envoyerUn(f, nomAffiche, prefixe) {
+      jauge.classList.remove('cache'); jauge.firstChild.style.width = '0%';
+      infos(prefixe + 'Préparation de ' + nomAffiche + '…');
+      var p = await F.preparer(f, type);
+      return p;
+    }
+    async function transmettre(p, nomOriginal, prefixe) {
+      var chemin = etat.fiche.exposant.id + '/' + type + '/' + F.nomFichier(nomOriginal, p.ext);
+      var allege = p.avant && p.apres < p.avant ? ' (allégé : ' + F.mo(p.avant) + ' → ' + F.mo(p.apres) + ')' : '';
+      await api.envoyerFichier(chemin, p.blob, p.type, function (x) {
+        jauge.firstChild.style.width = Math.round(x * 100) + '%';
+        infos(prefixe + 'Envoi : ' + Math.round(x * 100) + NBSP + '%' + allege);
+      });
+      try {
+        var r = await api.enregistrer('document_ajouter', { type: type, chemin: chemin, nom_original: nomOriginal, taille: p.blob.size, format: p.type });
+        etat.fiche = r.fiche; envoyes++;
+      } catch (e) {
+        try { await api.supprimerFichier(chemin); } catch (e2) { /* rien */ }
+        throw e;
+      }
+    }
+    // PDF lourd : l'exposant choisit entre envoyer le PDF quand même ou des photos des pages
+    function demanderChoixPdf(f, p) {
+      return new Promise(function (resoudre) {
+        var photos = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/heic,image/heif,.heic,.heif', multiple: true, class: 'sr' });
+        photos.addEventListener('change', function () { var l = Array.prototype.slice.call(photos.files || []); if (l.length) { remplacer(choix); resoudre({ photos: l }); } });
+        remplacer(choix, h('div', { class: 'message message-alerte pile', style: 'gap:10px' },
+          h('p', null, h('b', { text: f.name + ' fait ' + F.mo(f.size) + '.' }), ' Pour un envoi plus léger, vous pouvez plutôt envoyer une photo de chaque page : elles seront allégées automatiquement.'),
+          h('div', { class: 'actions' },
+            h('button', { type: 'button', class: 'bouton bouton-principal', text: 'Envoyer des photos des pages', onclick: function () { photos.click(); } }),
+            h('button', { type: 'button', class: 'bouton bouton-secondaire', text: 'Envoyer le PDF quand même', onclick: function () { remplacer(choix); resoudre({ pdf: true }); } }),
+            h('button', { type: 'button', class: 'bouton-lien', text: 'Annuler', onclick: function () { remplacer(choix); resoudre({}); } })),
+          photos));
+        setTimeout(function () { if (choix.scrollIntoView) choix.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 30);
+      });
+    }
+
     var input = h('input', {
       type: 'file', id: id, multiple: options.multiple ? true : null,
-      accept: 'application/pdf,image/jpeg,image/png,image/heic,image/heif,.heic,.heif' + (options.imagesSeules ? '' : ''),
+      accept: options.imagesSeules ? 'image/jpeg,image/png,image/heic,image/heif,.heic,.heif' : 'application/pdf,image/jpeg,image/png,image/heic,image/heif,.heic,.heif',
       onchange: async function () {
         var liste = Array.prototype.slice.call(input.files || []);
         input.value = '';
         if (!liste.length) return;
-        remplacer(msg);
+        remplacer(msg); envoyes = 0;
         var place = max - fichiersDe(type).length;
         if (liste.length > place) {
           remplacer(msg, h('div', { class: 'message message-alerte', text: 'Vous pouvez encore ajouter ' + pluriel(place, 'fichier') + ' ici. Les premiers seront envoyés.' }));
           liste = liste.slice(0, place);
         }
-        var envoyes = 0;
         for (var i = 0; i < liste.length; i++) {
           var f = liste[i];
           var prefixe = liste.length > 1 ? (i + 1) + '/' + liste.length + ' · ' : '';
           try {
-            jauge.classList.remove('cache'); jauge.firstChild.style.width = '0%';
-            remplacer(msg, h('div', { class: 'discret', text: prefixe + 'Préparation de ' + f.name + '…' }));
             if (options.imagesSeules && /pdf/i.test(f.type)) throw new Error('Envoyez une image (JPG, PNG ou HEIC) pour cette rubrique.');
-            var p = await F.preparer(f, type);
-            var chemin = etat.fiche.exposant.id + '/' + type + '/' + F.nomFichier(f.name, p.ext);
-            await api.envoyerFichier(chemin, p.blob, p.type, function (x) {
-              jauge.firstChild.style.width = Math.round(x * 100) + '%';
-              remplacer(msg, h('div', { class: 'discret', text: prefixe + 'Envoi : ' + Math.round(x * 100) + NBSP + '%' }));
-            });
-            try {
-              var r = await api.enregistrer('document_ajouter', { type: type, chemin: chemin, nom_original: f.name, taille: p.blob.size, format: p.type });
-              etat.fiche = r.fiche;
-              envoyes++;
-            } catch (e) {
-              try { await api.supprimerFichier(chemin); } catch (e2) { /* rien */ }
-              throw e;
+            var p = await envoyerUn(f, f.name, prefixe);
+            if (p.lourd) {
+              jauge.classList.add('cache'); remplacer(msg);
+              var c = await demanderChoixPdf(f, p);
+              if (c.pdf) { await transmettre(p, f.name, prefixe); }
+              else if (c.photos) {
+                var restant = max - fichiersDe(type).length;
+                var pages = c.photos.slice(0, Math.max(0, restant));
+                for (var k = 0; k < pages.length; k++) {
+                  var base = f.name.replace(/\.pdf$/i, '');
+                  var pp = await envoyerUn(pages[k], 'la page ' + (k + 1), 'Page ' + (k + 1) + '/' + pages.length + ' · ');
+                  await transmettre(pp, base + ' (page ' + (k + 1) + ')', 'Page ' + (k + 1) + '/' + pages.length + ' · ');
+                }
+                if (c.photos.length > pages.length) toast('Limite atteinte : ' + pluriel(pages.length, 'page envoyée', 'pages envoyées') + '.');
+              }
+              continue;
             }
+            await transmettre(p, f.name, prefixe);
           } catch (e) {
             jauge.classList.add('cache');
             remplacer(msg, h('div', { class: 'message message-erreur', role: 'alert', text: f.name + ' : ' + messageErreur(e) }));
@@ -409,13 +454,13 @@
             return;
           }
         }
-        afficherApresEnvoi(envoyes);
+        if (envoyes) afficherApresEnvoi(envoyes); else { jauge.classList.add('cache'); remplacer(msg); }
       }
     });
     return h('div', { class: 'envoi' }, input,
       h('label', { for: id, class: 'envoi-bouton', text: libelle }),
-      h('div', { class: 'aide discret', text: options.aide || 'PDF, JPG, PNG ou HEIC, 10 Mo au maximum. Les photos sont allégées automatiquement.' }),
-      jauge, msg);
+      h('div', { class: 'aide discret', text: options.aide || 'PDF, JPG, PNG ou HEIC. Les photos sont allégées automatiquement (moins de 1 Mo).' }),
+      jauge, msg, choix);
   }
   function afficherApresEnvoi(n) {
     afficher(true);
@@ -832,7 +877,7 @@
     var liste = f.demandes || [];
     return h('div', { class: 'pile' },
       entetePage('Toujours ouvert', 'Mes demandes', 'Une question, une modification après le ' + dateLongue(f.parametres.date_verrouillage) + ' ? Écrivez-nous ici, nous vous répondons sur cette page.'),
-      carte('Poser une question ou faire une demande', [
+      etat.apercu ? null : carte('Poser une question ou faire une demande', [
         h('div', { class: 'champ' }, h('label', { for: id, class: 'sr', text: 'Votre demande' }), zone),
         h('div', { class: 'actions' }, bouton), msg]),
       carte('Vos demandes', liste.length ? h('div', { class: 'pile', style: 'gap:14px' }, liste.map(function (d) {
@@ -875,18 +920,23 @@
   }
 
   function majOnglets() {
-    var nav = document.getElementById('onglets'), zone = document.getElementById('onglets-in');
-    if (!etat.fiche) { nav.classList.add('cache'); return; }
-    nav.classList.remove('cache');
+    var lat = document.getElementById('laterale'), zone = document.getElementById('onglets-in'), menu = document.getElementById('menu');
+    if (!etat.fiche) {
+      lat.classList.add('cache'); document.body.classList.remove('avec-laterale', 'menu-ouvert');
+      if (menu) menu.classList.add('cache');
+      return;
+    }
+    lat.classList.remove('cache'); document.body.classList.add('avec-laterale');
+    if (menu) menu.classList.remove('cache');
     var b = bilan(etat.fiche), courant = pageCourante();
     remplacer(zone, PAGES.map(function (p) {
       var fait = b.pages[p.id];
-      return h('a', { class: 'onglet', href: '#/' + p.id, 'aria-current': p.id === courant ? 'page' : null },
-        fait === undefined ? null : h('span', { class: 'puce' + (fait ? ' fait' : ''), 'aria-hidden': 'true' }),
-        p.titre, fait ? h('span', { class: 'sr', text: ' (terminé)' }) : null);
+      return h('a', { class: 'lat-lien', href: '#/' + p.id, 'aria-current': p.id === courant ? 'page' : null },
+        h('span', { class: 'lat-puce' + (fait === undefined ? ' sans' : fait ? ' fait' : ''), 'aria-hidden': 'true' }),
+        h('span', { text: p.titre }), fait ? h('span', { class: 'sr', text: ' (terminé)' }) : null);
     }));
-    var actif = zone.querySelector('[aria-current="page"]');
-    if (actif && actif.scrollIntoView) actif.scrollIntoView({ block: 'nearest', inline: 'center' });
+    var nom = document.getElementById('lat-nom');
+    if (nom) nom.textContent = etat.fiche.exposant.nom_affiche || '';
   }
 
   function afficher(garderDefilement) {
@@ -895,15 +945,21 @@
     var y = window.scrollY;
     majOnglets();
     remplacer(app, h('div', { class: 'pile' }, bandeauAnnonce(), RENDUS[id]()));
-    document.title = PAGES.find(function (p) { return p.id === id; }).titre + ' · Espace exposant FLORE';
+    document.body.classList.remove('menu-ouvert');
+    document.title = (etat.apercu ? 'Vue FLORE · ' : '') + PAGES.find(function (p) { return p.id === id; }).titre + ' · Espace exposant FLORE';
     if (garderDefilement) window.scrollTo(0, y);
     else { window.scrollTo(0, 0); app.focus({ preventScroll: true }); }
   }
 
   window.addEventListener('hashchange', function () { if (etat.fiche) afficher(false); });
+  document.getElementById('menu').addEventListener('click', function () {
+    var ouvert = document.body.classList.toggle('menu-ouvert');
+    this.setAttribute('aria-expanded', ouvert ? 'true' : 'false');
+  });
+  document.getElementById('voile-menu').addEventListener('click', function () { document.body.classList.remove('menu-ouvert'); });
 
   // ================================================================== Connexion
-  function montrerSortie(visible) { document.getElementById('sortie').classList.toggle('cache', !visible); }
+  function montrerSortie(visible) { document.getElementById('sortie').classList.toggle('cache', !visible || etat.apercu); }
 
   function ecranConnexion(message) {
     etat.fiche = null; majOnglets(); montrerSortie(false);
@@ -913,6 +969,9 @@
     var bouton = h('button', { type: 'submit', class: 'bouton bouton-principal bouton-plein', text: 'Recevoir mon code' });
     var form = h('form', { class: 'pile', style: 'gap:14px', novalidate: true },
       h('div', { class: 'champ' }, h('label', { for: 'email', text: 'Votre adresse e-mail' }), email),
+      h('label', { class: 'case' },
+        h('input', { type: 'checkbox', id: 'rester', checked: etat.rester, onchange: function (ev) { etat.rester = ev.target.checked; } }),
+        h('span', null, 'Rester connecté 30 jours sur cet appareil', h('span', { class: 'discret', style: 'display:block', text: 'À décocher sur un ordinateur partagé.' }))),
       bouton, msg);
     form.addEventListener('submit', async function (ev) {
       ev.preventDefault();
@@ -971,7 +1030,7 @@
       if (v.length < 6) { remplacer(msg, h('div', { class: 'message message-alerte', role: 'alert', text: 'Saisissez les 6 chiffres du code.' })); return; }
       bouton.disabled = true; bouton.textContent = 'Connexion…';
       try {
-        await api.verifierCode(etat.email, v);
+        await api.verifierCode(etat.email, v, etat.rester);
         clearInterval(minuteur);
         await chargerFiche();
       } catch (e) {
@@ -1005,7 +1064,12 @@
   async function chargerFiche() {
     remplacer(app, h('div', { class: 'chargement', text: 'Chargement de votre espace…' }));
     try {
-      var f = await api.lire();
+      var f = etat.apercu ? await api.lireApercu(APERCU) : await api.lire();
+      if (!f && etat.apercu) {
+        remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:12px' },
+          h('h1', { text: 'Fiche introuvable' }), h('p', { text: 'Cette structure n\'existe plus, ou votre compte n\'a pas accès à la vue FLORE.' }))));
+        return;
+      }
       if (!f) {
         var admin = false;
         try { admin = await api.estAdmin(); } catch (e) { /* rien */ }
@@ -1033,6 +1097,20 @@
       remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:12px' },
         h('h1', { text: 'Votre espace exposant FLORE' }),
         h('p', null, 'L\'espace ouvre très prochainement. Pour toute question : ', h('a', { href: 'mailto:' + C.contact, text: C.contact }), '.'))));
+      return;
+    }
+    if (etat.apercu) {
+      document.body.classList.add('mode-apercu');
+      document.body.insertBefore(h('div', { class: 'bandeau-apercu', role: 'note' },
+        h('b', { text: 'Vue FLORE' }), ' · Vous voyez cet espace exactement comme l\'exposant, en lecture seule.'), document.body.firstChild);
+      var s0 = null;
+      try { s0 = await api.session(); } catch (e) { /* rien */ }
+      if (!s0) {
+        remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:12px' },
+          h('h1', { text: 'Vue FLORE' }), h('p', null, 'Connectez-vous d\'abord à ', h('a', { href: 'admin/', text: 'l\'administration' }), '.'))));
+        return;
+      }
+      await chargerFiche();
       return;
     }
     if (api.demo) {

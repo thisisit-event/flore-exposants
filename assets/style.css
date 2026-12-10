@@ -48,16 +48,48 @@ p { margin: 0; }
 .bouton-sortie { white-space: nowrap;  background: rgba(255, 255, 255, .16); color: var(--blanc); border: 1.5px solid rgba(255, 255, 255, .55); border-radius: 100px; padding: 8px 14px; font: 800 .85rem var(--police); cursor: pointer; }
 .bouton-sortie:hover { background: rgba(255, 255, 255, .28); }
 
-/* ---------- Onglets ---------- */
-.onglets { position: sticky; top: 0; z-index: 20; background: var(--blanc); border-bottom: 1px solid var(--ligne); }
-.onglets-in { max-width: 980px; margin: 0 auto; display: flex; gap: 4px; overflow-x: auto; padding: 8px 12px; scrollbar-width: none; }
-.onglets-in::-webkit-scrollbar { display: none; }
-.onglet { flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 9px 14px; border-radius: 100px; color: var(--encre-douce); text-decoration: none; font-weight: 800; font-size: .9rem; white-space: nowrap; }
-.onglet:hover { background: var(--ciel-pale); color: var(--encre); }
-.onglet[aria-current="page"] { background: var(--encre); color: var(--blanc); }
-.onglet .puce { width: 8px; height: 8px; border-radius: 50%; background: var(--ligne); }
-.onglet .puce.fait { background: var(--ok); }
-.onglet[aria-current="page"] .puce.fait { background: var(--soleil); }
+/* ---------- Barre latérale ---------- */
+.cadre { min-height: 100vh; }
+.laterale { background: linear-gradient(175deg, var(--ciel-fonce) 0%, #245F8C 100%); color: var(--blanc); display: flex; flex-direction: column; gap: 6px; padding: 22px 14px 18px; }
+.lat-marque { display: flex; flex-direction: column; gap: 6px; color: inherit; text-decoration: none; padding: 0 10px 10px; }
+.lat-marque img { width: 96px; height: auto; }
+.lat-marque span { font-weight: 800; font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; opacity: .9; }
+.lat-nom { padding: 0 10px 12px; font-weight: 800; font-size: 1rem; line-height: 1.25; border-bottom: 1px solid rgba(255, 255, 255, .2); margin-bottom: 6px; overflow-wrap: anywhere; }
+.lat-nom:empty { display: none; }
+.lat-nav { display: flex; flex-direction: column; gap: 2px; }
+.lat-lien { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 12px; color: rgba(255, 255, 255, .92); text-decoration: none; font-weight: 800; font-size: .95rem; }
+.lat-lien:hover { background: rgba(255, 255, 255, .12); color: var(--blanc); }
+.lat-lien[aria-current="page"] { background: var(--blanc); color: var(--encre); }
+.lat-puce { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, .35); flex: none; }
+.lat-puce.fait { background: var(--soleil); }
+.lat-puce.sans { background: transparent; }
+.lat-lien[aria-current="page"] .lat-puce { background: var(--ligne); }
+.lat-lien[aria-current="page"] .lat-puce.fait { background: var(--soleil-fonce); }
+.lat-lien[aria-current="page"] .lat-puce.sans { background: transparent; }
+.lat-pied { margin-top: auto; padding: 14px 10px 0; }
+.lat-sortie { background: rgba(255, 255, 255, .14); color: var(--blanc); border: 1.5px solid rgba(255, 255, 255, .45); border-radius: 100px; padding: 9px 16px; font: 800 .88rem var(--police); cursor: pointer; width: 100%; }
+.lat-sortie:hover { background: rgba(255, 255, 255, .26); }
+.bouton-menu { background: rgba(255, 255, 255, .16); color: var(--blanc); border: 1.5px solid rgba(255, 255, 255, .55); border-radius: 100px; padding: 8px 16px; font: 800 .9rem var(--police); cursor: pointer; }
+.voile-menu { display: none; }
+
+/* Ordinateur : barre latérale fixe à gauche */
+@media (min-width: 900px) {
+  body.avec-laterale .cadre { display: grid; grid-template-columns: 260px minmax(0, 1fr); }
+  body.avec-laterale .laterale { position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  body.avec-laterale .entete { display: none; }
+  body.avec-laterale main, body.avec-laterale .pied { max-width: 920px; }
+}
+/* Téléphone : barre latérale escamotable */
+@media (max-width: 899px) {
+  .laterale { position: fixed; inset: 0 auto 0 0; width: min(300px, 86vw); z-index: 40; transform: translateX(-105%); transition: transform .22s ease; overflow-y: auto; box-shadow: 0 0 40px rgba(4, 10, 26, .35); }
+  body.menu-ouvert .laterale { transform: none; }
+  body.menu-ouvert .voile-menu { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(4, 10, 26, .4); }
+  body.menu-ouvert { overflow: hidden; }
+}
+
+/* Vue FLORE : l'équipe regarde l'espace d'un exposant */
+.bandeau-apercu { background: var(--encre); color: var(--blanc); text-align: center; padding: 8px 14px; font-size: .9rem; }
+.bandeau-apercu b { color: var(--soleil); }
 
 /* ---------- Mise en page ---------- */
 main { max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }

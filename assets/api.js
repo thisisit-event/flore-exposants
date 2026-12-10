@@ -12,13 +12,29 @@
   }
 
   // ------------------------------------------------------------------ Supabase
+  // Sessions séparées : l'équipe (admin, et vue exposant depuis l'admin) et les exposants
+  // peuvent être connectés en même temps dans le même navigateur.
+  var SCOPE = (/\/admin\//.test(location.pathname) || /[?&]apercu=/.test(location.search)) ? 'admin' : 'exposants';
+  var CLE_RESTER = 'flore-rester-' + SCOPE, CLE_DEPUIS = 'flore-connecte-le-' + SCOPE;
+  var TRENTE_JOURS = 30 * 864e5;
+  function lireLocal(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function ecrireLocal(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* stockage indisponible */ } }
+  // « Rester connecté 30 jours » : session gardée sur l'appareil ; sinon, effacée à la fermeture du navigateur
+  var stockage = {
+    getItem: function (k) { try { return localStorage.getItem(k) || sessionStorage.getItem(k); } catch (e) { return null; } },
+    setItem: function (k, v) {
+      try {
+        if (lireLocal(CLE_RESTER) === '0') { sessionStorage.setItem(k, v); localStorage.removeItem(k); }
+        else { localStorage.setItem(k, v); sessionStorage.removeItem(k); }
+      } catch (e) { /* stockage indisponible */ }
+    },
+    removeItem: function (k) { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) { /* rien */ } }
+  };
+
   function apiSupabase() {
     var client = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, {
-      auth: {
-        persistSession: true, autoRefreshToken: true, detectSessionInUrl: false,
-        // Sessions séparées : l'admin et l'espace exposant peuvent être ouverts en même temps dans le même navigateur
-        storageKey: /\/admin\//.test(location.pathname) ? 'flore-admin-session' : 'flore-exposants-session'
-      }
+      // Dans la vue FLORE (cadre de l'admin), c'est la page admin qui renouvelle la session
+      auth: { persistSession: true, autoRefreshToken: !/[?&]apercu=/.test(location.search), detectSessionInUrl: false, storage: stockage, storageKey: 'flore-' + SCOPE + '-session' }
     });
 
     async function rpc(nom, params) {
@@ -32,23 +48,35 @@
     return {
       demo: false,
       client: client,
-      session: async function () { var r = await client.auth.getSession(); return r.data.session; },
+      session: async function () {
+        var s = (await client.auth.getSession()).data.session;
+        if (s) {
+          var depuis = Number(lireLocal(CLE_DEPUIS) || 0);
+          if (!depuis) ecrireLocal(CLE_DEPUIS, String(Date.now()));
+          else if (Date.now() - depuis > TRENTE_JOURS) { await client.auth.signOut(); ecrireLocal(CLE_DEPUIS, null); return null; }
+        }
+        return s;
+      },
+      resteConnecte: function () { return lireLocal(CLE_RESTER) !== '0'; },
       surChangement: function (fn) { client.auth.onAuthStateChange(function (evt, s) { fn(evt, s); }); },
       envoyerCode: async function (email) {
         var r = await client.auth.signInWithOtp({ email: email, options: { shouldCreateUser: true } });
         if (r.error) throw r.error;
       },
-      verifierCode: async function (email, code) {
+      verifierCode: async function (email, code, rester) {
+        ecrireLocal(CLE_RESTER, rester === false ? '0' : '1');
         var r = await client.auth.verifyOtp({ email: email, token: code, type: 'email' });
         if (r.error) throw r.error;
+        ecrireLocal(CLE_DEPUIS, String(Date.now()));
         return r.data.session;
       },
-      deconnexion: async function () { await client.auth.signOut(); },
+      deconnexion: async function () { await client.auth.signOut(); ecrireLocal(CLE_DEPUIS, null); },
       rpc: rpc,
       lire: function () { return rpc('espace_lire'); },
       enregistrer: function (section, donnees) { return rpc('espace_enregistrer', { p_section: section, p_donnees: donnees }); },
       demande: function (texte) { return rpc('espace_demande', { p_texte: texte }); },
       estAdmin: function () { return rpc('est_admin'); },
+      lireApercu: function (id) { return rpc('admin_espace_lire', { p_exposant_id: id }); },
 
       // Envoi direct à Storage, avec la progression
       envoyerFichier: async function (chemin, blob, type, progression) {
@@ -133,6 +161,8 @@
         await attendre(400);
         if (!/demo@exemple\.fr/i.test(email)) { var e = new Error('Cette adresse n\'est pas reconnue.'); e.status = 403; throw e; }
       },
+      resteConnecte: function () { return true; },
+      lireApercu: async function () { return copie(fiche); },
       verifierCode: async function (email, code) {
         await attendre(400);
         if (code !== '123456') throw new Error('Token has expired or is invalid');
