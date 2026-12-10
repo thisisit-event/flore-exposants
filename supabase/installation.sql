@@ -6287,7 +6287,1140 @@ grant select, delete on public.signatures to authenticated;
 grant all on public.documents_a_signer, public.documents_a_signer_versions, public.signatures to service_role;
 
 -- ======================================================================
--- 20261211002000_espace_exposant_refonte.sql
+-- 20261211000500_ndf_verrou.sql
+-- ======================================================================
+-- FLORE 2027 · QG · 16 · Compta : verrou des notes de frais
+-- Complète 20261210213000_qg_notes_de_frais (déjà appliquée : ce fichier ne la modifie pas, il remplace ses règles).
+-- Décision de Morgan (10/12/2026) : une note validée, payée, exportée vers Pennylane ou archivée ne se supprime jamais,
+-- même par un admin complet ou la clé secrète ; on peut toujours y joindre des justificatifs.
+--
+--   Supprimer               seulement une note au brouillon (trigger notes_de_frais_suppression, message clair).
+--                           Une note validée pas encore payée se corrige : retour en brouillon, puis suppression.
+--   Note verrouillée        payée, archivée ou exportée vers Pennylane : elle ne repasse plus en brouillon ni à une étape
+--                           précédente (archivée vers payée reste possible), l'export reste noté, son contenu, ses dates
+--                           de signature et de paiement ne changent plus, pour personne (note importée : son contenu reste
+--                           corrigeable, comme avant).
+--   Export Pennylane        seulement une note signée (signée, validée, payée ou archivée).
+--   Justificatifs           une fois la note signée, seulement des ajouts à la fin de la liste : J1, J2… déjà joints ne
+--                           se retirent, ne se remplacent ni ne changent de place. Les montants et signatures restent figés.
+--   Fichiers (bucket compta) le fichier d'un justificatif d'une note signée ne se supprime ni ne se remplace ; le PDF et
+--                           les signatures d'une note verrouillée ne se suppriment pas.
+-- Droits inchangés : rubrique compta, anon : rien.
+
+-- ===========================================================================
+-- 1. Contrôles avant écriture (remplace droits.ndf_avant)
+-- ===========================================================================
+create or replace function droits.ndf_avant()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_j       jsonb;
+  v_i       int := 0;
+  v_admin   boolean := current_user <> 'authenticated' or public.est_admin_complet();
+  v_ordre   text[] := array['brouillon', 'a_signer', 'signee', 'validee', 'payee', 'archivee'];
+  v_verrou  boolean;
+begin
+  if tg_table_name = 'notes_de_frais' then
+    new.numero := upper(btrim(new.numero));
+    new.reference_virement := nullif(btrim(new.reference_virement), '');
+
+    -- Justificatifs : J1, J2… dans l'ordre, rangés sous le dossier de la note
+    for v_j in select value from jsonb_array_elements(new.justificatifs) loop
+      v_i := v_i + 1;
+      if jsonb_typeof(v_j) <> 'object'
+         or exists (select 1 from jsonb_object_keys(v_j) k where k not in ('code', 'titre', 'chemin', 'type_mime'))
+         or coalesce(v_j ->> 'code', '') <> 'J' || v_i
+         or char_length(coalesce(v_j ->> 'titre', '')) > 200
+         or coalesce(v_j ->> 'chemin', '') not like 'ndf/' || new.id::text || '/%'
+         or coalesce(v_j ->> 'chemin', '') !~ '^ndf/[0-9a-f-]{36}/[A-Za-z0-9._-]{1,160}$'
+         or coalesce(v_j ->> 'type_mime', '') not in ('application/pdf', 'image/jpeg', 'image/png') then
+        raise exception 'Justificatif % : code J1, J2… dans l''ordre, fichier PDF, JPEG ou PNG de cette note.', v_i using errcode = '22023';
+      end if;
+    end loop;
+    if new.pdf_chemin is not null and new.pdf_chemin not like 'ndf/' || new.id::text || '/%' then
+      raise exception 'Le PDF doit être rangé dans le dossier de cette note.' using errcode = '22023';
+    end if;
+
+    if tg_op = 'UPDATE' then
+      if new.id <> old.id then raise exception 'Une note ne change pas d''identifiant.'; end if;
+      new.cree_le := old.cree_le;
+      if new.origine <> old.origine and old.statut <> 'brouillon' then
+        raise exception 'Une note signée garde son origine (créée ici ou importée).' using errcode = '42501';
+      end if;
+      -- Payée, archivée ou exportée vers Pennylane : verrouillée pour tout le monde, admin et clé secrète compris
+      v_verrou := old.statut in ('payee', 'archivee') or old.pennylane_exporte_le is not null;
+
+      if old.pennylane_exporte_le is not null and new.pennylane_exporte_le is null then
+        raise exception 'Note exportée vers Pennylane : l''export reste noté.' using errcode = '42501';
+      end if;
+
+      if v_verrou and new.statut is distinct from old.statut then
+        if new.statut = 'brouillon' then
+          raise exception 'Une note payée ou exportée vers Pennylane ne repasse plus en brouillon.' using errcode = '42501';
+        end if;
+        if array_position(v_ordre, new.statut) < array_position(v_ordre, old.statut)
+           and not (old.statut = 'archivee' and new.statut = 'payee') then
+          raise exception 'Une note payée ou exportée vers Pennylane ne revient pas à une étape précédente.' using errcode = '42501';
+        end if;
+      end if;
+
+      if v_verrou and old.origine = 'creee'
+         and ((new.numero, new.etablie_le, new.demandeur_nom, new.demandeur_fonction, new.demandeur_adresse,
+               new.demandeur_email, new.validateur, new.iban_masque, new.periode, new.explication, new.lignes, new.trajets,
+               new.ik_cv, new.ik_electrique, new.tva, new.total_ttc, new.part_flore, new.part_asso, new.signe_le, new.valide_le)
+              is distinct from
+              (old.numero, old.etablie_le, old.demandeur_nom, old.demandeur_fonction, old.demandeur_adresse,
+               old.demandeur_email, old.validateur, old.iban_masque, old.periode, old.explication, old.lignes, old.trajets,
+               old.ik_cv, old.ik_electrique, old.tva, old.total_ttc, old.part_flore, old.part_asso, old.signe_le, old.valide_le)
+           or (old.statut in ('payee', 'archivee')
+               and (new.paye_le, new.reference_virement) is distinct from (old.paye_le, old.reference_virement))
+           or (old.pdf_chemin is not null and new.pdf_chemin is distinct from old.pdf_chemin)) then
+        raise exception 'Note payée ou exportée vers Pennylane : son contenu, ses signatures et son paiement ne changent plus. Seuls des justificatifs s''ajoutent.' using errcode = '42501';
+      end if;
+
+      -- Justificatifs d'une note signée : seulement des ajouts, à la fin
+      if old.statut not in ('brouillon', 'a_signer') and new.statut <> 'brouillon'
+         and (jsonb_array_length(new.justificatifs) < jsonb_array_length(old.justificatifs)
+              or exists (select 1 from jsonb_array_elements(old.justificatifs) with ordinality as a(valeur, rang)
+                          where new.justificatifs -> (a.rang::int - 1) is distinct from a.valeur)) then
+        raise exception 'Note signée : un justificatif s''ajoute, il ne se retire pas et ne change pas de place.' using errcode = '42501';
+      end if;
+
+      -- Retour en brouillon (note validée pas encore payée ni exportée) : les dates d'étape sont effacées
+      if new.statut = 'brouillon' and old.statut <> 'brouillon' then
+        new.signe_le := null; new.valide_le := null; new.paye_le := null;
+      -- Contenu figé après la signature (note créée ici) : il faut la rouvrir en brouillon
+      elsif not v_verrou and old.statut in ('signee', 'validee') and old.origine = 'creee' and not v_admin
+            and (new.numero, new.etablie_le, new.demandeur_nom, new.demandeur_fonction, new.demandeur_adresse,
+                 new.demandeur_email, new.validateur, new.iban_masque, new.periode, new.explication, new.lignes, new.trajets,
+                 new.ik_cv, new.ik_electrique, new.tva, new.total_ttc, new.part_flore, new.part_asso, new.origine)
+                is distinct from
+                (old.numero, old.etablie_le, old.demandeur_nom, old.demandeur_fonction, old.demandeur_adresse,
+                 old.demandeur_email, old.validateur, old.iban_masque, old.periode, old.explication, old.lignes, old.trajets,
+                 old.ik_cv, old.ik_electrique, old.tva, old.total_ttc, old.part_flore, old.part_asso, old.origine) then
+        raise exception 'Note signée : son contenu ne change plus. Repassez-la en brouillon pour la corriger.' using errcode = '42501';
+      end if;
+    else
+      new.cree_le := now();
+    end if;
+
+    -- Export Pennylane : seulement une note signée
+    if new.pennylane_exporte_le is not null and new.statut in ('brouillon', 'a_signer') then
+      raise exception 'Seule une note signée et validée s''exporte vers Pennylane.' using errcode = '22023';
+    end if;
+
+    -- Dates d'étape posées si elles manquent
+    if new.statut in ('signee', 'validee', 'payee', 'archivee') then new.signe_le := coalesce(new.signe_le, current_date); end if;
+    if new.statut in ('validee', 'payee', 'archivee') then new.valide_le := coalesce(new.valide_le, current_date); end if;
+    if new.statut = 'payee' then new.paye_le := coalesce(new.paye_le, current_date); end if;
+  end if;
+
+  new.maj_le := now();
+  new.maj_par := coalesce(nullif(current_setting('flore.qui', true), ''), public.email_connecte(), 'claude');
+  return new;
+end;
+$$;
+
+-- ===========================================================================
+-- 2. Suppression : une note au brouillon seulement, pour tout le monde
+-- ===========================================================================
+create or replace function droits.ndf_avant_suppression()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if old.statut <> 'brouillon' or old.pennylane_exporte_le is not null then
+    raise exception 'Note % : seule une note au brouillon se supprime. Une note validée se corrige en la repassant en brouillon ; une note payée ou exportée vers Pennylane reste au registre.', old.numero
+      using errcode = '42501';
+  end if;
+  return old;
+end;
+$$;
+
+create trigger notes_de_frais_suppression before delete on public.notes_de_frais
+  for each row execute function droits.ndf_avant_suppression();
+
+-- La règle ne filtre plus par étape (le trigger refuse avec un message) ; plus de passe-droit pour l'admin complet
+drop policy if exists notes_de_frais_suppr on public.notes_de_frais;
+create policy notes_de_frais_suppr on public.notes_de_frais for delete to authenticated
+  using ((select public.peut('compta', 'ecriture')));
+
+-- ===========================================================================
+-- 3. Fichiers : justificatifs d'une note signée, PDF et signatures d'une note verrouillée
+-- ===========================================================================
+-- Vrai si l'objet ndf/<id>/<fichier> du bucket compta est figé :
+--   un justificatif (dans la liste) d'une note signée : ni supprimé ni remplacé ;
+--   p_suppression : en plus, le PDF et les signatures d'une note payée, archivée ou exportée ne se suppriment pas.
+create or replace function droits.ndf_fichier_fige(p_nom text, p_suppression boolean)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.notes_de_frais n
+     where split_part(p_nom, '/', 1) = 'ndf' and n.id::text = split_part(p_nom, '/', 2)
+       and ((n.statut not in ('brouillon', 'a_signer')
+             and exists (select 1 from jsonb_array_elements(n.justificatifs) j where j ->> 'chemin' = p_nom))
+         or (p_suppression and (n.statut in ('payee', 'archivee') or n.pennylane_exporte_le is not null)
+             and (p_nom = n.pdf_chemin or p_nom ~ '/signature-(demandeur|validation)\.png$'))))
+$$;
+
+drop policy if exists "flore_compta_modif" on storage.objects;
+create policy "flore_compta_modif"
+  on storage.objects for update to authenticated
+  using (bucket_id = 'compta' and (select public.peut('compta', 'ecriture')) and not droits.ndf_fichier_fige(name, false))
+  with check (bucket_id = 'compta' and (storage.foldername(name))[1] in ('ndf', 'reglages')
+              and (select public.peut('compta', 'ecriture')) and not droits.ndf_fichier_fige(name, false));
+drop policy if exists "flore_compta_suppr" on storage.objects;
+create policy "flore_compta_suppr"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'compta' and (select public.peut('compta', 'ecriture')) and not droits.ndf_fichier_fige(name, true));
+
+-- ===========================================================================
+-- 4. Droits explicites (anon : rien)
+-- ===========================================================================
+revoke execute on function droits.ndf_avant(), droits.ndf_avant_suppression(), droits.ndf_fichier_fige(text, boolean) from public, anon;
+grant execute on function droits.ndf_fichier_fige(text, boolean) to authenticated;
+
+-- ======================================================================
+-- 20261211001000_bp_lecture_artistes_couts.sql
+-- ======================================================================
+-- FLORE 2027 · QG · BP 2027 : la compta lit le nom et le statut des artistes, sans ouvrir la table artistes
+--
+-- Le BP 2027 (outil de la rubrique compta) montre, sous l'enveloppe Artistes du budget, le détail de l'onglet Artistes :
+-- les coûts comptés de chaque artiste (artistes_couts), regroupés par artiste avec son nom et son statut.
+-- artistes_couts est déjà lisible par la compta (règle artistes_couts_lecture : artistes_contrats ou compta, lecture).
+-- La table artistes reste fermée à la compta : ses notes et données libres (échéances de paiement, éléments de contrat)
+-- ne lui sont pas ouvertes. La compta passe par public.bp_artistes(), qui ne renvoie que id, slug, nom et statut.
+--
+--   - avec la rubrique compta (lecture ou écriture) : tous les artistes, ces quatre colonnes seulement ;
+--   - sans la rubrique compta : aucune ligne (même avec la rubrique artistes, qui lit déjà la table elle-même) ;
+--   - anon : aucun droit d'exécution ;
+--   - aucune règle ni aucun droit changé sur les tables artistes et artistes_couts.
+
+create or replace function public.bp_artistes()
+returns table (id uuid, slug text, nom text, statut text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select a.id, a.slug, a.nom, a.statut
+    from public.artistes a
+   where droits.peut('compta', 'lecture')
+   order by a.ordre, a.nom
+$$;
+
+revoke execute on function public.bp_artistes() from public, anon;
+grant execute on function public.bp_artistes() to authenticated;
+
+-- ======================================================================
+-- 20261211003000_exposants_echanges.sql
+-- ======================================================================
+-- FLORE 2027 · Exposants · Fil « Échanges », questions par champ, avis e-mail, BP L10 (décisions de Morgan du 10/12/2026)
+--
+-- 1. echanges : appel, rendez-vous, SMS ou e-mail noté par l'équipe (jamais visible par l'exposant).
+-- 2. relances.champ : une demande de complément peut viser un champ précis (« Poser une question ») ;
+--    l'auteur d'une relance peut l'annuler dans l'heure (« Relance notée · Annuler »).
+--    prive.fiche_json renvoie le champ à l'espace exposant, qui affiche la question à côté du champ.
+-- 3. Avis e-mail « comme les banques » : parametres.notifications_actives (faux par défaut : aucun envoi avant le
+--    feu vert de Morgan) ; une file notifications remplie par la base quand FLORE écrit à l'exposant (réponse à son
+--    message, demande de complément, message en haut de son espace). L'e-mail ne contient jamais le message :
+--    seulement « Vous avez un nouveau message dans votre espace exposant ». Envoi par l'Edge Function
+--    notifier-exposants (SMTP Infomaniak), qui lit la file par notifications_a_envoyer() et la marque par
+--    notifications_marquer() : deux fonctions réservées à service_role.
+-- 4. BP 2027 : la colonne deja de la ligne L10 (emplacements) = nombre de places payées × prix de l'emplacement,
+--    recalculée par la base à chaque changement de paiement ou de prix.
+-- anon : aucun droit.
+
+-- ===========================================================================
+-- 1. Échanges notés par l'équipe
+-- ===========================================================================
+create table public.echanges (
+  id           uuid primary key default gen_random_uuid(),
+  exposant_id  uuid not null references public.exposants (id) on delete cascade,
+  type         text not null default 'appel' check (type in ('appel', 'rendez_vous', 'sms', 'email', 'autre')),
+  le           timestamptz not null default now(),
+  texte        text check (char_length(texte) <= 1000),
+  par          text,
+  cree_le      timestamptz not null default now()
+);
+create index echanges_exposant_idx on public.echanges (exposant_id, le desc);
+
+create or replace function prive.echanges_auteur()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.le > now() + interval '1 day' then
+    raise exception 'La date de l''échange ne peut pas être dans le futur.';
+  end if;
+  new.par := coalesce(public.email_connecte(), 'claude');
+  new.cree_le := now();
+  new.texte := nullif(btrim(coalesce(new.texte, '')), '');
+  return new;
+end;
+$$;
+revoke execute on function prive.echanges_auteur() from public, anon, authenticated;
+create trigger echanges_auteur before insert on public.echanges for each row execute function prive.echanges_auteur();
+create trigger echanges_journal after insert or delete on public.echanges for each row execute function public.journaliser();
+
+alter table public.echanges enable row level security;
+-- Lecture : toute l'équipe exposants ; ajout : l'équipe qui peut modifier cet exposant ;
+-- suppression : son auteur (s'il peut toujours modifier l'exposant) ou l'admin complet. Jamais de modification.
+create policy echanges_lecture on public.echanges for select to authenticated using (public.est_admin());
+create policy echanges_ajout on public.echanges for insert to authenticated with check (public.peut_modifier_exposant(exposant_id));
+create policy echanges_suppr on public.echanges for delete to authenticated
+  using (public.est_admin_complet() or (public.peut_modifier_exposant(exposant_id) and par = public.email_connecte()));
+grant select, insert, delete on public.echanges to authenticated;
+grant all on public.echanges to service_role;
+
+-- ===========================================================================
+-- 2. Relances : question sur un champ précis, annulation par l'auteur dans l'heure
+-- ===========================================================================
+alter table public.relances
+  add column champ text check (champ ~ '^[a-z0-9_:.-]{1,80}$');
+alter table public.relances
+  add constraint relances_champ_avec_message check (champ is null or message is not null);
+
+create policy relances_annuler_auteur on public.relances for delete to authenticated
+  using (public.peut_modifier_exposant(exposant_id) and par = public.email_connecte() and le > now() - interval '1 hour');
+
+-- La fiche de l'espace : identique à dossier_sans_envoi, plus le champ visé par chaque demande de FLORE
+create or replace function prive.fiche_json(p_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  e public.exposants;
+  p public.parametres;
+  v_jour date := (now() at time zone 'Europe/Paris')::date;
+begin
+  -- Défense en profondeur : seulement l'exposant lui-même ou l'équipe
+  if not (public.est_admin() or droits.peut('exposants', 'lecture', p_id::text) or public.mon_exposant_id() is not distinct from p_id) then
+    return null;
+  end if;
+  select * into e from public.exposants where id = p_id;
+  if not found then
+    return null;
+  end if;
+  select * into p from public.parametres where id;
+
+  return jsonb_build_object(
+    'exposant',
+      to_jsonb(e) - 'etape' - 'couleur_conformite' - 'couleur_forcee' - 'membre_comite' - 'note_interne' - 'message_flore_par'
+        - 'statut_dossier' - 'dossier_envoye_le' - 'dossier_valide_le' - 'dossier_valide_par'
+        - 'fiche_site_par' - 'fiche_publique' - 'fiche_publique_par',
+    'place_confirmee', e.facture_ticket = 'payee',
+    'options_figees', v_jour > p.date_options_figees,
+    'fiche_figee', v_jour > p.date_fiche_figee,
+    'verrouille', v_jour > p.date_fiche_figee,
+    'maintenant', now(),
+    'publication', jsonb_build_object(
+      'active', e.fiche_site_active,
+      'le', e.fiche_publique_le,
+      'modifiee', e.fiche_site_active and e.fiche_publique is not null and prive.contenu_public(p_id) is distinct from e.fiche_publique),
+    'parametres', jsonb_build_object(
+      'date_paiement_emplacement', p.date_paiement_emplacement,
+      'date_options_figees', p.date_options_figees,
+      'date_fiche_figee', p.date_fiche_figee,
+      'date_verrouillage', p.date_verrouillage,
+      'prix_ticket_ht', p.prix_ticket_ht,
+      'tva', p.tva,
+      'panneau_inclus', p.panneau_inclus,
+      'texte_infos_pratiques', p.texte_infos_pratiques,
+      'cgv_url', p.cgv_url,
+      'annonce', p.annonce,
+      'annonce_le', p.annonce_le,
+      'edition', p.edition,
+      'formulaire', p.formulaire),
+    'catalogue', (
+      select coalesce(jsonb_agg(jsonb_build_object(
+               'code', c.code, 'libelle', c.libelle, 'categorie', c.categorie,
+               'prix_ht', c.prix_ht, 'unite', c.unite, 'quantite_max', c.quantite_max)
+             order by c.ordre, c.code), '[]'::jsonb)
+        from public.options_catalogue c
+       where c.actif),
+    'options', (
+      select coalesce(jsonb_agg(jsonb_build_object(
+               'code', o.option_code, 'libelle', c.libelle, 'categorie', c.categorie, 'unite', c.unite,
+               'quantite', o.quantite, 'prix_ht', coalesce(o.prix_ht_fige, c.prix_ht))
+             order by c.ordre, c.code), '[]'::jsonb)
+        from public.exposant_options o
+        join public.options_catalogue c on c.code = o.option_code
+       where o.exposant_id = p_id),
+    'produits', (
+      select coalesce(jsonb_agg(to_jsonb(x) - 'exposant_id' order by x.ordre, x.cree_le), '[]'::jsonb)
+        from public.produits x where x.exposant_id = p_id),
+    'documents', (
+      select coalesce(jsonb_agg(to_jsonb(d) - 'exposant_id' order by d.cree_le), '[]'::jsonb)
+        from public.documents d where d.exposant_id = p_id),
+    'demandes', (
+      select coalesce(jsonb_agg(to_jsonb(m) - 'exposant_id' - 'repondu_par' order by m.cree_le desc), '[]'::jsonb)
+        from public.demandes m where m.exposant_id = p_id),
+    'contenus', (
+      select coalesce(jsonb_agg(jsonb_build_object('cle', t.cle, 'titre', t.titre, 'texte', t.texte, 'version', t.version, 'maj_le', t.maj_le)
+             order by t.titre), '[]'::jsonb)
+        from public.contenus t where t.statut = 'publie' and t.visible_exposant),
+    'relances', (
+      select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'section', r.section, 'champ', r.champ, 'message', r.message, 'le', r.le)
+             order by r.le desc), '[]'::jsonb)
+        from public.relances r where r.exposant_id = p_id and r.message is not null and r.traitee_le is null),
+    'ressources', (
+      select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'titre', x.titre, 'description', x.description, 'chemin', x.chemin, 'maj_le', x.maj_le)
+             order by x.ordre, x.titre), '[]'::jsonb)
+        from public.ressources x where x.visible_exposant)
+  );
+end;
+$$;
+
+-- ===========================================================================
+-- 3. Avis e-mail : interrupteur, file d'attente, fonctions de l'Edge Function
+-- ===========================================================================
+alter table public.parametres
+  add column notifications_actives boolean not null default false;
+
+create table public.notifications (
+  id           uuid primary key default gen_random_uuid(),
+  exposant_id  uuid not null references public.exposants (id) on delete cascade,
+  motif        text not null check (motif in ('reponse', 'demande_flore', 'message_flore')),
+  cree_le      timestamptz not null default now(),
+  envoye_le    timestamptz,
+  tentatives   int not null default 0,
+  erreur       text check (char_length(erreur) <= 500)
+);
+create index notifications_attente_idx on public.notifications (exposant_id) where envoye_le is null;
+
+alter table public.notifications enable row level security;
+-- L'équipe voit la file (état des avis) ; personne n'y écrit depuis l'API : seuls la base et service_role
+create policy notifications_lecture on public.notifications for select to authenticated using (public.est_admin());
+grant select on public.notifications to authenticated;
+grant all on public.notifications to service_role;
+
+-- Met un avis en file, seulement si les avis sont actifs, et un seul avis en attente par exposant
+create or replace function prive.notifier(p_exposant_id uuid, p_motif text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not coalesce((select p.notifications_actives from public.parametres p where p.id), false) then
+    return;
+  end if;
+  if exists (select 1 from public.notifications n where n.exposant_id = p_exposant_id and n.envoye_le is null) then
+    return;
+  end if;
+  insert into public.notifications (exposant_id, motif) values (p_exposant_id, p_motif);
+end;
+$$;
+revoke execute on function prive.notifier(uuid, text) from public, anon, authenticated;
+
+create or replace function prive.notifier_reponse()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if nullif(btrim(coalesce(new.reponse, '')), '') is not null and new.reponse is distinct from old.reponse then
+    perform prive.notifier(new.exposant_id, 'reponse');
+  end if;
+  return null;
+end;
+$$;
+create or replace function prive.notifier_demande_flore()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.message is not null then
+    perform prive.notifier(new.exposant_id, 'demande_flore');
+  end if;
+  return null;
+end;
+$$;
+create or replace function prive.notifier_message_flore()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if nullif(btrim(coalesce(new.message_flore, '')), '') is not null and new.message_flore is distinct from old.message_flore then
+    perform prive.notifier(new.id, 'message_flore');
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function prive.notifier_reponse(), prive.notifier_demande_flore(), prive.notifier_message_flore() from public, anon, authenticated;
+create trigger demandes_notifier after update of reponse on public.demandes for each row execute function prive.notifier_reponse();
+create trigger relances_notifier after insert on public.relances for each row execute function prive.notifier_demande_flore();
+create trigger exposants_notifier after update of message_flore on public.exposants for each row execute function prive.notifier_message_flore();
+
+-- Pour l'Edge Function (service_role seulement) : un avis par exposant à l'accès ouvert, pas plus d'un toutes les 30 minutes.
+-- Rien n'est renvoyé tant que les avis sont désactivés.
+create or replace function public.notifications_a_envoyer()
+returns table (exposant_id uuid, emails text[], ids uuid[])
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select n.exposant_id, e.emails_acces, array_agg(n.id order by n.cree_le)
+    from public.notifications n
+    join public.exposants e on e.id = n.exposant_id
+   where n.envoye_le is null
+     and n.tentatives < 5
+     and e.acces_ouvert
+     and coalesce(array_length(e.emails_acces, 1), 0) > 0
+     and coalesce((select p.notifications_actives from public.parametres p where p.id), false)
+     and not exists (select 1 from public.notifications x
+                      where x.exposant_id = n.exposant_id and x.envoye_le > now() - interval '30 minutes')
+   group by n.exposant_id, e.emails_acces
+   limit 50
+$$;
+
+create or replace function public.notifications_marquer(p_ids uuid[], p_erreur text default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_erreur is null then
+    update public.notifications set envoye_le = now(), erreur = null where id = any (p_ids);
+  else
+    update public.notifications set tentatives = tentatives + 1, erreur = left(p_erreur, 500) where id = any (p_ids);
+  end if;
+end;
+$$;
+revoke execute on function public.notifications_a_envoyer(), public.notifications_marquer(uuid[], text) from public, anon, authenticated;
+grant execute on function public.notifications_a_envoyer(), public.notifications_marquer(uuid[], text) to service_role;
+
+-- ===========================================================================
+-- 4. BP 2027 : L10 « déjà » = places payées × prix de l'emplacement
+-- ===========================================================================
+create or replace function prive.bp_emplacements_payes()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v numeric := (select count(*) from public.exposants e where e.facture_ticket = 'payee')
+             * coalesce((select p.prix_ticket_ht from public.parametres p where p.id), 99);
+begin
+  update public.budget_lignes set deja = v where code = 'L10' and deja is distinct from v;
+  return null;
+end;
+$$;
+revoke execute on function prive.bp_emplacements_payes() from public, anon, authenticated;
+create trigger exposants_bp_l10 after insert or delete or update of facture_ticket on public.exposants
+  for each statement execute function prive.bp_emplacements_payes();
+create trigger parametres_bp_l10 after update of prix_ticket_ht on public.parametres
+  for each statement execute function prive.bp_emplacements_payes();
+
+-- Mise à jour immédiate de L10 (sans effet si la ligne n'existe pas)
+update public.budget_lignes
+   set deja = (select count(*) from public.exposants e where e.facture_ticket = 'payee')
+            * coalesce((select p.prix_ticket_ht from public.parametres p where p.id), 99)
+ where code = 'L10';
+
+-- ======================================================================
+-- 20261211004000_invitations_accreditations.sql
+-- ======================================================================
+-- FLORE 2027 · QG · 18 · Invitations (3 types) et accréditations zonées
+-- Onglet Invitations de admin.flore-festival.fr (assets/invitations.js et assets/accueil.js du dépôt flore-admin).
+-- Décision de Morgan du 10/12/2026 : « 3 invitations + accréditations zonées ».
+--
+--   invites (modifiée)            trois types : grand_public, partenaire, media. Une invitation « partenaire » est
+--                                  rattachée à son partenaire et compte dans son quota. Pointage du jour J dans la
+--                                  table (arrives, arrivees, present_le) : le mode accueil n'écrit plus dans outils_docs.
+--   partenaires.invitations_quota  le nombre de places d'invitation prévu au contrat (vide : à renseigner).
+--   invitations_partenaires()      pour l'onglet Invitations : nom, palier, quota, places utilisées de chaque partenaire,
+--                                  sans aucun montant (la rubrique invitations ne lit pas la table partenaires).
+--   accreditations                 une ligne par personne accréditée : artiste, bénévole, équipe ou prestataire, exposant.
+--                                  Chacune donne accès à des zones (table zones, dessinées dans ImplantCAD).
+--                                  Les accréditations viennent des onglets Artistes (l'artiste et ses accompagnants
+--                                  nommés), Équipes (profils) et Exposants (personnes déclarées des structures dont
+--                                  l'emplacement est payé) : aucune double saisie, elles suivent leur source
+--                                  automatiquement. Les autres (prestataires…) s'ajoutent à la main (source « manuel »).
+--   accreditations_regles          les zones par défaut : par type, par équipe, par statut, par zone d'accompagnant.
+--   accreditations_synchroniser()  remet tout à jour depuis les sources (bouton de l'onglet, script de reprise).
+--
+-- Droits : rubrique invitations (lecture : voir ; écriture : ajouter, pointer, changer les zones). anon : rien.
+-- Aucun montant dans ces tables ni dans ces fonctions : une personne qui a la rubrique invitations sans la compta
+-- ne voit aucun montant. Aucune donnée réelle ici (dépôt public) ; la reprise se fait par script local, hors dépôt.
+
+-- ===========================================================================
+-- 1. Invitations : trois types, pointage dans la table
+-- ===========================================================================
+alter table public.invites drop constraint if exists invites_type_check;
+
+-- Anciennes valeurs (« Invitation », « Accréditation » de l'outil d'origine) ramenées aux trois types
+update public.invites set type = case
+    when partenaire_id is not null then 'partenaire'
+    when lower(btrim(type)) ~ '^(accr|m[eé]dia|presse)' then 'media'
+    else 'grand_public' end
+ where type is distinct from 'grand_public' and type is distinct from 'partenaire' and type is distinct from 'media'
+    or (partenaire_id is not null and type <> 'partenaire');
+
+alter table public.invites alter column type set default 'grand_public';
+alter table public.invites
+  add constraint invites_type_check check (type in ('grand_public', 'partenaire', 'media')),
+  add constraint invites_type_partenaire check ((type = 'partenaire') = (partenaire_id is not null)),
+  add column arrives    int not null default 0 check (arrives between 0 and 500),           -- personnes arrivées
+  add column arrivees   jsonb not null default '[]'::jsonb                                  -- historique court [{ n, le }]
+             check (jsonb_typeof(arrivees) = 'array' and jsonb_array_length(arrivees) <= 30),
+  add column present_le timestamptz;                                                       -- première arrivée
+create index if not exists invites_partenaire on public.invites (partenaire_id);
+
+-- Le quota du contrat : nombre de places d'invitation du partenaire (vide : pas encore renseigné, pas de limite)
+alter table public.partenaires
+  add column invitations_quota int check (invitations_quota between 0 and 500);
+
+-- Contrôle d'une invitation : type, rattachement au partenaire, quota, pointage cohérent
+create or replace function droits.invites_controler()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_t      text := lower(btrim(coalesce(new.type, '')));
+  v_quota  int;
+  v_autres int;
+begin
+  if v_t not in ('grand_public', 'partenaire', 'media') then
+    -- Valeur d'un ancien écran : le lien au partenaire fait foi
+    new.type := case when new.partenaire_id is not null then 'partenaire'
+                     when v_t ~ '^(accr|m[eé]dia|presse)' then 'media'
+                     else 'grand_public' end;
+  else
+    new.type := v_t;
+  end if;
+  if new.type = 'partenaire' and new.partenaire_id is null then
+    -- Partenaire supprimé (lien remis à vide par la base) : l'invitation reste, en grand public
+    if tg_op = 'UPDATE' and old.partenaire_id is not null then
+      new.type := 'grand_public';
+    else
+      raise exception 'Choisissez le partenaire de cette invitation.' using errcode = '23514';
+    end if;
+  end if;
+  if new.type <> 'partenaire' then new.partenaire_id := null; end if;
+
+  new.nom := btrim(new.nom);
+  new.structure := nullif(btrim(new.structure), '');
+  new.arrives := least(greatest(coalesce(new.arrives, 0), 0), greatest(new.places, 0));
+  if new.arrives = 0 then new.present_le := null; new.arrivees := '[]'::jsonb; end if;
+
+  -- Quota du contrat : contrôlé quand des places s'ajoutent à un partenaire (jamais quand on en retire)
+  if new.type = 'partenaire'
+     and (tg_op = 'INSERT' or new.partenaire_id is distinct from old.partenaire_id or new.places > old.places
+          or old.type <> 'partenaire') then
+    select p.invitations_quota into v_quota from public.partenaires p where p.id = new.partenaire_id for update;
+    if v_quota is not null then
+      select coalesce(sum(i.places), 0) into v_autres
+        from public.invites i where i.partenaire_id = new.partenaire_id and i.id <> new.id;
+      if v_autres + new.places > v_quota then
+        raise exception 'Quota atteint pour ce partenaire : % places sur % déjà utilisées.', v_autres, v_quota
+          using errcode = '23514', hint = 'Le quota vient du contrat du partenaire.';
+      end if;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger invites_controler before insert or update on public.invites
+  for each row execute function droits.invites_controler();
+
+-- Les partenaires vus depuis l'onglet Invitations : quota et places, sans montant
+create or replace function droits.invitations_partenaires()
+returns table (id uuid, slug text, nom text, palier text, statut text, quota int, places int, confirmees int, arrives int)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p.id, p.slug, p.nom, p.palier, p.statut, p.invitations_quota,
+         coalesce(sum(i.places), 0)::int,
+         coalesce(sum(i.places) filter (where i.confirme), 0)::int,
+         coalesce(sum(i.arrives), 0)::int
+    from public.partenaires p
+    left join public.invites i on i.partenaire_id = p.id
+   where (droits.peut('invitations', 'lecture') or droits.peut('partenaires', 'lecture'))
+     and (p.statut = 'signe' or p.invitations_quota is not null or i.id is not null)
+   group by p.id
+   order by p.ordre, p.nom
+$$;
+
+create or replace function public.invitations_partenaires()
+returns table (id uuid, slug text, nom text, palier text, statut text, quota int, places int, confirmees int, arrives int)
+language sql
+stable
+set search_path = ''
+as $$
+  select x.id, x.slug, x.nom, x.palier, x.statut, x.quota, x.places, x.confirmees, x.arrives
+    from droits.invitations_partenaires() as x
+$$;
+
+-- ===========================================================================
+-- 2. Accréditations et zones par défaut
+-- ===========================================================================
+create table public.accreditations_regles (
+  cle      text primary key check (cle ~ '^(type|equipe|statut|accompagnant):[^:]{1,60}$'),
+  libelle  text check (char_length(libelle) <= 120),
+  zones    text[] not null default '{}' check (cardinality(zones) <= 20),
+  ordre    int not null default 100,
+  cree_le  timestamptz not null default now(),
+  maj_le   timestamptz not null default now(),
+  maj_par  text
+);
+
+-- Zones par défaut (décision du 10/12/2026) ; les zones d'une personne = réunion des règles qui la concernent.
+--   type:<type>             artiste : public, backstage, scène ; bénévole : public ; équipe : public ; exposant : public, montage
+--   accompagnant:<zone>     zone choisie pour un accompagnant dans l'onglet Artistes (loges, backstage, scene)
+--   equipe:<équipe>         s'ajoute pour les membres de l'équipe et pour les bénévoles postés dans cette équipe
+--   statut:<statut>         s'ajoute selon le statut du profil (Équipes)
+insert into public.accreditations_regles (cle, libelle, zones, ordre) values
+  ('type:artiste',           'Artiste',                                 '{public,backstage,scene}', 10),
+  ('accompagnant:loges',     'Accompagnant d''artiste, zone Loges',      '{public,backstage}', 11),
+  ('accompagnant:backstage', 'Accompagnant d''artiste, zone Backstage',  '{public,backstage}', 12),
+  ('accompagnant:scene',     'Accompagnant d''artiste, zone Scène',      '{public,backstage,scene}', 13),
+  ('type:benevole',          'Bénévole',                                '{public}', 20),
+  ('type:equipe',            'Équipe ou prestataire',                   '{public}', 30),
+  ('statut:Bureau',          'Statut Bureau',                           '{public,backstage,scene,montage}', 31),
+  ('equipe:regie',           'Équipe Régie',                            '{backstage,scene,montage}', 40),
+  ('equipe:scene',           'Équipe Scène',                            '{backstage,scene}', 41),
+  ('equipe:catering',        'Équipe Catering',                         '{backstage}', 42),
+  ('equipe:logistique',      'Équipe Logistique',                       '{backstage,scene,montage}', 43),
+  ('equipe:exposants',       'Équipe Exposants',                        '{montage}', 44),
+  ('type:exposant',          'Exposant',                                '{public,montage}', 50);
+
+create table public.accreditations (
+  id              uuid primary key default gen_random_uuid(),
+  type            text not null check (type in ('artiste', 'benevole', 'equipe', 'exposant')),   -- equipe = équipe ou prestataire
+  nom             text not null check (char_length(btrim(nom)) between 1 and 160),
+  structure       text check (char_length(structure) <= 200),          -- artiste accompagné, équipe, structure exposante, société
+  role            text check (char_length(role) <= 120),               -- rôle, statut ou stand
+  zones           text[] not null default '{}' check (cardinality(zones) <= 20),
+  zones_manuelles boolean not null default false,                      -- zones choisies à la main : la source ne les change plus
+  source          text not null default 'manuel' check (source in ('manuel', 'artistes', 'equipes', 'exposants')),
+  source_id       text check (char_length(source_id) <= 120),          -- artiste, profil (Équipes) ou exposant d'origine
+  source_cle      text check (char_length(source_cle) <= 220),         -- la personne dans sa source
+  retiree_le      timestamptz,                                         -- plus dans sa source mais déjà pointée : gardée
+  arrive_le       timestamptz,                                         -- pointage du jour J
+  arrive_par      text,
+  note            text check (char_length(note) <= 1000),
+  cree_le         timestamptz not null default now(),
+  maj_le          timestamptz not null default now(),
+  maj_par         text,
+  check ((source = 'manuel') = (source_id is null)),
+  check ((source = 'manuel') = (source_cle is null))
+);
+create unique index accreditations_source on public.accreditations (source, source_id, source_cle) where source <> 'manuel';
+create index accreditations_type on public.accreditations (type);
+
+-- Zones connues, dans l'ordre du plan (codes inconnus écartés)
+create or replace function droits.zones_normaliser(p text[])
+returns text[]
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(array_agg(z.code order by z.ordre, z.code), '{}')
+    from public.zones z
+   where z.code = any (coalesce(p, '{}'))
+$$;
+
+-- Zones par défaut d'une personne : réunion des règles qui la concernent
+create or replace function droits.accreditations_zones(p_cles text[])
+returns text[]
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select droits.zones_normaliser(array(select distinct unnest(r.zones) from public.accreditations_regles r where r.cle = any (p_cles)))
+$$;
+
+-- Ce que les sources demandent : une ligne par personne à accréditer
+create or replace function droits.accreditations_voulues(p_source text)
+returns table (source text, source_id text, source_cle text, type text, nom text, structure text, role text, zones text[])
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  -- Artistes confirmés : l'artiste, puis chaque accompagnant nommé (onglet Artistes, logistique)
+  select 'artistes', a.id::text, 'artiste', 'artiste', left(btrim(a.nom), 160), null::text, 'Artiste',
+         droits.accreditations_zones(array['type:artiste'])
+    from public.artistes a
+   where p_source = 'artistes' and a.statut in ('confirme', 'contrat_signe')
+  union all
+  select distinct on (x.artiste_id, x.cle) 'artistes', x.artiste_id::text, x.cle, 'artiste', x.nom, x.artiste, x.role,
+         droits.accreditations_zones(array['accompagnant:' || x.zone])
+    from (select a.id artiste_id, left(btrim(a.nom), 200) artiste,
+                 'accompagnant:' || left(lower(btrim(p.v ->> 'nom')), 160) cle,
+                 left(btrim(p.v ->> 'nom'), 160) nom,
+                 left(nullif(btrim(p.v ->> 'role'), ''), 120) role,
+                 case when p.v ->> 'zone' in ('loges', 'backstage', 'scene') then p.v ->> 'zone' else 'loges' end zone
+            from public.artistes a
+            join public.artistes_logistique l on l.artiste_id = a.id
+           cross join lateral jsonb_array_elements(l.accompagnants_liste) as p(v)
+           where p_source = 'artistes' and a.statut in ('confirme', 'contrat_signe')
+             and jsonb_typeof(p.v) = 'object' and nullif(btrim(p.v ->> 'nom'), '') is not null) x
+  union all
+  -- Équipes : chaque profil (bénévole, ou équipe et prestataires), zones selon son statut, son équipe et ses postes
+  select 'equipes', pr.doc_id, 'profil', pr.type, pr.nom, left(e.donnees ->> 'nom', 200), pr.statut,
+         droits.accreditations_zones(array['type:' || pr.type, 'statut:' || coalesce(pr.statut, ''), 'equipe:' || coalesce(pr.equipe, '')]
+           || array(select 'equipe:' || (po.donnees ->> 'equipeId')
+                      from public.outils_docs po
+                     where po.outil = 'equipes' and po.chemin = 'postes'
+                       and jsonb_typeof(po.donnees -> 'profilIds') = 'array'
+                       and po.donnees -> 'profilIds' ? pr.doc_id))
+    from (select d.doc_id,
+                 case when btrim(d.donnees ->> 'statut') ilike 'b_n_vole' then 'benevole' else 'equipe' end type,
+                 left(btrim(concat_ws(' ', nullif(btrim(d.donnees ->> 'prenom'), ''), nullif(btrim(d.donnees ->> 'nom'), ''))), 160) nom,
+                 left(nullif(btrim(d.donnees ->> 'statut'), ''), 120) statut,
+                 nullif(d.donnees ->> 'equipeId', '') equipe
+            from public.outils_docs d
+           where p_source = 'equipes' and d.outil = 'equipes' and d.chemin = 'profils') pr
+    left join public.outils_docs e on e.outil = 'equipes' and e.chemin = 'equipes' and e.doc_id = pr.equipe
+   where pr.nom <> ''
+  union all
+  -- Exposants dont l'emplacement est payé (place confirmée) : une accréditation par personne déclarée sur le stand
+  select distinct on (x.exposant_id, x.cle) 'exposants', x.exposant_id::text, x.cle, 'exposant', x.nom, x.structure, x.role,
+         droits.accreditations_zones(array['type:exposant'])
+    from (select e.id exposant_id,
+                 'personne:' || left(lower(btrim(concat_ws(' ', nullif(btrim(p.v ->> 'prenom'), ''), nullif(btrim(p.v ->> 'nom'), '')))), 160) cle,
+                 left(btrim(concat_ws(' ', nullif(btrim(p.v ->> 'prenom'), ''), nullif(btrim(p.v ->> 'nom'), ''))), 160) nom,
+                 left(coalesce(nullif(btrim(e.nom_affiche), ''), nullif(btrim(e.raison_sociale), ''), e.slug), 200) structure,
+                 case when nullif(btrim(e.numero_emplacement), '') is not null then left('Stand ' || btrim(e.numero_emplacement), 120) else 'Exposant' end role
+            from public.exposants e
+           cross join lateral jsonb_array_elements(case when jsonb_typeof(e.equipe) = 'array' then e.equipe else '[]'::jsonb end) as p(v)
+           where p_source = 'exposants' and e.facture_ticket = 'payee' and e.type_contact = 'exposant'
+             and e.etape not in ('refuse', 'desiste') and jsonb_typeof(p.v) = 'object') x
+   where x.nom <> ''
+$$;
+
+-- Met une source à jour : ajoute, met à jour (sauf les zones choisies à la main), supprime ce qui a disparu
+-- (ou le garde « retiré » s'il a déjà été pointé). Sans contrôle de droits : appelée par la fonction publique
+-- (droits contrôlés) et par les déclencheurs des sources.
+create or replace function droits.accreditations_calculer(p_source text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_aj int; v_mod int; v_sup int; v_ret int;
+begin
+  if p_source not in ('artistes', 'equipes', 'exposants') then
+    raise exception 'Source inconnue : %', p_source using errcode = '22023';
+  end if;
+  perform set_config('flore.accreditations_synchro', 'on', true);
+
+  with v as (select * from droits.accreditations_voulues(p_source))
+  update public.accreditations a
+     set type = v.type, nom = v.nom, structure = v.structure, role = v.role,
+         zones = case when a.zones_manuelles then a.zones else v.zones end, retiree_le = null
+    from v
+   where a.source = v.source and a.source_id = v.source_id and a.source_cle = v.source_cle
+     and (a.type, a.nom, a.structure, a.role, a.zones, a.retiree_le)
+         is distinct from (v.type, v.nom, v.structure, v.role, case when a.zones_manuelles then a.zones else v.zones end, null::timestamptz);
+  get diagnostics v_mod = row_count;
+
+  insert into public.accreditations (type, nom, structure, role, zones, source, source_id, source_cle)
+  select v.type, v.nom, v.structure, v.role, v.zones, v.source, v.source_id, v.source_cle
+    from droits.accreditations_voulues(p_source) v
+   where not exists (select 1 from public.accreditations a
+                      where a.source = v.source and a.source_id = v.source_id and a.source_cle = v.source_cle);
+  get diagnostics v_aj = row_count;
+
+  with v as (select * from droits.accreditations_voulues(p_source))
+  delete from public.accreditations a
+   where a.source = p_source and a.arrive_le is null
+     and not exists (select 1 from v where v.source_id = a.source_id and v.source_cle = a.source_cle);
+  get diagnostics v_sup = row_count;
+
+  with v as (select * from droits.accreditations_voulues(p_source))
+  update public.accreditations a set retiree_le = now()
+   where a.source = p_source and a.retiree_le is null
+     and not exists (select 1 from v where v.source_id = a.source_id and v.source_cle = a.source_cle);
+  get diagnostics v_ret = row_count;
+
+  perform set_config('flore.accreditations_synchro', 'off', true);
+  return jsonb_build_object('source', p_source, 'ajoutees', v_aj, 'modifiees', v_mod, 'supprimees', v_sup, 'retirees', v_ret);
+end;
+$$;
+
+-- Qui peut lancer la mise à jour d'une source : l'écriture des invitations, ou l'écriture sur la source elle-même
+create or replace function droits.accreditations_peut(p_source text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select droits.peut('invitations', 'ecriture')
+      or case p_source
+           when 'artistes' then droits.peut('artistes', 'ecriture') or droits.peut('artistes_logistique', 'ecriture')
+           when 'equipes' then droits.peut('equipes', 'ecriture')
+           when 'exposants' then droits.peut('exposants', 'ecriture')
+           else false
+         end
+$$;
+
+-- accreditations_synchroniser(source) : une source (artistes, equipes, exposants) ou toutes (null).
+-- Renvoie le bilan de chaque source mise à jour. Clé secrète acceptée (script de reprise).
+create or replace function public.accreditations_synchroniser(p_source text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_cle boolean := coalesce(current_setting('role', true), '') = 'service_role';
+  v_s   text;
+  v_res jsonb := '[]'::jsonb;
+begin
+  if p_source is not null and p_source not in ('artistes', 'equipes', 'exposants') then
+    raise exception 'Source inconnue : %', p_source using errcode = '22023';
+  end if;
+  foreach v_s in array case when p_source is null then array['artistes', 'equipes', 'exposants'] else array[p_source] end loop
+    if v_cle or droits.accreditations_peut(v_s) then
+      v_res := v_res || jsonb_build_array(droits.accreditations_calculer(v_s));
+    end if;
+  end loop;
+  if v_res = '[]'::jsonb then
+    raise exception 'Accès refusé' using errcode = '42501';
+  end if;
+  return v_res;
+end;
+$$;
+
+-- Contrôle d'une accréditation : zones connues et rangées, personne venue d'une source modifiée seulement dans sa source
+create or replace function droits.accreditations_controler()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_synchro boolean := coalesce(current_setting('flore.accreditations_synchro', true), '') = 'on';
+  v_onglet  text;
+begin
+  new.nom := btrim(new.nom);
+  new.structure := nullif(btrim(new.structure), '');
+  new.role := nullif(btrim(new.role), '');
+  new.note := nullif(btrim(new.note), '');
+  if exists (select 1 from unnest(new.zones) as z(code) where not exists (select 1 from public.zones x where x.code = z.code)) then
+    raise exception 'Zone inconnue : choisissez parmi les zones du plan.' using errcode = '23514';
+  end if;
+  new.zones := droits.zones_normaliser(new.zones);
+
+  if not v_synchro then
+    if tg_op = 'INSERT' and new.source <> 'manuel' then
+      raise exception 'Une accréditation ajoutée ici est de source « manuel ».' using errcode = '42501';
+    end if;
+    if tg_op = 'UPDATE' then
+      if new.source is distinct from old.source or new.source_id is distinct from old.source_id or new.source_cle is distinct from old.source_cle then
+        raise exception 'La source d''une accréditation ne change pas.' using errcode = '42501';
+      end if;
+      if old.source <> 'manuel' then
+        v_onglet := case old.source when 'artistes' then 'Artistes' when 'equipes' then 'Équipes' else 'Exposants' end;
+        if (new.type, new.nom, new.structure, new.role) is distinct from (old.type, old.nom, old.structure, old.role) then
+          raise exception 'Cette personne vient de l''onglet % : modifiez-la là-bas.', v_onglet using errcode = '42501';
+        end if;
+        if old.zones_manuelles and not new.zones_manuelles then
+          -- « Revenir aux zones par défaut »
+          new.zones := coalesce((select v.zones from droits.accreditations_voulues(old.source) v
+                                  where v.source_id = old.source_id and v.source_cle = old.source_cle), new.zones);
+        elsif new.zones is distinct from old.zones then
+          new.zones_manuelles := true;
+        end if;
+      end if;
+    end if;
+  end if;
+  if new.source = 'manuel' then new.zones_manuelles := false; end if;
+  if tg_op = 'INSERT' and cardinality(new.zones) = 0 then
+    new.zones := droits.accreditations_zones(array['type:' || new.type]);
+  end if;
+  if tg_op = 'INSERT' or new.arrive_le is distinct from old.arrive_le then
+    new.arrive_par := case when new.arrive_le is null then null
+                           else coalesce(nullif(current_setting('flore.qui', true), ''), public.email_connecte(), 'claude') end;
+  end if;
+  return new;
+end;
+$$;
+
+create or replace function droits.accreditations_regles_controler()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if exists (select 1 from unnest(new.zones) as z(code) where not exists (select 1 from public.zones x where x.code = z.code)) then
+    raise exception 'Zone inconnue : choisissez parmi les zones du plan.' using errcode = '23514';
+  end if;
+  new.zones := droits.zones_normaliser(new.zones);
+  new.libelle := nullif(btrim(new.libelle), '');
+  return new;
+end;
+$$;
+
+-- Journal (lu par l'admin complet seulement) : les gestes faits à la main, pas les mises à jour automatiques
+create or replace function droits.accreditations_journal()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_ligne jsonb := case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end;
+  v_det   jsonb;
+begin
+  if coalesce(current_setting('flore.accreditations_synchro', true), '') = 'on' then return null; end if;
+  if tg_op = 'UPDATE' then
+    select jsonb_object_agg(n.cle, n.valeur) into v_det
+      from jsonb_each(to_jsonb(new)) as n(cle, valeur)
+     where n.cle not in ('maj_le', 'maj_par') and (to_jsonb(old) -> n.cle) is distinct from n.valeur;
+    if v_det is null then return null; end if;
+  else
+    v_det := v_ligne;
+  end if;
+  insert into public.journal (exposant_id, qui, action, section, details)
+  values (null, coalesce(nullif(current_setting('flore.qui', true), ''), public.email_connecte(), 'claude'),
+          case tg_op when 'INSERT' then 'ajout' when 'UPDATE' then 'modification' else 'suppression' end,
+          tg_table_name,
+          jsonb_strip_nulls(jsonb_build_object('id', v_ligne -> 'id', 'cle', v_ligne -> 'cle', 'nom', v_ligne -> 'nom')) || v_det);
+  return null;
+end;
+$$;
+
+-- Les sources ont changé : leurs accréditations suivent. Une erreur ici ne bloque jamais la source.
+create or replace function droits.accreditations_suivre()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_s text;
+begin
+  foreach v_s in array tg_argv loop
+    begin
+      perform droits.accreditations_calculer(v_s);
+    exception when others then
+      raise warning 'Accréditations (%) : mise à jour impossible : %', v_s, sqlerrm;
+    end;
+  end loop;
+  return null;
+end;
+$$;
+
+create trigger accreditations_avant before insert or update on public.accreditations
+  for each row execute function droits.socle_avant();
+create trigger accreditations_controler before insert or update on public.accreditations
+  for each row execute function droits.accreditations_controler();
+create trigger accreditations_journal after insert or update or delete on public.accreditations
+  for each row execute function droits.accreditations_journal();
+
+create trigger accreditations_regles_avant before insert or update on public.accreditations_regles
+  for each row execute function droits.socle_avant();
+create trigger accreditations_regles_controler before insert or update on public.accreditations_regles
+  for each row execute function droits.accreditations_regles_controler();
+create trigger accreditations_regles_journal after insert or update or delete on public.accreditations_regles
+  for each row execute function droits.accreditations_journal();
+create trigger accreditations_regles_suivre after insert or update or delete on public.accreditations_regles
+  for each statement execute function droits.accreditations_suivre('artistes', 'equipes', 'exposants');
+
+-- Sources : Artistes (nom, statut, accompagnants), Équipes (profils, postes, équipes), Exposants (paiement, personnes)
+create trigger accreditations_artistes after insert or update of nom, statut or delete on public.artistes
+  for each statement execute function droits.accreditations_suivre('artistes');
+create trigger accreditations_artistes_logistique after insert or update of accompagnants_liste or delete on public.artistes_logistique
+  for each statement execute function droits.accreditations_suivre('artistes');
+create trigger accreditations_exposants
+  after insert or update of equipe, facture_ticket, etape, type_contact, nom_affiche, raison_sociale, numero_emplacement or delete
+  on public.exposants
+  for each statement execute function droits.accreditations_suivre('exposants');
+create trigger accreditations_equipes after insert or update on public.outils_docs
+  for each row when (new.outil = 'equipes' and new.chemin in ('profils', 'postes', 'equipes'))
+  execute function droits.accreditations_suivre('equipes');
+create trigger accreditations_equipes_suppr after delete on public.outils_docs
+  for each row when (old.outil = 'equipes' and old.chemin in ('profils', 'postes', 'equipes'))
+  execute function droits.accreditations_suivre('equipes');
+
+-- ===========================================================================
+-- 3. Qui peut quoi (RLS) : la base décide, pas l'écran
+-- ===========================================================================
+alter table public.accreditations        enable row level security;
+alter table public.accreditations_regles enable row level security;
+
+create policy accreditations_lecture on public.accreditations for select to authenticated
+  using ((select public.peut('invitations', 'lecture')));
+create policy accreditations_ajout on public.accreditations for insert to authenticated
+  with check ((select public.peut('invitations', 'ecriture')));
+create policy accreditations_modif on public.accreditations for update to authenticated
+  using ((select public.peut('invitations', 'ecriture'))) with check ((select public.peut('invitations', 'ecriture')));
+create policy accreditations_suppr on public.accreditations for delete to authenticated
+  using ((select public.peut('invitations', 'ecriture')));
+
+create policy accreditations_regles_lecture on public.accreditations_regles for select to authenticated
+  using ((select public.peut('invitations', 'lecture')));
+create policy accreditations_regles_ajout on public.accreditations_regles for insert to authenticated
+  with check ((select public.peut('invitations', 'ecriture')));
+create policy accreditations_regles_modif on public.accreditations_regles for update to authenticated
+  using ((select public.peut('invitations', 'ecriture'))) with check ((select public.peut('invitations', 'ecriture')));
+create policy accreditations_regles_suppr on public.accreditations_regles for delete to authenticated
+  using ((select public.peut('invitations', 'ecriture')));
+
+-- Journal : l'historique des accréditations n'est lu que par l'admin complet
+create policy journal_accreditations_admin_seul on public.journal as restrictive for select to authenticated
+  using ((select public.est_admin_complet()) or coalesce(section, '') not in ('accreditations', 'accreditations_regles'));
+
+-- ===========================================================================
+-- 4. Droits explicites (anon : rien), temps réel
+-- ===========================================================================
+revoke execute on function droits.invites_controler(), droits.invitations_partenaires(), public.invitations_partenaires(),
+  droits.zones_normaliser(text[]), droits.accreditations_zones(text[]), droits.accreditations_voulues(text),
+  droits.accreditations_calculer(text), droits.accreditations_peut(text), public.accreditations_synchroniser(text),
+  droits.accreditations_controler(), droits.accreditations_regles_controler(), droits.accreditations_journal(),
+  droits.accreditations_suivre() from public, anon;
+-- Le calcul sans contrôle n'est jamais appelable directement par un compte connecté
+revoke execute on function droits.accreditations_calculer(text), droits.accreditations_voulues(text) from authenticated;
+grant execute on function droits.invitations_partenaires(), public.invitations_partenaires(),
+  droits.zones_normaliser(text[]), droits.accreditations_zones(text[]), droits.accreditations_peut(text),
+  public.accreditations_synchroniser(text) to authenticated;
+grant execute on function droits.invites_controler(), droits.invitations_partenaires(), public.invitations_partenaires(),
+  droits.zones_normaliser(text[]), droits.accreditations_zones(text[]), droits.accreditations_voulues(text),
+  droits.accreditations_calculer(text), droits.accreditations_peut(text), public.accreditations_synchroniser(text),
+  droits.accreditations_controler(), droits.accreditations_regles_controler(), droits.accreditations_journal(),
+  droits.accreditations_suivre() to service_role;
+
+grant select, insert, update, delete on public.accreditations, public.accreditations_regles to authenticated;
+grant all on public.accreditations, public.accreditations_regles to service_role;
+
+alter publication supabase_realtime add table public.accreditations, public.accreditations_regles;
+
+-- ======================================================================
+-- 20261211005000_espace_exposant_refonte.sql
 -- ======================================================================
 -- FLORE 2027 · Espace exposant · Refonte de l'espace (11 décembre 2026)
 -- Le reste de la refonte (message d'accueil, panier d'options, texte de présentation unique, schéma du stand)

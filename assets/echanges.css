@@ -1,0 +1,15 @@
+/* FLORE 2027 · Espace exposant · Mes messages et questions de FLORE à côté du champ (assets/echanges.js) */
+.question-flore { background: var(--soleil-voile); border: 1px solid var(--soleil-fonce); border-left: 4px solid var(--soleil-fonce); border-radius: var(--rayon-petit); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.question-flore-tete { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--nuit); }
+.question-flore .bouton-lien { align-self: flex-start; font-size: 14px; }
+.question-flore-vue { outline: 2px solid var(--marine); outline-offset: 2px; }
+.fil-questions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.fil-questions li { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--ligne); padding-top: 12px; }
+.fil-questions li:first-child { border-top: 0; padding-top: 0; }
+.fil-questions .bouton { align-self: flex-start; }
+.fil-item { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--ligne); padding-top: 12px; }
+.fil-item:first-child { border-top: 0; padding-top: 0; }
+.fil-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: var(--t3); }
+.fil-tete b { color: var(--encre); font-size: var(--t3); }
+.fil-tete .pastille { margin-left: auto; }
+.fil-flore { box-shadow: inset 3px 0 0 var(--marine); padding-left: 12px; }

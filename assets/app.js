@@ -10,6 +10,8 @@
   var app = document.getElementById('app');
   var APERCU = (location.search.match(/[?&]apercu=([0-9a-f-]{36})/) || [])[1] || null;
   var etat = { fiche: null, email: '', moi: '', apercu: !!APERCU, equipe: false, rester: true, guide: [] };
+  // Mes messages et questions de FLORE à côté du champ (assets/echanges.js)
+  window.FLORE_ESPACE = { etat: etat, afficher: function (g) { afficher(g); }, toast: function (t) { toast(t); }, formulaire: function () { return formulaire(); } };
 
   // ================================================================== Outils
   function h(tag, attrs) {
@@ -394,7 +396,7 @@
     { id: 'engagements', titre: 'Mes engagements', num: 7, groupe: 'dossier' },
     { id: 'guide', titre: 'Guide exposant', groupe: 'aide' },
     { id: 'infos', titre: 'Infos pratiques', groupe: 'aide' },
-    { id: 'demandes', titre: 'Mes demandes', groupe: 'aide' },
+    { id: 'demandes', titre: 'Mes messages', groupe: 'aide' },
     // Anciennes adresses : #/signer et #/signer/<code> mènent à Mes engagements, #/ressources au guide
     { id: 'signer', titre: 'Mes engagements' },
     { id: 'ressources', titre: 'Guide exposant' }
@@ -852,7 +854,7 @@
   function enteteSection(page) {
     var sec = SECTION_RELANCE[page];
     var f = etat.fiche;
-    var rel = (f.relances || []).filter(function (r) { return r.section === sec; });
+    var rel = (f.relances || []).filter(function (r) { return r.section === sec && !(window.FLORE_ECHANGES && r.champ); });
     var blocs = [];
     if (rel.length) {
       blocs.push(h('aside', { class: 'demande-flore', 'aria-label': 'Demande de FLORE' },
@@ -2109,7 +2111,7 @@
 
   var RENDUS = {
     accueil: pageAccueil, stand: pageStand, coordonnees: pageCoordonnees, communication: pageCommunication,
-    produits: pageProduits, documents: pageDocuments, logistique: pageLogistique, demandes: pageDemandes, infos: pageInfos,
+    produits: pageProduits, documents: pageDocuments, logistique: pageLogistique, demandes: function () { return window.FLORE_ECHANGES ? window.FLORE_ECHANGES.page() : pageDemandes(); }, infos: pageInfos,
     engagements: pageEngagements, guide: pageGuide, bienvenue: pageBienvenue,
     // Anciennes adresses, redirigées dans afficher()
     signer: pageEngagements, ressources: pageGuide
@@ -2188,6 +2190,7 @@
     }
     app.dataset.page = id;
     remplacer(app, h('div', { class: 'pile' }, etat.apercu ? bandeauEquipe() : null, bandeauAnnonce(), contenu));
+    if (window.FLORE_ECHANGES) window.FLORE_ECHANGES.placer(app, id);
     document.body.classList.remove('menu-ouvert');
     document.title = (etat.apercu ? 'Vue FLORE · ' : '') + PAGES.find(function (p) { return p.id === id; }).titre + ' · Espace exposant FLORE';
     if (garderDefilement) window.scrollTo(0, y);

@@ -864,7 +864,7 @@ console.log('\nCompta : notes de frais');
   let st = (await q(`select statut, signe_le from public.notes_de_frais where id = $1`, [n1.id]))[0];
   vrai(st.statut === 'signee' && st.signe_le !== null, 'étape signée : date de signature posée');
   { const e = await erreur(W, () => q(`update public.notes_de_frais set total_ttc = 20, part_flore = 20 where id = $1`, [n1.id])); vrai(!!e && e.includes('signée'), 'note signée : montants figés'); }
-  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set note = 'Vu', pennylane_exporte_le = now() where id = $1`, [n1.id]))), 'note signée : note interne et export Pennylane restent modifiables');
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set note = 'Vu' where id = $1`, [n1.id]))), 'note signée : la note interne reste modifiable');
   await comme(W, () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [n1.id]));
   st = (await q(`select statut, signe_le from public.notes_de_frais where id = $1`, [n1.id]))[0];
   vrai(st.statut === 'brouillon' && st.signe_le === null, 'retour en brouillon : dates d\'étape effacées');
@@ -872,10 +872,10 @@ console.log('\nCompta : notes de frais');
   st = (await q(`select signe_le, valide_le, paye_le, reference_virement from public.notes_de_frais where id = $1`, [n1.id]))[0];
   vrai(st.signe_le && st.valide_le && st.paye_le && st.reference_virement === 'NDF-2026-001', 'étape payée : dates posées, référence nettoyée');
   vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [n1.id]))), 'note payée : pas de retour en brouillon sans l\'admin');
-  vrai((await comme(W, () => q(`delete from public.notes_de_frais where id = $1 returning id`, [n1.id]))).length === 0, 'note payée : non supprimable en écriture compta');
+  { const e = await erreur(W, () => q(`delete from public.notes_de_frais where id = $1 returning id`, [n1.id])); vrai(!!e && e.includes('seule une note au brouillon se supprime'), 'note payée : non supprimable en écriture compta (message clair)'); }
   const imp = (await comme(W, () => q(`insert into public.notes_de_frais (numero, origine, statut, paye_le, total_ttc, part_flore, part_asso) values ('NDF-2025-004', 'importee', 'payee', '2025-12-01', 5, 0, 5) returning id`)))[0];
   vrai(!(await erreur(W, () => q(`update public.notes_de_frais set total_ttc = 6, part_asso = 6 where id = $1`, [imp.id]))), 'note importée : montants encore corrigeables');
-  vrai(!(await erreur('admin@test.fr', () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [n1.id]))), 'admin : rouvre une note payée');
+  { const e = await erreur('admin@test.fr', () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [n1.id])); vrai(!!e && e.includes('ne repasse plus en brouillon'), 'admin : une note payée ne repasse plus en brouillon (verrou du 11/12)'); }
 
   // Lecture seule
   vrai((await comme(R, () => q(`select numero from public.notes_de_frais`))).length >= 3, 'lecture seule : lit le registre');
@@ -905,6 +905,105 @@ console.log('\nCompta : notes de frais');
   vrai(jr.length >= 5 && jr.every(j => !('lignes' in j.details) && !('total_ttc' in j.details) && !JSON.stringify(j.details).includes('Fournisseur exemple')), 'journal : numéro, étape et champs modifiés, jamais les montants ni les lignes');
   vrai((await comme(W, () => q(`select id from public.journal where section = 'notes_de_frais'`))).length === 0, 'journal des notes : lu par l\'admin complet seulement');
   vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'notes_de_frais'`))[0].n === 1, 'temps réel : notes_de_frais publié');
+
+  // --- Verrou (migration ndf_verrou) : suppression au brouillon seulement, justificatifs ajoutables après la signature
+  console.log('\nCompta : verrou des notes de frais');
+  const A_ = 'admin@test.fr';
+  const ligne = '[{"date":"2026-12-01","four":"Fournisseur fictif","motif":"Exemple","projet":"FLORE","cat":"Autre","ttc":12}]';
+  const nouv = async (numero) => (await ins(W, [numero, ligne, 12, 12, 0, null]))[0].id;
+  const fichier = async (id, nom) => { const c = `ndf/${id}/${nom}`; await comme(W, () => q(`insert into storage.objects (bucket_id, name) values ('compta', $1)`, [c])); return c; };
+  const js = (...chemins) => JSON.stringify(chemins.map((c, k) => ({ code: 'J' + (k + 1), titre: 'Pièce fictive ' + (k + 1), chemin: c, type_mime: c.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg' })));
+  const setJ = (who, id, liste) => erreur(who, () => q(`update public.notes_de_frais set justificatifs = $1 where id = $2`, [liste, id]));
+  const statut = async id => (await q(`select statut from public.notes_de_frais where id = $1`, [id]))[0];
+  const existe = async id => (await q(`select count(*)::int n from public.notes_de_frais where id = $1`, [id]))[0].n === 1;
+
+  vrai((await q(`select count(*)::int n from pg_trigger where tgname = 'notes_de_frais_suppression' and tgrelid = 'public.notes_de_frais'::regclass`))[0].n === 1, 'verrou : trigger avant suppression en place');
+  for (const f of ['droits.ndf_avant_suppression()', 'droits.ndf_fichier_fige(text, boolean)'])
+    vrai((await q(`select has_function_privilege('anon', '${f}', 'execute') p`))[0].p === false, `verrou : anon n'exécute pas ${f}`);
+  vrai((await q(`select count(*)::int n from pg_policies where policyname in ('notes_de_frais_suppr', 'flore_compta_modif', 'flore_compta_suppr') and roles = '{authenticated}'`))[0].n === 3, 'verrou : règles de suppression et de fichiers réservées aux comptes connectés');
+
+  // Brouillon : supprimable (écriture compta et admin), fichiers compris
+  const b1 = await nouv('NDF-2026-041'); const fb1 = await fichier(b1, 'ticket.jpg');
+  vrai(!(await setJ(W, b1, js(fb1))), 'brouillon : justificatif joint');
+  vrai(!(await setJ(W, b1, '[]')), 'brouillon : justificatif retiré de la liste');
+  vrai((await comme(W, () => q(`delete from storage.objects where name = $1 returning id`, [fb1]))).length === 1, 'brouillon : fichier supprimable');
+  vrai((await comme(A_, () => q(`delete from public.notes_de_frais where id = $1 returning id`, [b1]))).length === 1, 'admin : supprime un brouillon');
+
+  // Validée : ni supprimable (admin, clé secrète), ni justificatif retiré ; corrigeable par le retour en brouillon
+  const v1 = await nouv('NDF-2026-042'); const fv1 = await fichier(v1, 'facture.pdf');
+  await setJ(W, v1, js(fv1));
+  await comme(W, () => q(`update public.notes_de_frais set statut = 'validee' where id = $1`, [v1]));
+  for (const [who, lib] of [[W, 'écriture compta'], [A_, 'admin complet']]) {
+    const e = await erreur(who, () => q(`delete from public.notes_de_frais where id = $1`, [v1]));
+    vrai(!!e && e.includes('seule une note au brouillon se supprime'), `validée : suppression refusée (${lib}), message clair`);
+  }
+  { let e = null; try { await q(`delete from public.notes_de_frais where id = $1`, [v1]); } catch (x) { e = x.message; } vrai(!!e && await existe(v1), 'validée : suppression refusée même avec la clé secrète'); }
+  vrai((await comme(W, () => q(`delete from public.notes_de_frais where statut <> 'brouillon' returning id`).catch(() => []))).length === 0 && await existe(v1), 'validée : une suppression groupée ne l\'emporte pas');
+  const fv2 = await fichier(v1, 'photo-telephone.jpg');
+  vrai(!(await setJ(W, v1, js(fv1, fv2))), 'validée : un justificatif s\'ajoute (J2)');
+  { const e = await setJ(W, v1, js(fv2)); vrai(!!e && e.includes('ne se retire pas'), 'validée : un justificatif ne se retire pas'); }
+  vrai(!!(await setJ(W, v1, js(fv2, fv1))), 'validée : les justificatifs ne changent pas de place');
+  vrai(!!(await setJ(A_, v1, js(fv1))), 'validée : l\'admin ne retire pas non plus un justificatif');
+  vrai((await comme(W, () => q(`delete from storage.objects where name = $1 returning id`, [fv1]))).length === 0, 'validée : le fichier d\'un justificatif ne se supprime pas');
+  vrai((await comme(W, () => q(`update storage.objects set owner = null where name = $1 returning id`, [fv2]))).length === 0, 'validée : le fichier d\'un justificatif ne se remplace pas');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set total_ttc = 99, part_flore = 99 where id = $1`, [v1]))), 'validée : les montants restent figés');
+  // Correction : brouillon, puis suppression
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set statut = 'brouillon', pdf_chemin = null where id = $1`, [v1]))), 'validée pas encore payée : repasse en brouillon');
+  vrai((await comme(W, () => q(`delete from public.notes_de_frais where id = $1 returning id`, [v1]))).length === 1, 'validée corrigée : supprimable une fois au brouillon');
+
+  // Payée : verrouillée pour tout le monde, justificatifs ajoutables
+  const p1 = await nouv('NDF-2026-043'); const fp1 = await fichier(p1, 'facture.pdf');
+  await setJ(W, p1, js(fp1));
+  await comme(W, () => q(`update public.notes_de_frais set statut = 'validee', pdf_chemin = $2 where id = $1`, [p1, `ndf/${p1}/note.pdf`]));
+  await fichier(p1, 'note.pdf'); await fichier(p1, 'signature-demandeur.png');
+  await comme(W, () => q(`update public.notes_de_frais set statut = 'payee', paye_le = '2026-12-09', reference_virement = 'NDF-2026-043' where id = $1`, [p1]));
+  const fp2 = await fichier(p1, 'ticket-ajoute-apres-paiement.jpg');
+  vrai(!(await setJ(W, p1, js(fp1, fp2))), 'payée : un justificatif s\'ajoute après le paiement');
+  vrai(JSON.parse(JSON.stringify((await q(`select justificatifs from public.notes_de_frais where id = $1`, [p1]))[0].justificatifs)).length === 2, 'payée : J2 enregistré');
+  vrai(!!(await setJ(A_, p1, js(fp1))), 'payée : un justificatif ne se retire pas (admin compris)');
+  for (const [sql, lib] of [
+    [`update public.notes_de_frais set total_ttc = 50, part_flore = 50 where id = $1`, 'montants'],
+    [`update public.notes_de_frais set signe_le = '2026-01-01' where id = $1`, 'date de signature'],
+    [`update public.notes_de_frais set paye_le = '2026-01-01' where id = $1`, 'date de paiement'],
+    [`update public.notes_de_frais set pdf_chemin = null where id = $1`, 'PDF de la note'],
+    [`update public.notes_de_frais set origine = 'importee' where id = $1`, 'origine']]) {
+    vrai(!!(await erreur(A_, () => q(sql, [p1]))), `payée : changement refusé à l'admin (${lib})`);
+  }
+  vrai(!!(await erreur(A_, () => q(`update public.notes_de_frais set statut = 'validee' where id = $1`, [p1]))), 'payée : ne revient pas à « validée » (admin)');
+  { let e = null; try { await q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [p1]); } catch (x) { e = x.message; } vrai(!!e && e.includes('ne repasse plus en brouillon'), 'payée : ne repasse pas en brouillon, même avec la clé secrète'); }
+  { const e = await erreur(A_, () => q(`delete from public.notes_de_frais where id = $1`, [p1])); vrai(!!e && e.includes('reste au registre'), 'payée : suppression refusée à l\'admin complet'); }
+  vrai((await comme(W, () => q(`delete from storage.objects where name = any($1) returning id`, [[fp1, fp2, `ndf/${p1}/note.pdf`, `ndf/${p1}/signature-demandeur.png`]]))).length === 0, 'payée : ni justificatifs, ni PDF, ni signature supprimables');
+  const orphelin = await fichier(p1, 'envoi-interrompu.jpg');
+  vrai((await comme(W, () => q(`delete from storage.objects where name = $1 returning id`, [orphelin]))).length === 1, 'payée : un fichier hors de la note (envoi interrompu) se nettoie');
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set note = 'Vu', pennylane_exporte_le = now() where id = $1`, [p1]))), 'payée : export Pennylane noté, note interne modifiable');
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set statut = 'archivee' where id = $1`, [p1]))) && (await statut(p1)).statut === 'archivee', 'payée : archivée');
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set statut = 'payee' where id = $1`, [p1]))), 'archivée : peut revenir à « payée »');
+  vrai(!!(await erreur(A_, () => q(`update public.notes_de_frais set pennylane_exporte_le = null where id = $1`, [p1]))), 'exportée : l\'export reste noté');
+
+  // Exportée avant paiement : plus de retour en brouillon ni de suppression
+  const x1 = await nouv('NDF-2026-044');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set pennylane_exporte_le = now() where id = $1`, [x1]))), 'brouillon : pas d\'export Pennylane');
+  await comme(W, () => q(`update public.notes_de_frais set statut = 'validee' where id = $1`, [x1]));
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set pennylane_exporte_le = now() where id = $1`, [x1]))), 'validée : export Pennylane accepté');
+  { const e = await erreur(A_, () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [x1])); vrai(!!e && e.includes('exportée vers Pennylane ne repasse plus en brouillon'), 'exportée : ne repasse plus en brouillon (admin)'); }
+  vrai(!!(await erreur(A_, () => q(`delete from public.notes_de_frais where id = $1`, [x1]))) && await existe(x1), 'exportée : suppression refusée');
+  vrai(!!(await erreur(A_, () => q(`update public.notes_de_frais set total_ttc = 1, part_flore = 1 where id = $1`, [x1]))), 'exportée : montants figés pour l\'admin');
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set statut = 'payee' where id = $1`, [x1]))), 'exportée : se marque payée ensuite');
+
+  // Note importée payée : contenu corrigeable, mais ni brouillon ni suppression
+  const i1 = (await comme(W, () => q(`insert into public.notes_de_frais (numero, origine, statut, paye_le, total_ttc, part_flore, part_asso) values ('NDF-2025-008', 'importee', 'payee', '2025-12-01', 5, 0, 5) returning id`)))[0].id;
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set total_ttc = 7, part_asso = 7 where id = $1`, [i1]))), 'importée payée : montants corrigeables');
+  vrai(!!(await erreur(A_, () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [i1]))), 'importée payée : pas de retour en brouillon');
+  vrai(!!(await erreur(A_, () => q(`delete from public.notes_de_frais where id = $1`, [i1]))), 'importée payée : suppression refusée');
+  const fi1 = await fichier(i1, 'ancien-ticket.png');
+  vrai(!(await setJ(W, i1, JSON.stringify([{ code: 'J1', titre: 'Ticket', chemin: fi1, type_mime: 'image/png' }]))), 'importée payée : un justificatif s\'ajoute');
+  vrai(!!(await setJ(W, i1, '[]')), 'importée payée : un justificatif ne se retire pas');
+
+  // Lecture seule et anon : rien
+  vrai((await comme(R, () => q(`delete from public.notes_de_frais returning id`))).length === 0, 'lecture seule : toujours aucune suppression');
+  vrai((await comme(R, () => q(`update public.notes_de_frais set justificatifs = justificatifs where id = $1 returning id`, [p1]))).length === 0, 'lecture seule : aucun ajout de justificatif');
+  vrai(!!(await erreur(null, () => q(`delete from public.notes_de_frais`))), 'anon : suppression refusée');
+  vrai(!!(await erreur(null, () => q(`select droits.ndf_fichier_fige('ndf/x/y.pdf', true)`))), 'anon : fonction du verrou inaccessible');
 
   // Contrôle anonyme global (scripts/verifier-anon.sql) : aucune ligne
   const anonRestes = await q(fs.readFileSync(new URL('../scripts/verifier-anon.sql', import.meta.url), 'utf8'));
@@ -1583,6 +1682,247 @@ console.log('\nSignature électronique des documents');
   vrai(!!(await erreur(null, () => signer(null, base))), 'anon n\'appelle pas espace_signer');
   vrai((await q(`select has_function_privilege('anon', 'public.espace_signer(uuid, integer, text, text, text, text, boolean, text)', 'execute') p`))[0].p === false, 'espace_signer : aucun droit pour anon');
   vrai((await q(`select public from storage.buckets where id = 'signatures'`))[0].public === false, 'bucket des signatures privé');
+}
+
+console.log('\nBP 2027 : la compta lit le nom et le statut des artistes par bp_artistes(), jamais la table (20261211001000)');
+{
+  await db.exec(`
+    insert into public.membres (email, nom) values ('bp-lit@test.fr', 'Compta lecture'), ('bp-ecrit@test.fr', 'Compta écriture'),
+      ('bp-double@test.fr', 'Compta et artistes'), ('bp-sans@test.fr', 'Partenaires seuls');
+    insert into public.acces (email, rubrique, niveau) values ('bp-lit@test.fr', 'compta', 'lecture'), ('bp-ecrit@test.fr', 'compta', 'ecriture'),
+      ('bp-double@test.fr', 'compta', 'lecture'), ('bp-double@test.fr', 'artistes', 'lecture'), ('bp-sans@test.fr', 'partenaires', 'lecture');
+    insert into public.artistes (slug, nom, statut, note, donnees) values ('bp-exemple', 'Artiste BP', 'pressenti', 'Acompte 1 234 € le 17/01', '{"todo": ["Solde 999 €"]}');
+    insert into public.artistes_couts (artiste_id, categorie, libelle, montant_ht, compte) select id, 'cachet', 'Cachet exemple', 111, true from public.artistes where slug = 'bp-exemple';
+  `);
+  const nA = (await q(`select count(*)::int n from public.artistes`))[0].n;
+  const nC = (await q(`select count(*)::int n from public.artistes_couts`))[0].n;
+  const bp = (await q(`select id from public.artistes where slug = 'bp-exemple'`))[0].id;
+  for (const who of ['bp-lit@test.fr', 'bp-ecrit@test.fr']) {
+    const l = await comme(who, () => q(`select * from public.bp_artistes()`));
+    vrai(l.length === nA && nA > 0 && l.every(r => Object.keys(r).join() === 'id,slug,nom,statut'), `BP (${who}) : bp_artistes() donne tous les artistes, 4 colonnes seulement`);
+    vrai(l.some(r => r.id === bp && r.slug === 'bp-exemple' && r.nom === 'Artiste BP' && r.statut === 'pressenti'), `BP (${who}) : nom et statut justes`);
+    vrai(!JSON.stringify(l).includes('1 234') && !JSON.stringify(l).includes('999'), `BP (${who}) : ni notes ni données libres`);
+    vrai((await comme(who, () => q(`select id from public.artistes`))).length === 0, `BP (${who}) : la table artistes reste fermée`);
+    vrai((await comme(who, () => q(`select id from public.artistes_couts`))).length === nC && nC > 0, `BP (${who}) : lit les coûts des artistes`);
+    vrai((await comme(who, () => q(`update public.artistes set statut = 'confirme' where id = $1 returning id`, [bp]))).length === 0, `BP (${who}) : ne modifie pas un artiste`);
+    vrai((await comme(who, () => q(`update public.artistes_couts set montant_ht = 1 where artiste_id = $1 returning id`, [bp]))).length === 0, `BP (${who}) : ne modifie pas un coût`);
+    vrai(!!(await erreur(who, () => q(`insert into public.artistes_couts (artiste_id, categorie, libelle, montant_ht) values ($1, 'cachet', 'Pirate', 1)`, [bp]))), `BP (${who}) : n'ajoute pas de coût`);
+  }
+  const ref = JSON.stringify(await comme('bp-lit@test.fr', () => q(`select * from public.bp_artistes()`)));
+  vrai(JSON.stringify(await comme('bp-double@test.fr', () => q(`select * from public.bp_artistes()`))) === ref, 'BP : avec aussi la rubrique artistes, même résultat');
+  vrai(JSON.stringify(await comme('admin@test.fr', () => q(`select * from public.bp_artistes()`))) === ref, 'BP : l\'admin a le même résultat');
+  for (const who of ['bp-sans@test.fr', 'artiste@test.fr', 'tech@test.fr', 'logi@test.fr', 'vide@test.fr'])
+    vrai((await comme(who, () => q(`select * from public.bp_artistes()`))).length === 0, `BP : sans compta (${who}), aucune ligne`);
+  vrai(!!(await erreur(null, () => q(`select * from public.bp_artistes()`))), 'BP : anon, bp_artistes() refusée');
+  vrai((await q(`select has_function_privilege('anon', 'public.bp_artistes()', 'execute') a, has_function_privilege('authenticated', 'public.bp_artistes()', 'execute') b`)).every(r => !r.a && r.b), 'BP : exécutable par les comptes connectés seulement');
+  const f = (await q(`select prosecdef, proconfig from pg_proc where oid = 'public.bp_artistes()'::regprocedure`))[0];
+  vrai(f.prosecdef === true && JSON.stringify(f.proconfig) === JSON.stringify(['search_path=""']), 'BP : SECURITY DEFINER, search_path vide');
+  vrai((await q(`select count(*)::int n from pg_policies where tablename = 'artistes' and policyname = 'artistes_lecture_compta'`))[0].n === 0, 'BP : aucune règle de lecture de la table artistes pour la compta');
+  const apres = await q(`select a.statut, c.montant_ht::numeric m from public.artistes a join public.artistes_couts c on c.artiste_id = a.id where a.id = $1`, [bp]);
+  vrai(apres.length === 1 && apres[0].statut === 'pressenti' && Number(apres[0].m) === 111, 'BP : artiste et coût intacts après les tentatives de la compta');
+  await q(`delete from public.artistes where id = $1`, [bp]);
+}
+
+// Fil « Échanges », questions par champ, avis e-mail, BP L10 (tests/echanges.mjs)
+await (await import('./echanges.mjs')).default({ db, q, comme, erreur, vrai });
+
+console.log('\nInvitations (3 types) et accréditations zonées (rubrique invitations)');
+{
+  // Comptes fictifs : accueil des invitations (écriture, sans compta), invitations en lecture, équipes en écriture
+  await db.exec(`
+    insert into public.membres (email, nom) values ('inv-ecrit@test.fr', 'Accueil invitations'), ('inv-lit@test.fr', 'Invitations lecture'), ('equipes-w@test.fr', 'Équipes')
+      on conflict do nothing;
+    insert into public.acces (email, rubrique, niveau) values ('inv-ecrit@test.fr', 'invitations', 'ecriture'), ('inv-lit@test.fr', 'invitations', 'lecture'),
+      ('equipes-w@test.fr', 'equipes', 'ecriture');
+    insert into public.partenaires (slug, nom, palier, montant_ht, statut) values ('essai-inv', 'Partenaire essai', 'officiel', 4000, 'signe');
+  `);
+  const pSch = (await q(`select id from public.partenaires where slug = 'schar'`))[0].id;
+  const pEss = (await q(`select id from public.partenaires where slug = 'essai-inv'`))[0].id;
+  const T = ['accreditations', 'accreditations_regles'];
+
+  // anon : rien
+  for (const t of T) {
+    vrai((await q(`select has_table_privilege('anon', 'public.${t}', 'select') a, has_table_privilege('anon', 'public.${t}', 'insert') b`)).every(r => !r.a && !r.b), `anon : aucun droit sur ${t}`);
+    vrai(!!(await erreur(null, () => q(`select * from public.${t}`))), `anon : lecture de ${t} refusée`);
+  }
+  for (const f of ['public.invitations_partenaires()', 'public.accreditations_synchroniser(text)', 'droits.accreditations_calculer(text)', 'droits.accreditations_voulues(text)'])
+    vrai((await q(`select has_function_privilege('anon', '${f}', 'execute') p`))[0].p === false, `anon n'exécute pas ${f}`);
+  for (const f of ['droits.accreditations_calculer(text)', 'droits.accreditations_voulues(text)'])
+    vrai((await q(`select has_function_privilege('authenticated', '${f}', 'execute') p`))[0].p === false, `compte connecté : ${f} (calcul sans contrôle) non appelable`);
+  vrai(!!(await erreur(null, () => q(`select public.accreditations_synchroniser()`))), 'anon : mise à jour des accréditations refusée');
+
+  // Trois types d'invitation ; les anciennes valeurs sont ramenées aux trois types
+  const ajout = (email, ligne) => comme(email, () => q(`insert into public.invites (nom, structure, type, places, partenaire_id) values ($1, $2, $3, $4, $5) returning id, type, partenaire_id`,
+    [ligne.nom, ligne.structure || null, ligne.type, ligne.places || 1, ligne.partenaire_id || null]));
+  const [gp] = await ajout('inv-ecrit@test.fr', { nom: ' Invité Exemple ', type: 'grand_public', places: 2 });
+  const [md] = await ajout('inv-ecrit@test.fr', { nom: 'Journaliste Exemple', structure: 'Radio exemple', type: 'media' });
+  const [pa] = await ajout('inv-ecrit@test.fr', { nom: 'Contact Partenaire', type: 'partenaire', places: 3, partenaire_id: pSch });
+  vrai(gp.type === 'grand_public' && md.type === 'media' && pa.type === 'partenaire' && pa.partenaire_id === pSch, 'invitations : création des trois types (grand public, partenaire, média)');
+  vrai((await q(`select nom from public.invites where id = $1`, [gp.id]))[0].nom === 'Invité Exemple', 'invitations : nom nettoyé');
+  const [anc1] = await ajout('inv-ecrit@test.fr', { nom: 'Ancien format', type: 'Accréditation' });
+  const [anc2] = await ajout('inv-ecrit@test.fr', { nom: 'Ancien format 2', type: 'Invitation' });
+  vrai(anc1.type === 'media' && anc2.type === 'grand_public', 'invitations : anciennes valeurs (« Accréditation », « Invitation ») ramenées à média et grand public');
+  let m = await erreur('inv-ecrit@test.fr', () => ajout('inv-ecrit@test.fr', { nom: 'Sans partenaire', type: 'partenaire' }));
+  vrai(m && m.includes('Choisissez le partenaire'), 'invitations : type partenaire sans partenaire refusé avec un message clair');
+  const [mp] = await ajout('inv-ecrit@test.fr', { nom: 'Média lié', type: 'media', partenaire_id: pEss });
+  vrai(mp.type === 'media' && mp.partenaire_id === null, 'invitations : seul le type partenaire garde un lien au partenaire');
+  vrai(!!(await erreur('inv-lit@test.fr', () => ajout('inv-lit@test.fr', { nom: 'X', type: 'grand_public' }))), 'invitations en lecture : aucun ajout');
+
+  // Quota du contrat : utilisées / quota, places refusées au-delà
+  vrai((await comme('inv-ecrit@test.fr', () => q(`update public.partenaires set invitations_quota = 10 where id = $1 returning id`, [pSch]))).length === 0, 'quota : fixé par la rubrique partenaires, pas par les invitations');
+  await comme('admin@test.fr', () => q(`update public.partenaires set invitations_quota = 4 where id = $1`, [pSch]));
+  const ip = async (email) => (await comme(email, () => q(`select * from public.invitations_partenaires()`)));
+  let L = await ip('inv-ecrit@test.fr');
+  const lsch = L.find(x => x.slug === 'schar');
+  vrai(lsch && lsch.quota === 4 && lsch.places === 3, 'invitations_partenaires : « utilisées / quota » (3 / 4)');
+  vrai(L.every(x => !Object.keys(x).some(k => /montant|ht|prix/i.test(k))) && !JSON.stringify(L).includes('6000'), 'invitations_partenaires : aucun montant');
+  vrai(!L.some(x => x.slug === 'secret'), 'invitations_partenaires : un partenaire non signé sans invitation n\'apparaît pas');
+  vrai((await comme('inv-ecrit@test.fr', () => q(`select id from public.partenaires`))).length === 0, 'rubrique invitations sans partenaires : la table partenaires (et ses montants) reste invisible');
+  vrai((await ip('vide@test.fr')).length === 0 && (await ip('parte@test.fr')).length === 0, 'invitations_partenaires : rien sans accès (ni avec un seul partenaire ciblé)');
+  m = await erreur('inv-ecrit@test.fr', () => ajout('inv-ecrit@test.fr', { nom: 'De trop', type: 'partenaire', places: 2, partenaire_id: pSch }));
+  vrai(m && m.includes('Quota atteint') && m.includes('3 places sur 4'), 'quota atteint : ajout refusé avec « 3 places sur 4 »');
+  await ajout('inv-ecrit@test.fr', { nom: 'Dernière place', type: 'partenaire', places: 1, partenaire_id: pSch });
+  vrai((await ip('inv-ecrit@test.fr')).find(x => x.slug === 'schar').places === 4, 'quota : la dernière place passe (4 / 4)');
+  vrai(!!(await erreur('inv-ecrit@test.fr', () => q(`update public.invites set places = 4 where id = $1`, [pa.id]))), 'quota : augmenter les places au-delà du quota est refusé');
+  vrai(!!(await erreur('inv-ecrit@test.fr', () => q(`update public.invites set type = 'partenaire', partenaire_id = $2 where id = $1`, [gp.id, pSch]))), 'quota : rattacher une invitation à un partenaire complet est refusé');
+  vrai((await erreur('inv-ecrit@test.fr', () => q(`update public.invites set places = 2, confirme = true where id = $1`, [pa.id]))) === null, 'quota : retirer des places reste possible');
+  await comme('admin@test.fr', () => q(`update public.partenaires set invitations_quota = 2 where id = $1`, [pSch]));
+  vrai((await erreur('inv-ecrit@test.fr', () => q(`update public.invites set nom = 'Contact (modifié)' where id = $1`, [pa.id]))) === null, 'quota baissé sous l\'utilisé : les invitations existantes restent modifiables');
+  await comme('admin@test.fr', () => q(`update public.partenaires set invitations_quota = null where id = $1`, [pEss]));
+  vrai((await erreur('inv-ecrit@test.fr', () => ajout('inv-ecrit@test.fr', { nom: 'Sans quota', type: 'partenaire', places: 40, partenaire_id: pEss }))) === null, 'quota non renseigné : pas de limite');
+  // Partenaire supprimé : ses invitations restent, en grand public
+  await comme('admin@test.fr', () => q(`delete from public.partenaires where id = $1`, [pEss]));
+  vrai((await q(`select type, partenaire_id from public.invites where nom = 'Sans quota'`))[0].type === 'grand_public', 'partenaire supprimé : son invitation reste, en grand public');
+
+  // Pointage dans la table : arrivées bornées aux places
+  await comme('inv-ecrit@test.fr', () => q(`update public.invites set arrives = 1, present_le = now(), arrivees = '[{"n": 1, "le": "2027-04-17T10:00:00Z"}]' where id = $1`, [gp.id]));
+  let [pt] = await q(`select arrives, present_le from public.invites where id = $1`, [gp.id]);
+  vrai(pt.arrives === 1 && pt.present_le !== null, 'pointage : 1 personne sur 2 arrivée');
+  await comme('inv-ecrit@test.fr', () => q(`update public.invites set arrives = 9 where id = $1`, [gp.id]));
+  vrai((await q(`select arrives from public.invites where id = $1`, [gp.id]))[0].arrives === 2, 'pointage : jamais plus d\'arrivées que de places');
+  await comme('inv-ecrit@test.fr', () => q(`update public.invites set arrives = 0 where id = $1`, [gp.id]));
+  [pt] = await q(`select present_le, arrivees from public.invites where id = $1`, [gp.id]);
+  vrai(pt.present_le === null && pt.arrivees.length === 0, 'pointage annulé : heure et historique effacés');
+  vrai((await comme('inv-lit@test.fr', () => q(`update public.invites set arrives = 1 where id = $1 returning id`, [md.id]))).length === 0, 'invitations en lecture : aucun pointage');
+
+  // Zones par défaut (décision du 10/12)
+  const regle = async (cle) => (await q(`select zones from public.accreditations_regles where cle = $1`, [cle]))[0].zones.join();
+  vrai(await regle('type:artiste') === 'public,backstage,scene' && await regle('type:benevole') === 'public' && await regle('type:exposant') === 'public,montage',
+    'zones par défaut : artiste (public, backstage, scène), bénévole (public), exposant (public, montage)');
+
+  // Artistes : l'artiste confirmé et ses accompagnants nommés deviennent des accréditations, sans double saisie
+  const artA = (await q(`select id from public.artistes where slug = 'artiste-a'`))[0].id;
+  const acc = async () => (await q(`select * from public.accreditations order by type, nom`));
+  const de = async (source) => (await acc()).filter(a => a.source === source);
+  const r0 = (await comme('admin@test.fr', () => q(`select public.accreditations_synchroniser() r`)))[0].r;
+  vrai(Array.isArray(r0) && r0.length === 3 && r0.every(x => 'ajoutees' in x), 'synchroniser : bilan des trois sources (artistes, équipes, exposants)');
+  let A1 = (await de('artistes')).find(a => a.source_cle === 'artiste' && a.source_id === artA);
+  vrai(A1 && A1.type === 'artiste' && A1.zones.join() === 'public,backstage,scene', 'artiste confirmé : accréditation artiste, zones public, backstage, scène');
+  const artBid = (await q(`insert into public.artistes (slug, nom, statut) values ('option-inv', 'Artiste en option', 'option') returning id`))[0].id;
+  vrai((await de('artistes')).every(a => a.source_id !== artBid), 'artiste en option : pas encore d\'accréditation');
+  await comme('logi@test.fr', () => q(`update public.artistes_logistique set accompagnants_liste = $2 where artiste_id = $1`,
+    [artA, JSON.stringify([{ nom: 'Camille Exemple', role: 'Manager', zone: 'loges' }, { nom: 'Sam Exemple', role: 'Son', zone: 'scene' }])]));
+  let AA = (await de('artistes')).filter(a => a.source_id === artA && a.source_cle.startsWith('accompagnant:'));
+  const cam = AA.find(a => a.nom === 'Camille Exemple'), sam = AA.find(a => a.nom === 'Sam Exemple');
+  vrai(AA.length === 2 && cam && sam, 'onglet Artistes : chaque accompagnant nommé devient une accréditation, à l\'enregistrement (sans bouton)');
+  vrai(cam.zones.join() === 'public,backstage' && sam.zones.join() === 'public,backstage,scene' && cam.structure === 'Artiste A' && cam.role === 'Manager',
+    'accompagnants : zones selon la zone choisie (loges : public, backstage ; scène : public, backstage, scène), artiste et rôle repris');
+  vrai(!!(await erreur('inv-ecrit@test.fr', () => q(`update public.accreditations set nom = 'Autre nom' where id = $1`, [cam.id]))), 'accréditation venue des Artistes : le nom se change dans l\'onglet Artistes');
+  m = await erreur('inv-ecrit@test.fr', () => q(`update public.accreditations set role = 'Autre' where id = $1`, [cam.id]));
+  vrai(m && m.includes('onglet Artistes'), 'message clair : « modifiez-la là-bas » (onglet Artistes)');
+  // Zones changées à la main : gardées par la source, puis retour aux zones par défaut
+  await comme('inv-ecrit@test.fr', () => q(`update public.accreditations set zones = '{scene,public}' where id = $1`, [cam.id]));
+  let c2 = (await q(`select zones, zones_manuelles from public.accreditations where id = $1`, [cam.id]))[0];
+  vrai(c2.zones.join() === 'public,scene' && c2.zones_manuelles === true, 'zones changées à la main : rangées dans l\'ordre du plan, marquées « à la main »');
+  await comme('admin@test.fr', () => q(`select public.accreditations_synchroniser('artistes')`));
+  vrai((await q(`select zones from public.accreditations where id = $1`, [cam.id]))[0].zones.join() === 'public,scene', 'zones à la main : la mise à jour depuis Artistes ne les écrase pas');
+  await comme('inv-ecrit@test.fr', () => q(`update public.accreditations set zones_manuelles = false where id = $1`, [cam.id]));
+  c2 = (await q(`select zones, zones_manuelles from public.accreditations where id = $1`, [cam.id]))[0];
+  vrai(c2.zones.join() === 'public,backstage' && c2.zones_manuelles === false, '« Revenir aux zones par défaut »');
+  vrai(!!(await erreur('inv-ecrit@test.fr', () => q(`update public.accreditations set zones = '{public,vip}' where id = $1`, [cam.id]))), 'zone inconnue refusée');
+  // Pointage puis retrait dans la source : gardée « retirée » ; jamais pointée : supprimée
+  await comme('inv-ecrit@test.fr', () => q(`update public.accreditations set arrive_le = now() where id = $1`, [sam.id]));
+  vrai((await q(`select arrive_par from public.accreditations where id = $1`, [sam.id]))[0].arrive_par === 'inv-ecrit@test.fr', 'pointage d\'une accréditation : heure et auteur');
+  await comme('logi@test.fr', () => q(`update public.artistes_logistique set accompagnants_liste = $2 where artiste_id = $1`, [artA, JSON.stringify([{ nom: 'Camille Exemple-Martin', role: 'Manager', zone: 'backstage' }])]));
+  AA = (await de('artistes')).filter(a => a.source_id === artA && a.source_cle.startsWith('accompagnant:'));
+  vrai(!AA.some(a => a.id === cam.id) && AA.some(a => a.nom === 'Camille Exemple-Martin' && a.retiree_le === null), 'accompagnant renommé : l\'accréditation suit (ancienne supprimée, nouvelle créée)');
+  vrai(AA.find(a => a.id === sam.id).retiree_le !== null, 'accompagnant retiré mais déjà pointé : gardé, marqué retiré');
+  await q(`update public.artistes set statut = 'annule' where id = $1`, [artA]);
+  vrai(!(await de('artistes')).some(a => a.source_id === artA && a.arrive_le === null), 'artiste annulé : ses accréditations non pointées disparaissent');
+  await q(`update public.artistes set statut = 'contrat_signe' where id = $1`, [artA]);
+  vrai((await de('artistes')).filter(a => a.source_id === artA && !a.retiree_le).length === 2, 'artiste reconfirmé : accréditations revenues');
+
+  // Droits de la mise à jour : invitations ou la source en écriture ; lecture des accréditations : invitations seulement
+  vrai((await erreur('logi@test.fr', () => q(`select public.accreditations_synchroniser('artistes')`))) === null, 'le chargé des artistes met à jour les accréditations des artistes');
+  vrai((await comme('logi@test.fr', () => q(`select id from public.accreditations`))).length === 0, '… sans lire les accréditations (rubrique invitations)');
+  vrai(!!(await erreur('logi@test.fr', () => q(`select public.accreditations_synchroniser('exposants')`))), '… ni mettre à jour celles des exposants');
+  vrai(!!(await erreur('vide@test.fr', () => q(`select public.accreditations_synchroniser()`))), 'sans accès : mise à jour refusée');
+  vrai(!!(await erreur('inv-lit@test.fr', () => q(`select public.accreditations_synchroniser()`))), 'invitations en lecture : mise à jour refusée');
+  vrai(!!(await erreur('inv-ecrit@test.fr', () => q(`select public.accreditations_synchroniser('pirate')`))), 'source inconnue refusée');
+  vrai((await comme('inv-lit@test.fr', () => q(`select id from public.accreditations`))).length === (await acc()).length, 'invitations en lecture : voit toutes les accréditations');
+  vrai((await comme('inv-lit@test.fr', () => q(`update public.accreditations set zones = '{public}' returning id`))).length === 0, 'invitations en lecture : ne change aucune zone');
+  vrai((await comme('compta@test.fr', () => q(`select id from public.accreditations`))).length === 0, 'compta sans invitations : aucune accréditation');
+  await db.exec('begin'); await db.exec('set local role service_role');
+  let rc = null; try { rc = (await q(`select public.accreditations_synchroniser() r`))[0].r; } catch (e) { rc = null; }
+  await db.exec('commit');
+  vrai(Array.isArray(rc) && rc.length === 3, 'clé secrète (script de reprise) : mise à jour de toutes les sources');
+
+  // Ajout à la main (prestataire) ; source imposée « manuel »
+  const [pr] = await comme('inv-ecrit@test.fr', () => q(`insert into public.accreditations (type, nom, structure, role) values ('equipe', 'Technicien Exemple', 'Société exemple', 'Prestataire son') returning *`));
+  vrai(pr.zones.join() === 'public' && pr.source === 'manuel', 'ajout à la main : équipe ou prestataire, zones par défaut (public)');
+  await comme('inv-ecrit@test.fr', () => q(`update public.accreditations set zones = '{public,scene,backstage}', nom = 'Technicien Exemple 2' where id = $1`, [pr.id]));
+  vrai((await q(`select zones, nom from public.accreditations where id = $1`, [pr.id]))[0].zones.join() === 'public,backstage,scene', 'ajout à la main : zones et nom modifiables');
+  vrai(!!(await erreur('inv-ecrit@test.fr', () => q(`insert into public.accreditations (type, nom, source, source_id, source_cle) values ('artiste', 'Faux', 'artistes', 'x', 'y')`))), 'une accréditation « venue d\'une source » ne se crée pas à la main');
+  vrai(!!(await erreur('inv-ecrit@test.fr', () => q(`update public.accreditations set source = 'artistes', source_id = 'x', source_cle = 'y' where id = $1`, [pr.id]))), 'la source d\'une accréditation ne change pas');
+  vrai(!!(await erreur('inv-lit@test.fr', () => q(`insert into public.accreditations (type, nom) values ('equipe', 'X')`))), 'invitations en lecture : aucun ajout d\'accréditation');
+
+  // Exposants : une accréditation par personne déclarée, seulement si l'emplacement est payé
+  const ex = await q(`select id, slug from public.exposants where slug in ('test-a', 'test-b') order by slug`);
+  await db.exec(`update public.exposants set equipe = '[{"prenom": "Alice", "nom": "Martin"}, {"prenom": "Paul", "nom": "Exemple"}]', facture_ticket = 'a_faire', etape = 'signe', type_contact = 'exposant' where slug = 'test-a';
+                 update public.exposants set equipe = '[{"prenom": "Bruno", "nom": "Petit"}]', facture_ticket = 'envoyee', type_contact = 'exposant' where slug = 'test-b'`);
+  vrai((await de('exposants')).length === 0, 'exposant sans paiement de l\'emplacement : aucune accréditation');
+  await db.exec(`update public.exposants set facture_ticket = 'payee', numero_emplacement = 'B-07' where slug = 'test-a'`);
+  let EX = await de('exposants');
+  vrai(EX.length === 2 && EX.every(a => a.type === 'exposant' && a.source_id === ex[0].id && a.zones.join() === 'public,montage' && a.role === 'Stand B-07'),
+    'emplacement payé : une accréditation exposant par personne déclarée (public, montage), stand indiqué');
+  await db.exec(`update public.exposants set equipe = '[{"prenom": "Alice", "nom": "Martin"}]' where slug = 'test-a'`);
+  vrai((await de('exposants')).length === 1, 'personne retirée de l\'équipe du stand : son accréditation disparaît');
+
+  // Équipes : bénévoles et équipe depuis l'outil Équipes (outils_docs), zones selon le statut, l'équipe et les postes
+  await db.exec(`insert into public.outils (id, titre, onglet, rubrique) values ('equipes', 'Équipes', 'equipes', 'equipes') on conflict (id) do nothing`);
+  await comme('equipes-w@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id, donnees) values
+    ('equipes', 'equipes', 'accueil', '{"nom": "Accueil"}'),
+    ('equipes', 'profils', 'lou-exemple', '{"prenom": "Lou", "nom": "Exemple", "statut": "Bénévole", "equipeId": "accueil"}'),
+    ('equipes', 'profils', 'max-exemple', '{"prenom": "Max", "nom": "Exemple", "statut": "Bureau", "equipeId": ""}'),
+    ('equipes', 'postes', 'p01', '{"nom": "Plateau", "equipeId": "scene", "profilIds": ["lou-exemple"]}')`));
+  let EQ = await de('equipes');
+  const lou = EQ.find(a => a.nom === 'Lou Exemple'), max = EQ.find(a => a.nom === 'Max Exemple');
+  vrai(lou && lou.type === 'benevole' && lou.structure === 'Accueil' && lou.zones.join() === 'public,backstage,scene', 'bénévole : public, plus la zone de son poste (poste en équipe scène)');
+  vrai(max && max.type === 'equipe' && max.zones.join() === 'public,backstage,scene,montage', 'équipe : zones selon le rôle (statut Bureau : toutes les zones)');
+  await comme('equipes-w@test.fr', () => q(`delete from public.outils_docs where outil = 'equipes' and chemin = 'postes' and doc_id = 'p01'`));
+  vrai((await de('equipes')).find(a => a.nom === 'Lou Exemple').zones.join() === 'public', 'poste retiré : le bénévole garde seulement la zone public');
+
+  // Règles modifiées : les zones par défaut suivent partout (sauf choix à la main)
+  vrai((await comme('inv-lit@test.fr', () => q(`update public.accreditations_regles set zones = '{public}' where cle = 'type:exposant' returning cle`))).length === 0, 'zones par défaut : non modifiables en lecture');
+  await comme('inv-ecrit@test.fr', () => q(`update public.accreditations_regles set zones = '{montage,public}' where cle = 'type:exposant'`));
+  await comme('inv-ecrit@test.fr', () => q(`update public.accreditations_regles set zones = '{public}' where cle = 'type:exposant'`));
+  vrai((await de('exposants')).every(a => a.zones.join() === 'public'), 'zones par défaut changées : les accréditations suivent');
+  vrai(!!(await erreur('inv-ecrit@test.fr', () => q(`insert into public.accreditations_regles (cle, zones) values ('type:pirate', '{nulle}')`))), 'règle avec une zone inconnue refusée');
+  await comme('inv-ecrit@test.fr', () => q(`update public.accreditations_regles set zones = '{public,montage}' where cle = 'type:exposant'`));
+
+  // Journal : gestes faits à la main seulement, lus par l'admin complet seulement
+  const jn = await q(`select action, details from public.journal where section = 'accreditations'`);
+  vrai(jn.length > 0 && jn.every(j => j.details && (j.details.zones || j.details.nom || j.details.arrive_le || j.details.zones_manuelles !== undefined || j.details.type)), 'journal : les gestes à la main sont notés');
+  vrai(!jn.some(j => j.action === 'ajout' && j.details.source && j.details.source !== 'manuel'), 'journal : les mises à jour automatiques ne l\'encombrent pas');
+  vrai((await comme('inv-ecrit@test.fr', () => q(`select id from public.journal where section in ('accreditations', 'accreditations_regles')`))).length === 0, 'journal des accréditations : admin complet seulement');
+  vrai((await comme('admin@test.fr', () => q(`select id from public.journal where section = 'accreditations'`))).length === jn.length, 'journal des accréditations : lu par l\'admin complet');
+
+  // Aucune erreur des accréditations ne bloque la source ; temps réel
+  await db.exec(`update public.accreditations_regles set zones = '{}' where cle = 'type:exposant'`);
+  vrai((await erreur('a@test.fr', () => q(`select public.espace_lire()`))) === null, 'la fiche de l\'exposant reste lisible');
+  await db.exec(`update public.accreditations_regles set zones = '{public,montage}' where cle = 'type:exposant'`);
+  vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename in ('accreditations', 'accreditations_regles')`))[0].n === 2, 'temps réel : accréditations publiées');
+  vrai((await q(`select count(*)::int n from pg_policies where tablename in ('accreditations', 'accreditations_regles') and not (roles = '{authenticated}')`))[0].n === 0, 'règles : toutes réservées aux comptes connectés');
 }
 
 console.log('\nGuide exposant');
