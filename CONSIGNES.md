@@ -325,3 +325,52 @@ Priorité plus basse que l'espace exposant : la gestion courante se fait surtout
 - `espace_lire` renvoie l'annonce et le message de l'exposant connecté uniquement (sans `message_flore_par`).
 - Chaque modification écrit une ligne dans `journal`.
 - Tests : le message de A n'apparaît jamais chez B ; l'annonce apparaît chez tous ; un exposant ne peut pas modifier son message.
+
+---
+
+## 17. Administration : tableau de bord de contrôle (ajout du 10 décembre 2026)
+
+Reprend le fonctionnement de l'ancien artefact « FLORE Exposants » de Morgan, branché sur Supabase.
+
+### Données (migration `20261210002725_structures_relances`)
+- La table `exposants` accueille toutes les **structures** : simples contacts et exposants.
+  - `type_contact` : `exposant` (par défaut) | `partenaire` | `association` | `intervenant` | `presse` | `prestataire` | `autre`.
+  - `etape` : ajout de `prospect` (nouvelle valeur par défaut), avant `appele`.
+  - `acces_ouvert` (bool, **faux par défaut**, décision de Morgan) : l'accès s'ouvre fiche par fiche. Accès fermé : pas de création de compte, pas de fiche, pas de fichiers. Ouvrir l'accès exige au moins une adresse dans `emails_acces` (0 à 3 adresses). Créer un exposant prêt à se connecter = insert avec `emails_acces` **et** `acces_ouvert = true`.
+  - `categorie_offre` (onglet Offre) et `activite` (une phrase).
+- `relances` : `exposant_id`, `motif` (`sans_nouvelles` | `pieces_manquantes` | `ticket_non_paye` | `invitation` | `autre`), `objet`, `groupee`, `par` (rempli automatiquement : e-mail de l'admin ou `claude`), `le`. Lecture et ajout par l'équipe (admin et comité), suppression par un admin.
+- `parametres` : `capacite_jardin`, `capacite_boutique`, `capacite_foodtruck`, `capacite_cocon` (vide : à définir).
+- `vue_suivi` : colonnes ajoutées `acces_ouvert`, `email`, `telephone`, `categorie_offre`, `derniere_relance`, `nb_relances`, `type_contact`.
+
+### Accueil : une grille
+- Une case par structure, le nom en gros, un bandeau de couleur selon l'espace (vert Jardin, rose Boutique, orange food truck, violet Cocon, gris non défini) et un point d'état :
+  vert = tout est complet ou validé ; orange = en cours, il manque des éléments ; rouge = bloqué ou sans nouvelles depuis plus de 10 jours ; gris = simple prospect (les refusés et désistés sont aussi en gris, masqués par défaut).
+- En haut : compteurs (prospects, en contact, fiches ouvertes, tickets payés, complets) et capacité par espace (places prises / places totales).
+- Filtres : espace, point d'état, étape, type de contact, accès ouvert ou fermé, membre du comité. Recherche par nom, e-mail ou téléphone.
+
+### Fiche (panneau latéral au clic sur une case)
+- Tout en haut, figés : téléphone et e-mail, chacun avec un bouton Copier.
+- Juste dessous : « Ce qui manque » (ticket non payé, communication, produits, déclaration sur l'honneur, assurance, Kbis, logistique, options) et le bouton « Relancer » : il ouvre un mail prêt (lien mailto, objet et texte selon ce qui manque, vouvoiement, sans emoji ni tiret long, jamais de numéro de téléphone de FLORE) et enregistre la relance avec sa date.
+- Ensuite : étape, accès ouvert ou fermé, factures, couleur de conformité, membre du comité, message personnel, note interne ; produits avec gluten, lactose et allergènes ; documents avec aperçu et boutons Valider ou À refaire ; demandes avec réponse ; historique (journal et relances).
+
+### Onglets
+- Relances : structures à relancer, regroupées (sans nouvelles, pièces manquantes, ticket non payé), avec relance groupée (adresses à copier en Cci et texte commun).
+- Argent : tickets (nombre × prix, payés ou non), options commandées (prix de vente, coût Ainterexpo, marge), total HT et TTC, état des factures Pennylane, export pour Pennylane.
+- Contacts : la liste complète en tableau (nom, structure, e-mail, téléphone, étape, dernière relance), avec copie des adresses par étape.
+- Offre : ce que le festival propose, par espace et par catégorie de produits, pour repérer les doublons et les manques.
+- Demandes : boîte commune des demandes non répondues.
+- Exports : options (Ainterexpo et Pennylane), badges, parking, liste complète.
+
+### Style
+Fond crème `#FAF8F3`, cartes blanches, texte bleu nuit `#163657`, accent vert anis `#D9ED4D`, thème clair uniquement, très visuel, lisible sur téléphone. Police : Telegraf, celle du site.
+
+---
+
+## 18. Table contenus : les textes de FLORE, modifiables sans toucher au code (ajout du 10 décembre 2026)
+
+- `contenus` : `cle` (unique, par exemple `cgv`, `guide_exposant`, `regles_vente`, `faq`, `infos_pratiques`), `titre`, `texte` (markdown), `statut` (`reference` | `brouillon` | `publie`), `version` (augmente à chaque changement de texte ou de titre), `visible_exposant` (faux par défaut), `cree_le`, `maj_le`.
+- Les textes de la v1 (guide CGV 2027, référentiel des règles, FAQ, textes du dossier d'inscription v1) sont importés par Claude dans claude.ai avec le statut `reference` : jamais affichés aux exposants, seulement consultables dans l'admin comme bibliothèque où piocher.
+- RLS : lecture et écriture par `est_admin()` uniquement.
+- `espace_lire()` renvoie seulement les contenus où `statut = 'publie'` et `visible_exposant = vrai`.
+- Admin : onglet « Textes » avec deux sections, « Références v1 » (lecture, avec bouton « Créer un brouillon à partir de ce texte ») et « Nos textes » (brouillons et publiés, éditeur simple avec aperçu, bouton Publier). Chaque modification est tracée dans le journal. La clé étant unique, un brouillon tiré d'une référence reçoit sa propre clé (proposée automatiquement, par exemple `cgv` pour `cgv_v1`).
+- Espace exposant : la page Infos pratiques affiche les contenus publiés et visibles.

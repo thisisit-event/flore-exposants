@@ -54,9 +54,9 @@ async function erreur(email, fn) { try { await comme(email, fn); return null; } 
 // --- Données de test (fictives) ---
 await db.exec(`
   insert into public.admins (email, nom, role) values ('admin@test.fr', 'Admin', 'admin'), ('comite@test.fr', 'Comité', 'comite');
-  insert into public.exposants (slug, emails_acces, nom_affiche, espace, responsable) values
-    ('test-a', array['A@Test.fr ', 'a2@test.fr'], 'Stand A', 'boutique', 'Alice Martin'),
-    ('test-b', array['b@test.fr'], 'Stand B', 'jardin', 'Bruno Petit');
+  insert into public.exposants (slug, emails_acces, nom_affiche, espace, responsable, acces_ouvert) values
+    ('test-a', array['A@Test.fr ', 'a2@test.fr'], 'Stand A', 'boutique', 'Alice Martin', true),
+    ('test-b', array['b@test.fr'], 'Stand B', 'jardin', 'Bruno Petit', true);
   update public.exposants set membre_comite = 'comite@test.fr' where slug = 'test-b';
   update public.options_catalogue set prix_ht = 50 where code in ('elec_1kw', 'elec_4kw', 'table', 'chaise');
 `);
@@ -106,7 +106,7 @@ console.log('\n6. espace_enregistrer');
 r = await comme('a@test.fr', () => q(`select public.espace_enregistrer('communication', $1) r`, [{ nom_affiche: 'Biscuits A', texte_court: 'Des biscuits.', etape: 'paye', note_interne: 'pirate' }]));
 let [ea] = await q(`select nom_affiche, texte_court, etape, note_interne from public.exposants where id=$1`, [A.id]);
 vrai(ea.nom_affiche === 'Biscuits A' && ea.texte_court === 'Des biscuits.', 'communication enregistrée');
-vrai(ea.etape === 'appele' && ea.note_interne === null, 'les champs interdits sont ignorés');
+vrai(ea.etape !== 'paye' && ea.note_interne === null, 'les champs interdits sont ignorés');
 let [eb] = await q(`select nom_affiche from public.exposants where id=$1`, [B.id]);
 vrai(eb.nom_affiche === 'Stand B', 'la fiche B n\'est pas touchée');
 vrai((await erreur('a@test.fr', () => q(`select public.espace_enregistrer('communication', $1)`, [{ texte_court: 'x'.repeat(301) }]))) !== null, 'texte court > 300 refusé');
@@ -162,7 +162,7 @@ n = await comme('comite@test.fr', () => db.query(`update public.exposants set nu
 vrai(n.affectedRows === 0, 'le comité ne modifie pas un exposant non attribué');
 vrai((await comme('comite@test.fr', () => q(`select * from public.exposants`))).length === 2, 'le comité voit tous les exposants');
 vrai((await erreur('comite@test.fr', () => q(`insert into public.exposants (slug, emails_acces) values ('test-z', array['z@test.fr'])`))) !== null, 'le comité ne crée pas d\'exposant');
-n = await comme('admin@test.fr', () => db.query(`insert into public.exposants (slug, emails_acces) values ('test-z', array['z@test.fr'])`));
+n = await comme('admin@test.fr', () => db.query(`insert into public.exposants (slug, emails_acces, acces_ouvert) values ('test-z', array['z@test.fr'], true)`));
 vrai(n.affectedRows === 1, 'l\'admin crée un exposant par un simple insert');
 vrai((await comme('admin@test.fr', () => q(`select * from public.vue_suivi`))).length === 3, 'vue_suivi lisible par l\'admin');
 vrai((await comme('a@test.fr', () => q(`select * from public.vue_suivi`))).length === 0, 'vue_suivi vide pour un exposant');
@@ -206,7 +206,7 @@ vrai((await erreur('a@test.fr', () => q(`select public.espace_lire()`))) === nul
 
 console.log('\n13. Annonce et message personnel');
 await q(`update public.parametres set date_verrouillage = now() + interval '30 days'`);
-await q(`insert into public.exposants (slug, emails_acces, nom_affiche) values ('test-b2', array['b@test.fr'], 'Stand B2')`);
+await q(`insert into public.exposants (slug, emails_acces, nom_affiche, acces_ouvert) values ('test-b2', array['b@test.fr'], 'Stand B2', true)`);
 await comme('admin@test.fr', () => q(`update public.parametres set annonce = '  Le plan du hall est en ligne.  '`));
 await comme('admin@test.fr', () => q(`update public.exposants set message_flore = 'Votre emplacement est confirmé.' where slug = 'test-a'`));
 let fa = (await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f;
@@ -235,6 +235,82 @@ vrai(fa.verrouille && fa.parametres.annonce && fa.exposant.message_flore, 'annon
 await comme('admin@test.fr', () => q(`update public.parametres set annonce = '   '`));
 const [pa] = await q(`select annonce, annonce_le from public.parametres`);
 vrai(pa.annonce === null && pa.annonce_le === null, 'effacer l\'annonce la vide complètement');
+
+
+console.log('\n14. Structures, accès, relances, capacités');
+await q(`update public.parametres set date_verrouillage = now() + interval '30 days'`);
+await q(`insert into public.exposants (slug, nom_affiche, email, telephone) values ('prospect-p', 'Prospect P', 'p@test.fr', '0600000000')`);
+const [pp] = await q(`select acces_ouvert, etape, emails_acces from public.exposants where slug='prospect-p'`);
+vrai(pp.acces_ouvert === false && pp.etape === 'prospect' && pp.emails_acces.length === 0, 'un simple contact : sans adresse de connexion, accès fermé, étape prospect');
+await q(`insert into public.exposants (slug, nom_affiche, emails_acces) values ('ferme-f', 'Fermé F', array['f@test.fr'])`);
+const [pa2] = await q(`select acces_ouvert from public.exposants where slug='ferme-f'`);
+vrai(pa2.acces_ouvert === false, 'un exposant créé avec une adresse reste fermé par défaut');
+let [hf] = await q(`select public.hook_avant_creation_compte('{"user":{"email":"f@test.fr"}}') r`);
+vrai(hf.r.error, 'tant que l\'accès est fermé, son adresse ne peut pas créer de compte');
+await q(`update public.exposants set acces_ouvert = true where slug='ferme-f'`);
+[hf] = await q(`select public.hook_avant_creation_compte('{"user":{"email":"f@test.fr"}}') r`);
+vrai(JSON.stringify(hf.r) === '{}', 'accès ouvert (acces_ouvert = vrai) : son adresse est acceptée');
+r = await comme('f@test.fr', () => q(`select public.espace_lire() f`));
+vrai(r[0].f && r[0].f.exposant.slug === 'ferme-f', 'accès ouvert : sa fiche s\'affiche');
+m = null; try { await db.exec(`update public.exposants set acces_ouvert = true where slug='prospect-p'`); } catch (e) { m = e.message; }
+vrai(m && m.includes('au moins une adresse'), 'ouvrir l\'accès sans adresse est refusé');
+let [hp] = await q(`select public.hook_avant_creation_compte('{"user":{"email":"p@test.fr"}}') r`);
+vrai(hp.r.error, 'un contact sans accès ne peut pas créer de compte');
+await q(`update public.exposants set acces_ouvert = false where slug='test-a'`);
+[hp] = await q(`select public.hook_avant_creation_compte('{"user":{"email":"a@test.fr"}}') r`);
+vrai(hp.r.error, 'accès fermé : le hook refuse l\'adresse');
+r = await comme('a@test.fr', () => q(`select public.espace_lire() f`));
+vrai(r[0].f === null, 'accès fermé : plus de fiche');
+vrai((await erreur('a@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('exposants', $1)`, [`${A.id}/photo/ferme.jpg`]))) !== null, 'accès fermé : plus d\'envoi de fichier');
+await q(`update public.exposants set acces_ouvert = true where slug='test-a'`);
+r = await comme('a@test.fr', () => q(`select public.espace_lire() f`));
+vrai(r[0].f && r[0].f.exposant.slug === 'test-a', 'accès rouvert : la fiche revient');
+
+const [P] = await q(`select id from public.exposants where slug='prospect-p'`);
+await comme('admin@test.fr', () => q(`insert into public.relances (exposant_id, motif, objet, par) values ($1, 'sans_nouvelles', 'FLORE 2027', 'pirate@x.fr')`, [P.id]));
+const [rl] = await q(`select par, motif from public.relances where exposant_id=$1`, [P.id]);
+vrai(rl.par === 'admin@test.fr', 'relance : l\'auteur est toujours le compte connecté');
+vrai((await erreur('comite@test.fr', () => q(`insert into public.relances (exposant_id, motif) values ($1, 'autre')`, [P.id]))) === null, 'le comité peut noter une relance');
+vrai((await erreur('a@test.fr', () => q(`insert into public.relances (exposant_id, motif) values ($1, 'autre')`, [A.id]))) !== null, 'un exposant ne peut pas noter de relance');
+vrai((await erreur(null, () => q(`select * from public.relances`))) !== null, 'anon ne lit pas les relances');
+vrai((await comme('a@test.fr', () => q(`select * from public.relances`))).length === 0, 'un exposant ne lit aucune relance');
+vrai((await erreur('a@test.fr', () => q(`insert into public.relances (exposant_id, motif) values ($1, 'inconnu')`, [A.id]))) !== null, 'motif inconnu refusé');
+const vs = (await comme('admin@test.fr', () => q(`select acces_ouvert, nb_relances, derniere_relance, email from public.vue_suivi where slug='prospect-p'`)))[0];
+vrai(vs.acces_ouvert === false && Number(vs.nb_relances) === 2 && vs.derniere_relance && vs.email === 'p@test.fr', 'vue_suivi : accès, relances, e-mail');
+vrai((await q(`select count(*)::int n from public.journal where section='relances'`))[0].n >= 2, 'journal : relances tracées');
+n = await comme('admin@test.fr', () => db.query(`update public.parametres set capacite_jardin = 12, capacite_boutique = 30`));
+vrai(n.affectedRows === 1, 'l\'admin règle les capacités');
+n = await comme('comite@test.fr', () => db.query(`update public.parametres set capacite_jardin = 99`));
+vrai(n.affectedRows === 0, 'le comité ne change pas les capacités');
+
+console.log('\n15. Contenus (textes)');
+await comme('admin@test.fr', () => q(`insert into public.contenus (cle, titre, texte, statut) values ('cgv_v1', 'CGV 2027 (v1)', 'Texte de référence', 'reference'), ('regles_vente', 'Règles de vente', '1. Une règle', 'publie'), ('faq', 'FAQ', 'Brouillon', 'brouillon')`));
+await comme('admin@test.fr', () => q(`update public.contenus set visible_exposant = true where cle in ('regles_vente', 'cgv_v1', 'faq')`));
+r = await comme('a@test.fr', () => q(`select public.espace_lire() f`));
+const cles = r[0].f.contenus.map(c => c.cle);
+vrai(cles.length === 1 && cles[0] === 'regles_vente', 'l\'exposant ne voit que les textes publiés et visibles (pas les références ni les brouillons)');
+await comme('admin@test.fr', () => q(`update public.contenus set visible_exposant = false where cle = 'regles_vente'`));
+r = await comme('a@test.fr', () => q(`select public.espace_lire() f`));
+vrai(r[0].f.contenus.length === 0, 'publié mais non visible : caché');
+vrai((await comme('a@test.fr', () => q(`select * from public.contenus`))).length === 0, 'un exposant ne lit pas la table des contenus');
+vrai((await erreur(null, () => q(`select * from public.contenus`))) !== null, 'anon ne lit pas les contenus');
+await comme('comite@test.fr', () => q(`update public.contenus set texte = 'Nouvelle FAQ' where cle = 'faq'`));
+const [ct] = await q(`select version from public.contenus where cle='faq'`);
+vrai(ct.version === 2, 'le comité modifie un texte, la version augmente');
+vrai((await q(`select count(*)::int n from public.journal where section='contenus'`))[0].n >= 4, 'journal : chaque modification de texte est tracée');
+m = await erreur('a@test.fr', () => q(`select public.espace_enregistrer('communication', $1)`, [{ contenus: 'x' }]));
+vrai(m === null, 'espace_enregistrer ignore toute tentative sur les contenus');
+vrai((await erreur('admin@test.fr', () => q(`insert into public.contenus (cle, titre) values ('faq', 'Doublon')`))) !== null, 'la clé d\'un texte est unique');
+
+
+console.log('\n16. Type de contact');
+const [tc] = await q(`select type_contact from public.exposants where slug='prospect-p'`);
+vrai(tc.type_contact === 'exposant', 'type par défaut : exposant');
+await comme('admin@test.fr', () => q(`insert into public.exposants (slug, nom_affiche, type_contact, email) values ('partenaire-s', 'Partenaire S', 'partenaire', 's@test.fr'), ('asso-a', 'Asso A', 'association', null)`));
+vrai((await q(`select count(*)::int n from public.exposants where type_contact in ('partenaire','association')`))[0].n === 2, 'partenaire et association créés comme simples contacts');
+vrai((await erreur('admin@test.fr', () => q(`insert into public.exposants (slug, type_contact) values ('x-type', 'sponsor')`))) !== null, 'type inconnu refusé');
+const vt = (await comme('admin@test.fr', () => q(`select type_contact from public.vue_suivi where slug='partenaire-s'`)))[0];
+vrai(vt && vt.type_contact === 'partenaire', 'vue_suivi : type de contact');
 
 console.log(`\nRésultat : ${ok} OK, ${ko} échec(s)`);
 process.exit(ko ? 1 : 0);
