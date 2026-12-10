@@ -1396,8 +1396,10 @@
   }
 
   var UNITES_PANIER = { forfait: '', jour: ' par jour', piece: ' la pièce' };
+  // Prix des options indicatifs tant que la grille d'Ainterexpo n'est pas confirmée : passer à false une fois les prix fermes en base
+  var PRIX_INDICATIFS = true;
   function prixConnu(c) { return c.prix_ht !== null && c.prix_ht !== undefined && c.prix_ht !== ''; }
-  function prixOption(c) { return prixConnu(c) ? prix(c.prix_ht) + ' HT' + UNITES_PANIER[c.unite || 'forfait'] : 'Prix à confirmer'; }
+  function prixOption(c) { return prixConnu(c) ? prix(c.prix_ht) + ' HT' + UNITES_PANIER[c.unite || 'forfait'] + (PRIX_INDICATIFS ? ' · indicatif' : '') : 'Prix à confirmer'; }
 
   function pageStand() {
     var f = etat.fiche, e = f.exposant, p = f.parametres;
@@ -1434,7 +1436,7 @@
       var totalTxt = prix(P.ht) + ' HT';
       var plus = P.aConfirmer ? h('p', { class: 'panier-plus', text: '+ ' + (P.aConfirmer > 1 ? P.aConfirmer + ' options' : '1 option') + ' à prix à confirmer' }) : null;
       remplacer(panierCote,
-        h('div', { class: 'panier-tete' }, h('h2', { text: 'Votre panier' }), h('span', { class: 'pastille pastille-neutre', text: 'Estimation' })),
+        h('div', { class: 'panier-tete' }, h('h2', { text: 'Votre panier' }), h('span', { class: 'pastille pastille-neutre', text: PRIX_INDICATIFS ? 'Prix indicatifs' : 'Estimation' })),
         h('ul', { class: 'panier-lignes' }, P.lignes),
         Object.keys(m.options).length ? null : h('p', { class: 'discret', text: 'Aucune option pour l\'instant.' }),
         h('div', { class: 'panier-total' }, h('span', { text: 'Total estimé' }), h('b', { text: totalTxt })),
@@ -1493,6 +1495,7 @@
         blocQuestions('stand', 'electricite', m, s)]),
       carte('Les options', cat.length ? [
         h('p', { class: 'discret', text: 'Ajoutez ce dont vous avez besoin : le panier se met à jour tout de suite. Vous pouvez changer d\'avis jusqu\'au ' + dOpt + '.' }),
+        PRIX_INDICATIFS ? h('p', { class: 'message message-info', text: 'Les prix affichés sont indicatifs : les prix définitifs s\'afficheront ici avant le 1er janvier. Votre facture d\'options suivra les prix définitifs, et vous pouvez modifier vos options jusqu\'au ' + dOpt + '.' }) :
         aConfirmer ? h('p', { class: 'discret', text: 'Certains prix sont en cours de confirmation avec Ainterexpo : ils s\'afficheront ici dès qu\'ils seront fixés, jamais sans votre accord.' }) : null
       ].concat(groupes) : h('div', { class: 'message message-info', text: 'Les options (électricité, eau, froid, mobilier) seront bientôt proposées ici.' })),
       carte('Vos souhaits', blocQuestions('stand', 'souhaits', m, s)),
