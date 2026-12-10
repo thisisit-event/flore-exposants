@@ -977,7 +977,7 @@ console.log('\nArtistes : logistique cloisonnée, documents, liste sans montants
     insert into public.acces (email, rubrique, niveau) values ('logi@test.fr', 'artistes_logistique', 'ecriture'),
       ('logi-lit@test.fr', 'artistes_logistique', 'lecture'), ('contrats@test.fr', 'artistes_contrats', 'ecriture');
     -- Un artiste fictif dont la fiche contient, comme les vraies, des notes avec des échéances de paiement
-    update public.artistes set horaires = '{"arr": "09:10", "bal": ["sam", "10:00", "11:00"], "set": ["20:30", "21:30", "60 min"]}',
+    update public.artistes set horaires = '{"arr": "09:10", "bal": ["sam", "10:00", "11:00"], "set": ["20:30", "21:30", "60 min"], "check": "20:05"}',
       donnees = '{"todo": ["Paiement : 50 % à la confirmation (1 750 € HT)"], "detail": [["Hébergement", "pris en charge jusqu''à 250 €"]]}',
       note = 'Cachet 3 500 € HT', scene = 'Scène exemple' where slug = 'estl';
     insert into public.artistes (slug, nom, statut, horaires) values ('exemple-b', 'Artiste B', 'option', '{"bal": ["ven", "18:00", "18:45"], "set": ["19:15", "19:55", "40 min"]}');
@@ -1053,13 +1053,13 @@ console.log('\nArtistes : logistique cloisonnée, documents, liste sans montants
   vrai(!!(await erreur('logi@test.fr', () => q(`insert into public.artistes_couts (artiste_id, libelle, montant_ht) values ($1, 'Pirate', 1)`, [estl]))), 'chargé des artistes seul : n\'écrit aucun montant');
   vrai((await comme('logi@test.fr', () => q(`update public.artistes set nom = 'Pirate' returning id`))).length === 0, 'chargé des artistes seul : ne modifie pas la fiche artiste');
   const li = await comme('logi@test.fr', () => q(`select * from public.artistes_liste() order by ordre, nom`));
-  vrai(li.length === 2 && Object.keys(li[0]).sort().join() === 'balance_debut,balance_fin,balance_jour,id,nom,ordre,passage_debut,passage_duree,passage_fin,scene,slug,statut',
+  vrai(li.length === 2 && Object.keys(li[0]).sort().join() === 'balance_debut,balance_fin,balance_jour,id,line_check,nom,ordre,passage_debut,passage_duree,passage_fin,scene,slug,statut',
     'artistes_liste : seulement nom, statut, scène, passage et balances');
   const le = li.find(x => x.slug === 'estl');
-  vrai(le.balance_jour === 'samedi' && le.balance_debut === '10:00' && le.passage_debut === '20:30' && le.passage_duree === '60 min', 'artistes_liste : passage et balances relus dans les horaires');
-  await q(`update public.artistes set horaires = '{"bal": ["sam", "10:00 payé 50 €", "11:00"], "set": ["20:30", "21:30", "cachet 500 €"]}' where slug = 'exemple-b'`);
+  vrai(le.balance_jour === 'samedi' && le.balance_debut === '10:00' && le.passage_debut === '20:30' && le.passage_duree === '60 min' && le.line_check === '20:05', 'artistes_liste : passage, balances et line check relus dans les horaires');
+  await q(`update public.artistes set horaires = '{"bal": ["sam", "10:00 payé 50 €", "11:00"], "set": ["20:30", "21:30", "cachet 500 €"], "check": "500 €"}' where slug = 'exemple-b'`);
   const lb = (await comme('logi@test.fr', () => q(`select * from public.artistes_liste() where slug = 'exemple-b'`)))[0];
-  vrai(lb.balance_debut === null && lb.passage_duree === null, 'artistes_liste : un horaire mal formé ou avec un montant ne sort pas');
+  vrai(lb.balance_debut === null && lb.passage_duree === null && lb.line_check === null, 'artistes_liste : un horaire mal formé ou avec un montant ne sort pas');
 
   // La technique : plus la table artistes (notes de paiement), mais la liste, et seulement les riders
   vrai((await comme('tech@test.fr', () => q(`select id from public.artistes`))).length === 0, 'technique : ne lit plus la table artistes');

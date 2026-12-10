@@ -245,13 +245,13 @@ create trigger artistes_docs_journal after insert or update or delete on public.
 -- 4. Qui peut quoi
 -- ===========================================================================
 
--- Les artistes sans les notes ni les données libres : nom, statut, scène, passage et balances (artistes.horaires).
+-- Les artistes sans les notes ni les données libres : nom, statut, scène, passage, balances et line check (artistes.horaires).
 -- Pour l'onglet Artistes, la logistique et la technique. Les horaires sont relus champ par champ (format contrôlé) :
 -- rien d'autre du JSON ne sort.
 create or replace function droits.artistes_liste()
 returns table (id uuid, slug text, nom text, statut text, scene text, ordre int,
                balance_jour text, balance_debut text, balance_fin text,
-               passage_debut text, passage_fin text, passage_duree text)
+               passage_debut text, passage_fin text, passage_duree text, line_check text)
 language sql
 stable
 security definer
@@ -263,7 +263,8 @@ as $$
          case when a.horaires #>> '{bal,2}' ~ '^[0-9]{1,2}:[0-9]{2}$' then a.horaires #>> '{bal,2}' end,
          case when a.horaires #>> '{set,0}' ~ '^[0-9]{1,2}:[0-9]{2}$' then a.horaires #>> '{set,0}' end,
          case when a.horaires #>> '{set,1}' ~ '^[0-9]{1,2}:[0-9]{2}$' then a.horaires #>> '{set,1}' end,
-         case when a.horaires #>> '{set,2}' !~ '[0-9][[:space:]]*k?€|€|\meuros?\M' then left(a.horaires #>> '{set,2}', 120) end
+         case when a.horaires #>> '{set,2}' !~ '[0-9][[:space:]]*k?€|€|\meuros?\M' then left(a.horaires #>> '{set,2}', 120) end,
+         case when a.horaires ->> 'check' ~ '^[0-9]{1,2}:[0-9]{2}$' then a.horaires ->> 'check' end
     from public.artistes a
    where droits.peut('artistes', 'lecture') or droits.peut('artistes_logistique', 'lecture') or droits.peut('technique', 'lecture')
    order by a.ordre, a.nom
@@ -272,13 +273,13 @@ $$;
 create or replace function public.artistes_liste()
 returns table (id uuid, slug text, nom text, statut text, scene text, ordre int,
                balance_jour text, balance_debut text, balance_fin text,
-               passage_debut text, passage_fin text, passage_duree text)
+               passage_debut text, passage_fin text, passage_duree text, line_check text)
 language sql
 stable
 set search_path = ''
 as $$
   select x.id, x.slug, x.nom, x.statut, x.scene, x.ordre, x.balance_jour, x.balance_debut, x.balance_fin,
-         x.passage_debut, x.passage_fin, x.passage_duree
+         x.passage_debut, x.passage_fin, x.passage_duree, x.line_check
     from droits.artistes_liste() as x
 $$;
 
