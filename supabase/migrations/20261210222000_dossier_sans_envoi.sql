@@ -51,7 +51,7 @@ create trigger parametres_dates before insert or update on public.parametres for
 update public.parametres set date_options_figees = date_options_figees where id;
 
 comment on column public.parametres.date_verrouillage is
-  'Obsolète depuis 20261210203331_dossier_sans_envoi : recopiée de date_options_figees (23h59, Paris). Lire date_options_figees et date_fiche_figee.';
+  'Obsolète depuis 20261210222000_dossier_sans_envoi : recopiée de date_options_figees (23h59, Paris). Lire date_options_figees et date_fiche_figee.';
 
 -- Jour en cours à Paris, et « 31 mars » / « 1er avril » pour les messages
 create or replace function prive.date_fr(p date)
@@ -98,10 +98,10 @@ alter table public.exposants
   add column fiche_publique_le  timestamptz,
   add column fiche_publique_par text check (char_length(fiche_publique_par) <= 200);
 
-comment on column public.exposants.statut_dossier     is 'Obsolète depuis 20261210203331_dossier_sans_envoi : plus d''envoi ni de validation. Statut = place confirmée (facture_ticket = payee).';
-comment on column public.exposants.dossier_envoye_le  is 'Obsolète depuis 20261210203331_dossier_sans_envoi.';
-comment on column public.exposants.dossier_valide_le  is 'Obsolète depuis 20261210203331_dossier_sans_envoi.';
-comment on column public.exposants.dossier_valide_par is 'Obsolète depuis 20261210203331_dossier_sans_envoi.';
+comment on column public.exposants.statut_dossier     is 'Obsolète depuis 20261210222000_dossier_sans_envoi : plus d''envoi ni de validation. Statut = place confirmée (facture_ticket = payee).';
+comment on column public.exposants.dossier_envoye_le  is 'Obsolète depuis 20261210222000_dossier_sans_envoi.';
+comment on column public.exposants.dossier_valide_le  is 'Obsolète depuis 20261210222000_dossier_sans_envoi.';
+comment on column public.exposants.dossier_valide_par is 'Obsolète depuis 20261210222000_dossier_sans_envoi.';
 comment on column public.exposants.place_confirmee_le is 'Date du passage de facture_ticket à payee (paiement de l''emplacement reçu = place confirmée).';
 comment on column public.exposants.fiche_publique     is 'Instantané du contenu public, pris à la publication par FLORE (fiche_publique_publier). Seule source de la future fiche sur le site.';
 

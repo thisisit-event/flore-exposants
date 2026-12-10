@@ -692,6 +692,118 @@ vrai(l16.maj_par === 'parte@test.fr', 'lien BP : auteur de la modification noté
 vrai(Number((await q(`select pu_ht from public.budget_lignes where code = 'L10'`))[0].pu_ht) === 99, 'lien BP : les autres lignes ne bougent pas');
 
 
+// --- Compta : notes de frais (rubrique compta, bucket compta, jamais d'IBAN) ---
+console.log('\nCompta : notes de frais');
+{
+  await db.exec(`
+    insert into public.membres (email, nom) values ('ndf-lit@test.fr', 'Compta lecture'), ('ndf-ecrit@test.fr', 'Compta écriture');
+    insert into public.acces (email, rubrique, niveau) values ('ndf-lit@test.fr', 'compta', 'lecture'), ('ndf-ecrit@test.fr', 'compta', 'ecriture');
+  `);
+  // IBAN fictif à la clé juste (calculé ici, aucun vrai compte)
+  const num = s => s.split('').map(c => /[0-9]/.test(c) ? c : String(c.charCodeAt(0) - 55)).join('');
+  const IBAN = 'FR' + String(98n - (BigInt(num('00000000000000000000000' + 'FR00')) % 97n)).padStart(2, '0') + '00000000000000000000000';
+  const IBAN_GROUPES = IBAN.replace(/(.{4})/g, '$1 ').trim();
+  const W = 'ndf-ecrit@test.fr', R = 'ndf-lit@test.fr';
+  const ins = (who, champs) => comme(who, () => q(`insert into public.notes_de_frais (numero, lignes, total_ttc, part_flore, part_asso, explication)
+    values ($1, $2, $3, $4, $5, $6) returning id, statut, maj_par`, champs));
+
+  // anon : rien
+  for (const t of ['notes_de_frais', 'notes_de_frais_reglages']) {
+    vrai((await q(`select has_table_privilege('anon', 'public.${t}', 'select') a, has_table_privilege('anon', 'public.${t}', 'insert') b`)).every(r => !r.a && !r.b), `anon : aucun droit sur ${t}`);
+    vrai(!!(await erreur(null, () => q(`select * from public.${t}`))), `anon : lecture de ${t} refusée`);
+  }
+  for (const f of ['public.prochain_numero_ndf(int)', 'droits.ndf_iban_present(text)', 'droits.ndf_avant()', 'droits.ndf_journal()'])
+    vrai((await q(`select has_function_privilege('anon', '${f}', 'execute') p`))[0].p === false, `anon n'a pas le droit d'exécuter ${f}`);
+  vrai(!!(await erreur(null, () => q(`select public.prochain_numero_ndf(2026)`))), 'anon : numérotation refusée');
+  const [bk] = await q(`select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'compta'`);
+  vrai(bk && bk.public === false && Number(bk.file_size_limit) === 10485760 && bk.allowed_mime_types.length === 3, 'fichiers : bucket compta privé, 10 Mo, PDF JPEG PNG');
+  vrai((await q(`select count(*)::int n from pg_policies where (tablename like 'notes_de_frais%' or policyname like 'flore_compta%') and not (roles = '{authenticated}')`))[0].n === 0, 'règles : toutes réservées aux comptes connectés');
+  vrai((await q(`select count(*)::int n from information_schema.columns where table_schema = 'public' and table_name like 'notes_de_frais%' and column_name ilike '%iban%' and column_name <> 'iban_masque'`))[0].n === 0, 'aucune colonne IBAN (seulement iban_masque, contrôlée)');
+  vrai((await q(`select count(*)::int n from public.notes_de_frais_reglages`))[0].n === 1, 'réglages : une ligne vide créée par la migration');
+
+  // Numérotation
+  vrai((await comme(W, () => q(`select public.prochain_numero_ndf(2026) n`)))[0].n === 'NDF-2026-001', 'numérotation : première note de l\'année NDF-2026-001');
+  const n1 = (await ins(W, ['ndf-2026-001 ', '[{"date":"2026-11-02","four":"Fournisseur exemple","motif":"Exemple","projet":"FLORE","cat":"Autre","ttc":10}]', 10, 10, 0, 'Explication exemple']))[0];
+  vrai(n1 && n1.statut === 'brouillon' && n1.maj_par === W, 'écriture : brouillon créé, auteur noté');
+  vrai((await q(`select numero from public.notes_de_frais where id = $1`, [n1.id]))[0].numero === 'NDF-2026-001', 'numéro normalisé en majuscules');
+  vrai((await comme(W, () => q(`select public.prochain_numero_ndf(2026) n`)))[0].n === 'NDF-2026-002', 'numérotation : numéro suivant');
+  await ins(W, ['NDF-2026-007', '[]', 0, 0, 0, null]);
+  vrai((await comme(W, () => q(`select public.prochain_numero_ndf(2026) n`)))[0].n === 'NDF-2026-008', 'numérotation : après le plus grand numéro de l\'année');
+  vrai((await comme(W, () => q(`select public.prochain_numero_ndf(2027) n`)))[0].n === 'NDF-2027-001', 'numérotation : chaque année repart à 001');
+  vrai(!!(await erreur(W, () => ins(W, ['NDF-2026-001', '[]', 0, 0, 0, null]))), 'numéro unique');
+  vrai(!!(await erreur(W, () => ins(W, ['NOTE-1', '[]', 0, 0, 0, null]))), 'numéro hors format refusé');
+  vrai(!!(await erreur(W, () => ins(W, ['NDF-2026-009', '[]', 10, 3, 3, null]))), 'parts FLORE + association différentes du total : refusé');
+
+  // Jamais d'IBAN
+  vrai(!!(await erreur(W, () => ins(W, ['NDF-2026-010', '[]', 0, 0, 0, 'Virement sur ' + IBAN]))), 'IBAN refusé dans l\'explication');
+  vrai(!!(await erreur(W, () => ins(W, ['NDF-2026-010', JSON.stringify([{ motif: 'rib ' + IBAN_GROUPES.toLowerCase(), ttc: 0 }]), 0, 0, 0, null]))), 'IBAN par groupes de 4, en minuscules, dans une ligne : refusé');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais_reglages set demandeur_adresse = $1`, [IBAN]))), 'IBAN refusé dans les réglages');
+  vrai(!(await erreur(W, () => ins(W, ['NDF-2026-010', '[]', 0, 0, 0, 'IBAN : FR76 •••• •••• 0000, référence DS0000000000000000000000000']))), 'IBAN masqué et référence ordinaire acceptés');
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set iban_masque = 'FR76 •••• 0000' where numero = 'NDF-2026-010'`))), 'IBAN masqué (pays, clé, 4 derniers caractères) accepté');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set iban_masque = $1 where numero = 'NDF-2026-010'`, [IBAN]))), 'colonne iban_masque : un IBAN complet est refusé');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set iban_masque = 'FR76 •••• 00000000' where numero = 'NDF-2026-010'`))), 'colonne iban_masque : plus de 4 caractères refusés');
+
+  // Justificatifs et fichiers
+  const chemin = `ndf/${n1.id}/j1.pdf`;
+  await comme(W, () => q(`insert into storage.objects (bucket_id, name) values ('compta', $1)`, [chemin]));
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set justificatifs = $1, pdf_chemin = $2 where id = $3`, [JSON.stringify([{ code: 'J1', titre: 'Facture exemple', chemin, type_mime: 'application/pdf' }]), `ndf/${n1.id}/note.pdf`, n1.id]))), 'justificatif J1 enregistré');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set justificatifs = $1 where id = $2`, [JSON.stringify([{ code: 'J2', titre: 'x', chemin, type_mime: 'application/pdf' }]), n1.id]))), 'justificatifs : J1, J2… dans l\'ordre');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set justificatifs = $1 where id = $2`, [JSON.stringify([{ code: 'J1', titre: 'x', chemin: 'ndf/00000000-0000-4000-8000-000000000000/x.pdf', type_mime: 'application/pdf' }]), n1.id]))), 'justificatifs : fichier d\'une autre note refusé');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set justificatifs = $1 where id = $2`, [JSON.stringify([{ code: 'J1', titre: 'x', chemin, type_mime: 'text/html' }]), n1.id]))), 'justificatifs : type de fichier refusé');
+  vrai(!!(await erreur(W, () => q(`insert into storage.objects (bucket_id, name) values ('compta', 'pirate/x.pdf')`))), 'fichiers : dossier inconnu refusé');
+
+  // Étapes
+  await comme(W, () => q(`update public.notes_de_frais set statut = 'signee' where id = $1`, [n1.id]));
+  let st = (await q(`select statut, signe_le from public.notes_de_frais where id = $1`, [n1.id]))[0];
+  vrai(st.statut === 'signee' && st.signe_le !== null, 'étape signée : date de signature posée');
+  { const e = await erreur(W, () => q(`update public.notes_de_frais set total_ttc = 20, part_flore = 20 where id = $1`, [n1.id])); vrai(!!e && e.includes('signée'), 'note signée : montants figés'); }
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set note = 'Vu', pennylane_exporte_le = now() where id = $1`, [n1.id]))), 'note signée : note interne et export Pennylane restent modifiables');
+  await comme(W, () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [n1.id]));
+  st = (await q(`select statut, signe_le from public.notes_de_frais where id = $1`, [n1.id]))[0];
+  vrai(st.statut === 'brouillon' && st.signe_le === null, 'retour en brouillon : dates d\'étape effacées');
+  await comme(W, () => q(`update public.notes_de_frais set statut = 'payee', reference_virement = ' NDF-2026-001 ' where id = $1`, [n1.id]));
+  st = (await q(`select signe_le, valide_le, paye_le, reference_virement from public.notes_de_frais where id = $1`, [n1.id]))[0];
+  vrai(st.signe_le && st.valide_le && st.paye_le && st.reference_virement === 'NDF-2026-001', 'étape payée : dates posées, référence nettoyée');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [n1.id]))), 'note payée : pas de retour en brouillon sans l\'admin');
+  vrai((await comme(W, () => q(`delete from public.notes_de_frais where id = $1 returning id`, [n1.id]))).length === 0, 'note payée : non supprimable en écriture compta');
+  const imp = (await comme(W, () => q(`insert into public.notes_de_frais (numero, origine, statut, paye_le, total_ttc, part_flore, part_asso) values ('NDF-2025-004', 'importee', 'payee', '2025-12-01', 5, 0, 5) returning id`)))[0];
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set total_ttc = 6, part_asso = 6 where id = $1`, [imp.id]))), 'note importée : montants encore corrigeables');
+  vrai(!(await erreur('admin@test.fr', () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [n1.id]))), 'admin : rouvre une note payée');
+
+  // Lecture seule
+  vrai((await comme(R, () => q(`select numero from public.notes_de_frais`))).length >= 3, 'lecture seule : lit le registre');
+  vrai((await comme(R, () => q(`select name from storage.objects where bucket_id = 'compta'`))).length === 1, 'lecture seule : voit les justificatifs');
+  vrai(!!(await erreur(R, () => q(`select public.prochain_numero_ndf(2026)`))), 'lecture seule : numérotation refusée');
+  vrai(!!(await erreur(R, () => ins(R, ['NDF-2026-020', '[]', 0, 0, 0, null]))), 'lecture seule : création refusée');
+  vrai((await comme(R, () => q(`update public.notes_de_frais set statut = 'payee' returning id`))).length === 0, 'lecture seule : aucune note modifiable');
+  vrai((await comme(R, () => q(`update public.notes_de_frais_reglages set validateur = 'Pirate' returning id`))).length === 0, 'lecture seule : réglages non modifiables');
+  vrai((await comme(R, () => q(`delete from public.notes_de_frais returning id`))).length === 0, 'lecture seule : aucune note supprimable');
+  vrai(!!(await erreur(R, () => q(`insert into storage.objects (bucket_id, name) values ('compta', $1)`, [`ndf/${n1.id}/pirate.pdf`]))), 'lecture seule : envoi de fichier refusé');
+  vrai((await comme(R, () => q(`delete from storage.objects where bucket_id = 'compta' returning id`))).length === 0, 'lecture seule : suppression de fichier refusée');
+
+  // Sans la rubrique : rien
+  for (const who of ['vide@test.fr', 'equipe@test.fr', 'plan@test.fr']) {
+    const rien = (await comme(who, () => q(`select id from public.notes_de_frais`))).length === 0
+      && (await comme(who, () => q(`select id from public.notes_de_frais_reglages`))).length === 0
+      && (await comme(who, () => q(`select name from storage.objects where bucket_id = 'compta'`))).length === 0
+      && !!(await erreur(who, () => q(`select public.prochain_numero_ndf(2026)`)))
+      && !!(await erreur(who, () => ins(who, ['NDF-2026-030', '[]', 0, 0, 0, null])));
+    vrai(rien, `sans la rubrique compta (${who}) : aucune ligne, aucun fichier, aucun numéro`);
+  }
+
+  // Brouillon supprimable, journal sans montants ni lignes, lu par l'admin seul
+  const n7 = (await q(`select id from public.notes_de_frais where numero = 'NDF-2026-007'`))[0];
+  vrai((await comme(W, () => q(`delete from public.notes_de_frais where id = $1 returning id`, [n7.id]))).length === 1, 'brouillon supprimable en écriture compta');
+  const jr = await q(`select details from public.journal where section = 'notes_de_frais'`);
+  vrai(jr.length >= 5 && jr.every(j => !('lignes' in j.details) && !('total_ttc' in j.details) && !JSON.stringify(j.details).includes('Fournisseur exemple')), 'journal : numéro, étape et champs modifiés, jamais les montants ni les lignes');
+  vrai((await comme(W, () => q(`select id from public.journal where section = 'notes_de_frais'`))).length === 0, 'journal des notes : lu par l\'admin complet seulement');
+  vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'notes_de_frais'`))[0].n === 1, 'temps réel : notes_de_frais publié');
+
+  // Contrôle anonyme global (scripts/verifier-anon.sql) : aucune ligne
+  const anonRestes = await q(fs.readFileSync(new URL('../scripts/verifier-anon.sql', import.meta.url), 'utf8'));
+  vrai(anonRestes.length === 0, 'verifier-anon.sql : aucune ligne (' + anonRestes.map(r => r.objet).join(', ') + ')');
+}
+
 // --- Dossier v2 : formulaire de l'édition, statut, saisie par l'équipe, demandes par section, fiche publique ---
 console.log('\nDossier v2');
 const [v2B] = await q(`select id from public.exposants where slug = 'test-b2'`);
@@ -854,6 +966,31 @@ console.log('\nAssociation : identité, documents, démarches (rubrique associat
   vrai((await comme('asso-ecrit@test.fr', () => q(`update public.association_demarches set statut = 'fait' where id = $1 returning id`, [dem]))).length === 1, 'écriture : statut d\'une démarche modifié');
   await comme('asso-ecrit@test.fr', () => q(`delete from storage.objects where bucket_id = 'association' and name = 'statuts/exemple.pdf'`));
   vrai((await comme('asso-ecrit@test.fr', () => q(`delete from public.association_docs where id = $1 returning id`, [doc]))).length === 1, 'écriture : document et fichier supprimés');
+}
+
+console.log('\nRIB de l\'association (admins complets seulement)');
+{
+  const ibanF = (pays, bban) => {
+    const num = s => s.split('').map(c => /[0-9]/.test(c) ? c : String(c.charCodeAt(0) - 55)).join('');
+    return pays + String(98n - (BigInt(num(bban + pays + '00')) % 97n)).padStart(2, '0') + bban;
+  };
+  const IB = ibanF('FR', '00000000000000000000001');
+  const groupes = IB.replace(/(.{4})/g, '$1 ').trim().toLowerCase();
+  vrai((await q(`select has_table_privilege('anon', 'public.association_rib', 'select') a`))[0].a === false, 'RIB : anon n\'a aucun droit');
+  vrai(!!(await erreur(null, () => q(`select * from public.association_rib`))), 'RIB : lecture anon refusée');
+  const id = (await comme('admin@test.fr', () => q(`insert into public.association_rib (libelle, banque, iban, bic, principal) values ('Compte principal', 'Banque Exemple', $1, 'abcdfr22', true) returning id`, [groupes])))[0].id;
+  const [r] = await comme('admin@test.fr', () => q(`select iban, bic, maj_par from public.association_rib where id = $1`, [id]));
+  vrai(r.iban === IB && r.bic === 'ABCDFR22' && r.maj_par === 'admin@test.fr', 'RIB : l\'admin complet enregistre, IBAN et BIC normalisés, auteur noté');
+  vrai(!!(await erreur('admin@test.fr', () => q(`insert into public.association_rib (libelle, banque, iban) values ('X', 'Y', $1)`, [IB.slice(0, -1) + (IB.endsWith('1') ? '2' : '1')]))), 'RIB : clé de contrôle fausse refusée');
+  vrai(!!(await erreur('admin@test.fr', () => q(`insert into public.association_rib (libelle, banque, iban) values ('X', 'Y', 'pas un iban')`))), 'RIB : format invalide refusé');
+  vrai(!!(await erreur('admin@test.fr', () => q(`insert into public.association_rib (libelle, banque, iban, principal) values ('X', 'Y', $1, true)`, [IB]))), 'RIB : un seul compte principal actif');
+  for (const who of ['comite@test.fr', 'asso-ecrit@test.fr', 'asso-lit@test.fr', 'vide@test.fr']) {
+    vrai((await comme(who, () => q(`select * from public.association_rib`))).length === 0, `RIB : ${who} ne lit rien`);
+    vrai(!!(await erreur(who, () => q(`insert into public.association_rib (libelle, banque, iban) values ('X', 'Y', $1)`, [IB]))), `RIB : ${who} ne peut rien ajouter`);
+    vrai((await comme(who, () => q(`update public.association_rib set libelle = 'Pirate' returning id`))).length === 0, `RIB : ${who} ne peut rien modifier`);
+  }
+  vrai((await q(`select count(*)::int n from public.journal where coalesce(details::text, '') like $1`, ['%' + IB + '%']))[0].n === 0, 'RIB : l\'IBAN n\'apparaît jamais dans le journal');
+  vrai((await comme('admin@test.fr', () => q(`delete from public.association_rib where id = $1 returning id`, [id]))).length === 1, 'RIB : l\'admin complet supprime');
 }
 
 // --- Dossier sans envoi (décision du 10/12/2026) : trois dates, place confirmée par le paiement, fiche publique en instantané ---
