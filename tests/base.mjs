@@ -552,6 +552,13 @@ vrai((await erreur('planw@test.fr', () => q(`update public.outils_docs set doc_i
 vrai((await erreur('planw@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id) values ('implantcad', 'projects', 'p1')`))) !== null, 'unicité (outil, chemin, doc_id)');
 vrai((await erreur('planw@test.fr', () => q(`insert into public.outils (id, titre, onglet, rubrique) values ('intrus', 'x', 'plan', 'plan')`))) !== null, 'seul l\'admin crée un outil');
 vrai((await comme('planw@test.fr', () => q(`update public.outils set html = 'pirate' where id = 'implantcad' returning id`))).length === 0, 'seul l\'admin modifie la page d\'un outil');
+// Import des outils (requêtes telles que l'API les envoie) : ajout simple puis mise à jour ; l'ajout-remplacement
+// (on conflict) d'un outil nouveau bute sur la règle de lecture, qui ne voit pas encore la ligne en cours d'ajout
+vrai((await erreur('admin@test.fr', () => q(`insert into public.outils (id, titre, onglet, rubrique) values ('essai-import', 'x', 'plan', 'plan') returning 1`))) === null, 'import : ajout simple d\'un outil par l\'admin');
+vrai((await erreur('admin@test.fr', () => q(`update public.outils set titre = 'y' where id = 'essai-import' returning 1`))) === null, 'import : mise à jour d\'un outil existant');
+vrai((await erreur('admin@test.fr', () => q(`insert into public.outils (id, titre, onglet, rubrique) values ('essai-import2', 'x', 'plan', 'plan') on conflict (id) do update set titre = excluded.titre returning 1`))) !== null, 'import : l\'ajout-remplacement d\'un outil nouveau est refusé (d\'où l\'ajout simple)');
+vrai((await erreur('admin@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id) values ('essai-import', 'donnees', 'a') on conflict (outil, chemin, doc_id) do update set donnees = excluded.donnees returning 1`))) === null, 'import : ajout-remplacement des documents d\'un outil existant');
+await comme('admin@test.fr', () => q(`delete from public.outils where id = 'essai-import'`));
 vrai((await erreur('art@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id) values ('artistes-budget', 'donnees', 'x')`))) !== null, 'artistes sans contrats : écriture du budget refusée');
 vrai((await erreur('tech@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id) values ('artistes', 'donnees', 'x')`))) !== null, 'technique : « aussi » ne donne aucune écriture');
 vrai((await erreur('planw@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id, donnees) values ('implantcad', '_local', 'profil', '{"valeur": {"nom": "A", "IBAN": "FR76 0000"}}')`))) !== null, 'IBAN refusé par la base (clé à n\'importe quel niveau, majuscules comprises)');
