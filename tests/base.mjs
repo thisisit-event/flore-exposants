@@ -1108,6 +1108,65 @@ vrai((await q(`select count(*)::int n from public.admins where role = 'admin'`))
 vrai((await q(`select string_agg(action || ':' || qui, ',' order by id) a from public.journal where section = 'admins' and details ->> 'email' = 'admin2@test.fr'`))[0].a === 'ajout:admin@test.fr,suppression:admin2@test.fr', 'admins : ajout et retrait notés dans le journal');
 vrai((await comme('equipe@test.fr', () => q(`select id from public.journal where section = 'admins'`))).length === 0, 'admins : journal réservé à l\'admin complet');
 
+// --- Code promo de billetterie (migration exposants_code_promo) : écrit par l'équipe, lu par l'exposant, rien pour anon ---
+console.log('\nCode promo de billetterie');
+const [B2] = await q(`select id from public.exposants where slug = 'test-b2'`);
+const codeDe = async (id) => (await q(`select code_promo c, code_promo_note n from public.exposants where id = $1`, [id]))[0];
+// L'équipe (écriture sur les exposants) attribue le code : normalisé en majuscules, sans espaces aux bords
+await comme('equipe@test.fr', () => q(`update public.exposants set code_promo = '  flore-a10 ', code_promo_note = '  10 % sur le billet adulte ' where id = $1`, [A.id]));
+let cp = await codeDe(A.id);
+vrai(cp.c === 'FLORE-A10' && cp.n === '10 % sur le billet adulte', 'code promo : écrit par l\'équipe, normalisé (majuscules, espaces retirés)');
+await comme('admin@test.fr', () => q(`update public.exposants set code_promo = 'FLOREB' where id = $1`, [B2.id]));
+vrai((await codeDe(B2.id)).c === 'FLOREB', 'code promo : écrit par l\'admin complet');
+vrai((await comme('comite@test.fr', () => db.query(`update public.exposants set code_promo = 'COMITE1' where id = $1`, [A.id]))).affectedRows === 0 && (await codeDe(A.id)).c === 'FLORE-A10', 'code promo : le comité en lecture seule ne le change pas');
+vrai((await comme('plan@test.fr', () => db.query(`update public.exposants set code_promo = 'PLAN1' where id = $1`, [A.id]))).affectedRows === 0, 'code promo : un membre sans accès aux exposants ne le change pas');
+// Formats refusés, doublon refusé, vide = aucun code
+m = await erreur('equipe@test.fr', () => q(`update public.exposants set code_promo = 'FLORE 10%' where id = $1`, [A.id]));
+vrai(m && m.includes('Code promo invalide'), 'code promo : espaces et symboles refusés, message clair');
+vrai(!!(await erreur('equipe@test.fr', () => q(`update public.exposants set code_promo = 'ÉTÉ2027' where id = $1`, [A.id]))), 'code promo : lettres accentuées refusées');
+vrai(!!(await erreur('equipe@test.fr', () => q(`update public.exposants set code_promo = 'AB' where id = $1`, [A.id]))), 'code promo : moins de 3 caractères refusé');
+vrai(!!(await erreur('equipe@test.fr', () => q(`update public.exposants set code_promo = $2 where id = $1`, [A.id, 'X'.repeat(31)]))), 'code promo : plus de 30 caractères refusé');
+vrai(!!(await erreur('equipe@test.fr', () => q(`update public.exposants set code_promo_note = $2 where id = $1`, [A.id, 'x'.repeat(141)]))), 'code promo : note de plus de 140 caractères refusée');
+m = await erreur('equipe@test.fr', () => q(`update public.exposants set code_promo = 'floreb' where id = $1`, [A.id]));
+vrai(m && m.includes('déjà attribué'), 'code promo : un code n\'appartient qu\'à une structure (message clair)');
+vrai((await codeDe(A.id)).c === 'FLORE-A10', 'code promo : inchangé après les refus');
+// L'exposant le lit dans sa fiche, pas celui d'un autre
+sf = (await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f;
+vrai(sf.exposant.code_promo === 'FLORE-A10' && sf.exposant.code_promo_note === '10 % sur le billet adulte', 'code promo : l\'exposant lit son code et sa note');
+vrai(!JSON.stringify(sf).includes('FLOREB'), 'code promo : l\'exposant ne lit pas le code d\'un autre exposant');
+vrai((await comme('b@test.fr', () => q(`select public.espace_lire() f`)))[0].f.exposant.code_promo === 'FLOREB', 'code promo : chaque exposant lit le sien');
+vrai((await comme('a@test.fr', () => q(`select code_promo from public.exposants`))).length === 0, 'code promo : aucune lecture directe de la table par l\'exposant');
+vrai(!!(await erreur('a@test.fr', () => q(`select public.admin_espace_lire($1)`, [B2.id]))), 'code promo : l\'exposant ne lit pas la fiche d\'un autre par la fonction de l\'équipe');
+// L'exposant ne peut pas le changer, par aucun chemin
+for (const sec of ['communication', 'identite', 'logistique']) {
+  m = await erreur('a@test.fr', () => q(`select public.espace_enregistrer($1, $2)`, [sec, { code_promo: 'PIRATE', texte_court: 'x' }]));
+  vrai(m && m.includes('attribué par l\'équipe FLORE'), `code promo : refusé dans espace_enregistrer (${sec})`);
+}
+m = await erreur('a@test.fr', () => q(`select public.espace_enregistrer('communication', $1)`, [{ code_promo_note: 'Gratuit pour tous' }]));
+vrai(m && m.includes('attribué par l\'équipe FLORE'), 'code promo : la note est refusée aussi');
+vrai((await comme('a@test.fr', () => db.query(`update public.exposants set code_promo = 'PIRATE' where id = $1`, [A.id]))).affectedRows === 0, 'code promo : pas de modification directe de la table');
+vrai(!!(await erreur('a@test.fr', () => q(`select public.admin_enregistrer($1, 'communication', '{"texte_court":"x"}')`, [A.id]))), 'code promo : admin_enregistrer refusé à l\'exposant');
+cp = await codeDe(A.id);
+vrai(cp.c === 'FLORE-A10' && cp.n === '10 % sur le billet adulte', 'code promo : toujours celui de FLORE après les tentatives de l\'exposant');
+vrai((await erreur('a@test.fr', () => q(`select public.espace_enregistrer('communication', '{"texte_court":"Biscuits sans gluten"}')`))) === null && (await codeDe(A.id)).c === 'FLORE-A10', 'code promo : enregistrer sa communication ne touche pas au code');
+vrai((await q(`select count(*)::int n from public.journal where exposant_id = $1 and details ? 'code_promo'`, [A.id]))[0].n >= 1, 'code promo : les changements de l\'équipe sont au journal');
+// Fiche figée : l'exposant le lit toujours, l'équipe le change toujours
+await dates(-30, -10, -1);
+vrai((await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f.exposant.code_promo === 'FLORE-A10', 'code promo : lisible après la date 3');
+await comme('equipe@test.fr', () => q(`update public.exposants set code_promo = 'FLORE-A20' where id = $1`, [A.id]));
+vrai((await codeDe(A.id)).c === 'FLORE-A20', 'code promo : l\'équipe le change après la date 3');
+await dates(10, 20, 30);
+await comme('equipe@test.fr', () => q(`update public.exposants set code_promo = '', code_promo_note = ' ' where id = $1`, [A.id]));
+cp = await codeDe(A.id);
+vrai(cp.c === null && cp.n === null, 'code promo : vide = pas encore de code');
+vrai((await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f.exposant.code_promo === null, 'code promo : sans code, la fiche le dit (null)');
+// anon : rien
+vrai(!!(await erreur(null, () => q(`select code_promo from public.exposants`))), 'code promo : anon ne lit pas la colonne');
+vrai(!!(await erreur(null, () => q(`update public.exposants set code_promo = 'ANON1'`))), 'code promo : anon ne l\'écrit pas');
+vrai(!!(await erreur(null, () => q(`select public.espace_enregistrer('communication', '{"code_promo":"ANON1"}')`))), 'code promo : anon n\'appelle pas espace_enregistrer');
+vrai((await q(`select has_function_privilege('authenticated', 'prive.exposants_code_promo()', 'execute') p`))[0].p === false, 'code promo : fonction du trigger fermée aux comptes connectés');
+vrai((await q(`select has_column_privilege('anon', 'public.exposants', 'code_promo', 'select') p`))[0].p === false, 'code promo : aucun droit de colonne pour anon');
+
 const verifAnon = await q(fs.readFileSync(new URL('../scripts/verifier-anon.sql', import.meta.url), 'utf8'));
 vrai(verifAnon.length === 0, 'scripts/verifier-anon.sql : aucune ligne' + (verifAnon.length ? ' (' + verifAnon.map(x => x.type + ' ' + x.objet).join(' ; ') + ')' : ''));
 
