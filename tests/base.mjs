@@ -1581,6 +1581,9 @@ console.log('\nSignature électronique des documents');
   vrai((await q(`select public from storage.buckets where id = 'signatures'`))[0].public === false, 'bucket des signatures privé');
 }
 
+// Fil « Échanges », questions par champ, avis e-mail, BP L10 (tests/echanges.mjs)
+await (await import('./echanges.mjs')).default({ db, q, comme, erreur, vrai });
+
 const verifAnon = await q(fs.readFileSync(new URL('../scripts/verifier-anon.sql', import.meta.url), 'utf8'));
 vrai(verifAnon.length === 0, 'scripts/verifier-anon.sql : aucune ligne' + (verifAnon.length ? ' (' + verifAnon.map(x => x.type + ' ' + x.objet).join(' ; ') + ')' : ''));
 
