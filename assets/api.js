@@ -77,6 +77,28 @@
       demande: function (texte) { return rpc('espace_demande', { p_texte: texte }); },
       estAdmin: function () { return rpc('est_admin'); },
       lireApercu: function (id) { return rpc('admin_espace_lire', { p_exposant_id: id }); },
+      // L'équipe, depuis la vue FLORE : remplir au nom de l'exposant, demander une information, valider
+      peutModifier: function (id) { return rpc('peut_modifier_exposant', { p_exposant_id: id }); },
+      enregistrerPour: function (id, section, donnees) { return rpc('admin_enregistrer', { p_exposant_id: id, p_section: section, p_donnees: donnees }); },
+      relancer: async function (id, section, message) {
+        var r = await client.from('relances').insert({ exposant_id: id, motif: 'autre', section: section, message: message, objet: message.slice(0, 300) });
+        if (r.error) throw r.error;
+      },
+      journalPour: async function (id) {
+        var r = await client.from('journal').select('qui,section,details,le').eq('exposant_id', id).eq('action', 'enregistrement').order('le', { ascending: false }).limit(200);
+        if (r.error) throw r.error;
+        return r.data;
+      },
+      majExposant: async function (id, champs) {
+        var r = await client.from('exposants').update(champs).eq('id', id).select('id');
+        if (r.error) throw r.error;
+        if (!r.data || !r.data.length) throw new Error('Vous n\'avez pas le droit de modifier cet exposant.');
+      },
+      urlRessource: async function (chemin) {
+        var r = await client.storage.from('ressources').createSignedUrl(chemin, 1800);
+        if (r.error) throw r.error;
+        return r.data.signedUrl;
+      },
 
       // Envoi direct à Storage, avec la progression
       envoyerFichier: async function (chemin, blob, type, progression) {
@@ -117,13 +139,14 @@
   // ------------------------------------------------------------------ Démonstration
   function apiDemo() {
     var fichiers = {};
-    var connecte = false;
+    var connecte = /[?&]apercu=/.test(location.search);
+    var equipeDemo = /[?&]equipe\b/.test(location.search);
     var id = '00000000-0000-4000-8000-000000000001';
     var fiche = {
       verrouille: /verrou/.test(location.search),
       maintenant: new Date().toISOString(),
       parametres: {
-        date_verrouillage: '2027-03-15T22:59:00Z', prix_ticket_ht: 99, tva: 0.2, panneau_inclus: true, cgv_url: null,
+        date_verrouillage: '2027-03-15T22:59:00Z', prix_ticket_ht: 99, tva: 0.2, panneau_inclus: true, cgv_url: null, edition: 2027, formulaire: [],
         annonce: 'Le plan des halls sera disponible ici début février.', annonce_le: '2026-12-09T09:00:00Z',
         texte_infos_pratiques: 'Samedi 17 avril 2027, de 11h à 22h, à Ainterexpo, Bourg-en-Bresse.\nInstallation le vendredi 16 avril de 14h à 18h, ou le samedi 17 avril de 7h à 9h.\nContrôle des stands le samedi entre 9h et 11h, avant l\'ouverture au public.'
       },
@@ -131,7 +154,8 @@
         id: id, slug: 'demo', emails_acces: ['demo@exemple.fr'], nom_affiche: 'Biscuiterie Démo', responsable: 'Camille Durand',
         raison_sociale: '', statut_juridique: '', siret: '', tva_intra: '', email: 'demo@exemple.fr', telephone: '', adresse_facturation: '', ville: '',
         espace: 'boutique', numero_emplacement: null, facture_ticket: 'envoyee', facture_options: 'a_faire',
-        texte_court: '', texte_long: '', instagram: '', site: '', facebook: '',
+        texte_court: '', texte_long: '', instagram: '', site: '', facebook: '', tiktok: '', contact_public_tel: '', contact_public_email: '', autorisation_visuels: false,
+        statut_dossier: 'incomplet', dossier: {}, fiche_site_active: false,
         equipe: [], vehicules: [], materiel_apporte: '', arrivee: null, heure_arrivee_precise: '', tel_jour_j: '',
         atelier_partage: null, analyse_ou_certification: false, declaration_honneur: false, declaration_le: null, cgv_acceptees: false,
         message_flore: 'Bienvenue à FLORE ! Pensez à envoyer votre logo avant fin janvier pour l\'annonce sur Instagram.', message_flore_le: '2026-12-09T10:00:00Z'
@@ -141,8 +165,12 @@
         { code: 'elec_4kw', libelle: 'Électricité 4 kW', categorie: 'electricite', prix_ht: 210, unite: 'forfait', quantite_max: 1 },
         { code: 'froid_vitrine', libelle: 'Vitrine ou armoire réfrigérée', categorie: 'froid', prix_ht: 140, unite: 'jour', quantite_max: 2 },
         { code: 'table', libelle: 'Table 1,80 × 0,80 m', categorie: 'mobilier', prix_ht: 15, unite: 'piece', quantite_max: 4 },
-        { code: 'chaise', libelle: 'Chaise', categorie: 'mobilier', prix_ht: 5, unite: 'piece', quantite_max: 6 }
+        { code: 'chaise', libelle: 'Chaise', categorie: 'mobilier', prix_ht: 5, unite: 'piece', quantite_max: 6 },
+        { code: 'eau_froide', libelle: 'Point d\'eau froide (évier et raccordement)', categorie: 'eau', prix_ht: null, unite: 'forfait', quantite_max: 1 },
+        { code: 'comptoir', libelle: 'Comptoir 1 m', categorie: 'mobilier', prix_ht: null, unite: 'piece', quantite_max: 2 }
       ],
+      relances: [{ id: 'r1', section: 'produits', message: 'Pouvez-vous ajouter la composition complète de vos cookies, allergènes en majuscules ?', le: '2026-12-10T09:00:00Z' }],
+      ressources: [{ id: 'res1', titre: 'Dossier exposant FLORE 2027', description: 'Règles, méthode, charte et conditions', chemin: 'demo/dossier-exposant.pdf' }],
       options: [], produits: [], documents: [],
       contenus: [{ cle: 'regles_vente', titre: 'Les règles de vente (exemple)', texte: '## En bref\n\n- Ce qui est annoncé **sans gluten** l\'est vraiment.\n- Chaque produit affiche ses allergènes.\n\n> Texte d\'exemple du mode démonstration.', version: 1 }],
       demandes: [{ id: 'd1', texte: 'Peut-on arriver avec une remorque ?', statut: 'repondue', reponse: 'Oui, garez-la sur le parking exposants, côté hall B.', cree_le: '2026-12-08T10:00:00Z', repondu_le: '2026-12-08T15:00:00Z' }]
@@ -176,10 +204,26 @@
         fiche.demandes.unshift({ id: uuid(), texte: texte, statut: 'recue', reponse: null, cree_le: new Date().toISOString() });
         return { fiche: copie(fiche) };
       },
-      enregistrer: async function (section, d) {
-        await attendre(350); verrou();
+      peutModifier: async function () { return equipeDemo; },
+      enregistrerPour: function (id, section, d) { return this.enregistrer(section, d, true); },
+      relancer: async function (id, section, message) { fiche.relances.unshift({ id: uuid(), section: section, message: message, le: new Date().toISOString() }); },
+      journalPour: async function () { return [{ qui: 'exposant', section: 'identite', details: {}, le: '2026-12-09T18:00:00Z' }]; },
+      majExposant: async function (id, champs) {
+        if (champs.fiche_site_active && fiche.exposant.statut_dossier !== 'valide') throw new Error('Validez le dossier avant de mettre la fiche en ligne.');
+        Object.assign(fiche.exposant, champs);
+        if (champs.statut_dossier === 'valide') fiche.exposant.dossier_valide_le = new Date().toISOString();
+      },
+      urlRessource: async function () {
+        return URL.createObjectURL(new Blob(['<!doctype html><meta charset="utf-8"><body style="font:16px system-ui;padding:24px"><h1>Dossier exposant FLORE 2027</h1><p>Mode démonstration : le vrai dossier s\'affiche ici, page par page, sans téléchargement.</p></body>'], { type: 'text/html' }));
+      },
+      enregistrer: async function (section, d, equipe) {
+        await attendre(350); if (!equipe) verrou();
         var e = fiche.exposant, retour = {};
-        if (section === 'identite' || section === 'communication' || section === 'logistique') {
+        if (section === 'dossier') {
+          Object.keys(d.reponses || {}).forEach(function (k) { var v = d.reponses[k]; if (v === null || v === '') delete e.dossier[k]; else e.dossier[k] = v; });
+        } else if (section === 'envoyer') {
+          if (e.statut_dossier === 'incomplet' || e.statut_dossier === 'a_corriger') { e.statut_dossier = 'envoye'; e.dossier_envoye_le = new Date().toISOString(); }
+        } else if (section === 'identite' || section === 'communication' || section === 'logistique') {
           Object.keys(d).forEach(function (k) { e[k] = d[k]; });
         } else if (section === 'options') {
           fiche.options = d.options.map(function (o) {
@@ -199,6 +243,11 @@
         } else if (section === 'document_supprimer') {
           var i = fiche.documents.findIndex(function (x) { return x.id === d.id; });
           retour.chemin = fiche.documents[i].chemin; fiche.documents.splice(i, 1);
+        }
+        if (!equipe) {
+          if (section !== 'envoyer' && e.statut_dossier === 'valide') e.statut_dossier = 'envoye';
+          var sec = { identite: 'coordonnees', document_ajouter: 'documents', document_supprimer: 'documents', options: 'options', dossier: d.section }[section] || section;
+          fiche.relances = fiche.relances.filter(function (r) { return r.section !== sec; });
         }
         return Object.assign({ fiche: copie(fiche) }, retour);
       },

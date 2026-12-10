@@ -92,7 +92,7 @@ console.log('\n4. Exposant A : lecture de sa fiche seulement');
 let r = await comme('a@test.fr', () => q(`select public.espace_lire() f`));
 vrai(r[0].f.exposant.slug === 'test-a', 'espace_lire renvoie la fiche A');
 vrai(!('note_interne' in r[0].f.exposant) && !('etape' in r[0].f.exposant) && !('membre_comite' in r[0].f.exposant), 'champs internes masqués');
-vrai(r[0].f.catalogue.length === 4 && r[0].f.catalogue.every(c => !('cout_ht' in c)), 'catalogue : seulement les options avec prix, sans coût interne');
+vrai(r[0].f.catalogue.length === 12 && r[0].f.catalogue.every(c => !('cout_ht' in c)), 'catalogue : toutes les options actives (sans prix = sur devis), sans coût interne');
 vrai((await comme('a@test.fr', () => q(`select * from public.exposants`))).length === 0, 'A ne lit aucune ligne de la table exposants en direct');
 vrai((await comme('a@test.fr', () => q(`select * from public.produits`))).length === 0, 'A ne lit pas la table produits en direct');
 r = await comme('a2@test.fr', () => q(`select public.espace_lire() f`));
@@ -130,8 +130,8 @@ vrai(m !== null, 'allergène inconnu refusé');
 
 m = await erreur('a@test.fr', () => q(`select public.espace_enregistrer('options', $1)`, [{ options: [{ code: 'elec_1kw', quantite: 1 }, { code: 'elec_4kw', quantite: 1 }] }]));
 vrai(m && m.includes('une seule puissance'), 'deux puissances électriques refusées');
-m = await erreur('a@test.fr', () => q(`select public.espace_enregistrer('options', $1)`, [{ options: [{ code: 'eau_froide', quantite: 1 }] }]));
-vrai(m !== null, 'option sans prix (masquée) refusée');
+m = await erreur('a@test.fr', () => q(`select public.espace_enregistrer('options', $1)`, [{ options: [{ code: 'inconnue', quantite: 1 }] }]));
+vrai(m !== null, 'option inconnue refusée');
 m = await erreur('a@test.fr', () => q(`select public.espace_enregistrer('options', $1)`, [{ options: [{ code: 'table', quantite: 9 }] }]));
 vrai(m && m.includes('au maximum'), 'quantité au-delà du maximum refusée');
 r = await comme('a@test.fr', () => q(`select public.espace_enregistrer('options', $1) r`, [{ options: [{ code: 'elec_4kw', quantite: 1 }, { code: 'table', quantite: 2 }] }]));
@@ -686,6 +686,70 @@ const l16 = (await q(`select pu_ht, maj_par from public.budget_lignes where code
 vrai(Number(l16.pu_ht) === 52000, 'lien BP : le montant du partenaire passe dans sa ligne du budget');
 vrai(l16.maj_par === 'parte@test.fr', 'lien BP : auteur de la modification noté sur la ligne');
 vrai(Number((await q(`select pu_ht from public.budget_lignes where code = 'L10'`))[0].pu_ht) === 99, 'lien BP : les autres lignes ne bougent pas');
+
+
+// --- Dossier v2 : formulaire de l'édition, statut, saisie par l'équipe, demandes par section, fiche publique ---
+console.log('\nDossier v2');
+const [v2B] = await q(`select id from public.exposants where slug = 'test-b2'`);
+await db.exec(`update public.parametres set date_verrouillage = now() + interval '30 days',
+  formulaire = '[{"id":"degustation","section":"produits","type":"oui_non"},{"id":"appareils","section":"options","type":"appareils"},{"id":"souhait","section":"stand","type":"texte"}]'`);
+const v2lireA = async () => (await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f;
+vrai(!!(await erreur('a@test.fr', () => q(`select public.espace_enregistrer('dossier', '{"reponses":{"statut_dossier":"valide"}}')`))), 'dossier : une question inconnue est refusée (pas de champ interne)');
+await comme('a@test.fr', () => q(`select public.espace_enregistrer('dossier', $1)`, [JSON.stringify({ section: 'options', reponses: { degustation: true, appareils: [{ nom: 'Plancha', w: 2500, n: 1 }], souhait: '  près de l\'entrée  ' } })]));
+let v2fa = await v2lireA();
+vrai(v2fa.exposant.dossier.degustation === true && v2fa.exposant.dossier.appareils[0].w === 2500 && v2fa.exposant.dossier.souhait === 'près de l\'entrée', 'dossier : réponses enregistrées et nettoyées');
+await comme('a@test.fr', () => q(`select public.espace_enregistrer('dossier', '{"reponses":{"souhait":""}}')`));
+vrai(!('souhait' in (await v2lireA()).exposant.dossier), 'dossier : une réponse vidée est retirée');
+vrai(!!(await erreur('a@test.fr', () => q(`select public.espace_enregistrer('dossier', $1)`, [JSON.stringify({ reponses: { appareils: [{ a: { b: 1 } }] } })]))), 'dossier : objets imbriqués refusés');
+vrai(v2fa.parametres.edition === 2027 && v2fa.parametres.formulaire.length === 3, 'fiche : édition et formulaire transmis à l\'espace');
+vrai(v2fa.catalogue.some(c => c.prix_ht === null) && !v2fa.catalogue.some(c => 'cout_ht' in c), 'options : catalogue complet, « sur devis » visible, coût jamais montré');
+await comme('a@test.fr', () => q(`select public.espace_enregistrer('options', '{"options":[{"code":"eau_froide","quantite":1}]}')`));
+vrai((await q(`select option_code from public.exposant_options where exposant_id = $1`, [A.id])).some(o => o.option_code === 'eau_froide'), 'options : une option sur devis peut être demandée');
+// Produits : composition et prix
+await comme('a@test.fr', () => q(`select public.espace_enregistrer('produits', $1)`, [JSON.stringify({ produits: [{ nom: 'Cookie', composition: 'farine de riz, sucre, ŒUFS', prix_public: '3.5', format_mini: true, sans_lactose: true }] })]));
+const v2pc = await q(`select composition, prix_public, format_mini from public.produits where exposant_id = $1`, [A.id]);
+vrai(v2pc.length === 1 && v2pc[0].composition === 'farine de riz, sucre, ŒUFS' && Number(v2pc[0].prix_public) === 3.5 && v2pc[0].format_mini, 'produits : composition, prix public et format mini');
+// Statut : envoi, validation, modification après validation
+vrai(v2fa.exposant.statut_dossier === 'incomplet', 'statut : incomplet au départ');
+await comme('a@test.fr', () => q(`select public.espace_enregistrer('envoyer', '{}')`));
+vrai((await v2lireA()).exposant.statut_dossier === 'envoye', 'statut : l\'exposant envoie son dossier');
+vrai(!!(await erreur('a@test.fr', () => q(`update public.exposants set statut_dossier = 'valide' returning id`).then(r => { if (!r.length) throw new Error('refus'); }))), 'statut : l\'exposant ne se valide pas lui-même');
+await comme('equipe@test.fr', () => q(`update public.exposants set statut_dossier = 'valide' where id = $1`, [A.id]));
+let v2st = (await q(`select statut_dossier, dossier_valide_par from public.exposants where id = $1`, [A.id]))[0];
+vrai(v2st.statut_dossier === 'valide' && v2st.dossier_valide_par === 'equipe@test.fr', 'statut : validé par l\'équipe, auteur noté');
+vrai(!('dossier_valide_par' in (await v2lireA()).exposant), 'statut : l\'auteur de la validation n\'est pas montré à l\'exposant');
+// Fiche publique
+vrai(!!(await erreur('equipe@test.fr', () => q(`update public.exposants set fiche_site_active = true where id = $1`, [v2B.id]))), 'fiche publique : refusée sans dossier validé');
+await comme('equipe@test.fr', () => q(`update public.exposants set fiche_site_active = true, texte_court = 'Biscuits' where id = $1`, [A.id]));
+vrai((await q(`select fiche_site_par from public.exposants where id = $1`, [A.id]))[0].fiche_site_par === 'equipe@test.fr', 'fiche publique : interrupteur activé par l\'équipe, auteur noté');
+vrai(!!(await erreur(null, () => q(`select id from public.exposants`))), 'fiche publique : anon toujours sans accès aux tables');
+await comme('a@test.fr', () => q(`select public.espace_enregistrer('communication', '{"tiktok":"@a"}')`));
+v2st = (await q(`select statut_dossier, fiche_site_active from public.exposants where id = $1`, [A.id]))[0];
+vrai(v2st.statut_dossier === 'envoye' && v2st.fiche_site_active, 'statut : une modification après validation repasse « envoyé », la fiche reste en ligne');
+// Demandes de FLORE par section
+await comme('equipe@test.fr', () => q(`insert into public.relances (exposant_id, motif, section, message) values ($1, 'autre', 'produits', 'Ajoutez la composition du cookie.')`, [A.id]));
+vrai((await v2lireA()).relances.length === 1 && (await v2lireA()).relances[0].section === 'produits', 'demandes : l\'exposant voit la demande de sa section');
+vrai(!!(await erreur('plan@test.fr', () => q(`insert into public.relances (exposant_id, section, message) values ($1, 'produits', 'x')`, [A.id]))), 'demandes : refusées sans accès aux exposants');
+await comme('a@test.fr', () => q(`select public.espace_enregistrer('produits', '{"atelier_partage": false}')`));
+vrai((await v2lireA()).relances.length === 0, 'demandes : traitée quand l\'exposant enregistre la section');
+// Saisie par l'équipe au nom de l'exposant
+await comme('equipe@test.fr', () => q(`select public.admin_enregistrer($1, 'logistique', '{"tel_jour_j":"0600000000"}')`, [A.id]));
+const v2jq = await q(`select qui from public.journal where exposant_id = $1 and action = 'enregistrement' order by id desc limit 1`, [A.id]);
+vrai(v2jq[0].qui === 'equipe@test.fr' && (await q(`select tel_jour_j from public.exposants where id = $1`, [A.id]))[0].tel_jour_j === '0600000000', 'équipe : remplit le dossier, son e-mail est dans le journal');
+vrai(!!(await erreur('plan@test.fr', () => q(`select public.admin_enregistrer($1, 'logistique', '{}')`, [A.id]))), 'équipe : refusé sans écriture sur les exposants');
+vrai(!!(await erreur('a@test.fr', () => q(`select public.admin_enregistrer($1, 'logistique', '{}')`, [v2B.id]))), 'équipe : un exposant ne remplit pas la fiche d\'un autre');
+vrai(!!(await erreur('equipe@test.fr', () => q(`select public.admin_enregistrer($1, 'envoyer', '{}')`, [A.id]))), 'équipe : l\'envoi reste à l\'exposant');
+vrai(!!(await erreur(null, () => q(`select public.admin_enregistrer($1, 'logistique', '{}')`, [A.id]))), 'équipe : anon refusé');
+await db.exec(`update public.parametres set date_verrouillage = now() - interval '1 day'`);
+vrai(!!(await erreur('a@test.fr', () => q(`select public.espace_enregistrer('logistique', '{"tel_jour_j":"1"}')`))), 'verrouillage : l\'exposant ne modifie plus');
+await comme('equipe@test.fr', () => q(`select public.admin_enregistrer($1, 'logistique', '{"tel_jour_j":"0611111111"}')`, [A.id]));
+vrai((await q(`select tel_jour_j from public.exposants where id = $1`, [A.id]))[0].tel_jour_j === '0611111111', 'verrouillage : l\'équipe peut encore compléter');
+await db.exec(`update public.parametres set date_verrouillage = now() + interval '30 days'`);
+// Ressources
+await db.exec(`insert into public.ressources (titre, chemin, visible_exposant) values ('Dossier exposant', 'dossier.pdf', true), ('Brouillon', 'brouillon.pdf', false)`);
+const v2rs = (await v2lireA()).ressources;
+vrai(v2rs.length === 1 && v2rs[0].titre === 'Dossier exposant', 'ressources : l\'exposant ne voit que les documents publiés');
+vrai(!!(await erreur(null, () => q(`select id from public.ressources`))), 'ressources : anon refusé');
 
 console.log(`\nRésultat : ${ok} OK, ${ko} échec(s)`);
 process.exit(ko ? 1 : 0);
