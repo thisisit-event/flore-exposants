@@ -223,6 +223,8 @@ Ne jamais écrire que tout le festival est « 100 % sans gluten et sans lactose 
 
 ## 10. L'administration (`/admin/`)
 
+> Depuis le 10/12/2026, l'administration des exposants vit dans le Dashboard FLORE (https://admin.flore-festival.fr/#/exposants) : `/admin/` n'est plus qu'une page de renvoi. Ce qui suit décrit l'ancienne administration, gardée pour mémoire. Plus d'envoi ni de validation du dossier : la place est confirmée par le paiement de l'emplacement.
+
 Priorité plus basse que l'espace exposant : la gestion courante se fait surtout depuis claude.ai. L'administration sert à Morgan et au comité pour consulter et agir vite.
 
 - **Liste** des exposants : nom, espace, étape, couleur, factures, membre du comité, dernière connexion, dernière modification. Filtres par couleur, étape, espace et membre. Recherche.
