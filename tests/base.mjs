@@ -626,5 +626,58 @@ vrai((await commeService(() => q(`update public.parametres set annonce = annonce
 vrai((await commeService(() => q(`select count(*)::int n from public.exposants`)))[0].n === (await q(`select count(*)::int n from public.exposants`))[0].n, 'clé secrète : voit toutes les structures (passe la RLS)');
 vrai(!!(await erreur(null, () => q(`select id from public.outils limit 1`))), 'anon : toujours aucun droit sur les outils');
 
+// --- Socle commun : partenaires, documents versionnés, livrables, invités, artistes, budget ---
+await db.exec(`
+  insert into public.membres (email, nom) values ('parte@test.fr', 'Partenaire Schär seul'), ('compta@test.fr', 'Compta'), ('artiste@test.fr', 'Artistes');
+  insert into public.acces (email, rubrique, cible, niveau) values ('parte@test.fr', 'partenaires', 'schar', 'ecriture'),
+    ('compta@test.fr', 'compta', null, 'lecture'), ('artiste@test.fr', 'artistes', null, 'ecriture');
+  insert into public.partenaires (slug, nom, palier, montant_ht, statut) values ('schar', 'Schär', 'majeur', 6000, 'signe'),
+    ('secret', 'Partenaire non annoncé', 'majeur', 6000, 'negociation'), ('pizza', 'Pizza', 'officiel', 4000, 'signe');
+  insert into public.artistes (slug, nom, statut) values ('estl', 'ESTL', 'contrat_signe');
+  insert into public.artistes_couts (artiste_id, categorie, libelle, montant_ht) select id, 'cachet', 'Cachet', 3500 from public.artistes where slug = 'estl';
+  insert into public.artistes_couts (categorie, libelle, montant_ht) values ('reserve', 'Réserve', 1000), ('partage', 'Loges', null);
+  insert into public.budget_lignes (code, bloc, poste, pu_ht, source) values ('L10', 'Recette', 'Emplacement exposant', 99, 'emplacements');
+`);
+const sch = (await q(`select id from public.partenaires where slug = 'schar'`))[0].id;
+const sec = (await q(`select id from public.partenaires where slug = 'secret'`))[0].id;
+vrai((await comme('parte@test.fr', () => q(`select slug from public.partenaires order by slug`))).map(r => r.slug).join() === 'schar', 'partenaires : accès à un seul partenaire, ne voit que lui');
+vrai((await comme('parte@test.fr', () => q(`update public.partenaires set note = 'ok' where id = $1 returning id`, [sec]))).length === 0, 'partenaires : ne modifie pas un autre partenaire');
+vrai(!!(await erreur('parte@test.fr', () => q(`insert into public.partenaires (slug, nom) values ('nouveau', 'Nouveau')`))), 'partenaires : accès ciblé, pas de création');
+vrai((await comme('equipe@test.fr', () => q(`select id from public.partenaires`))).length === 0, 'partenaires : invisibles pour un membre exposants');
+vrai((await comme('admin@test.fr', () => q(`select id from public.partenaires`))).length === 3, 'partenaires : tous visibles pour l\'admin complet');
+vrai(!!(await erreur(null, () => q(`select id from public.partenaires`))), 'partenaires : anon refusé');
+// Documents : création par l'accès ciblé, versions gardées
+const doc = (await comme('parte@test.fr', () => q(`insert into public.partenaires_docs (partenaire_id, titre, html) values ($1, 'Proposition', '<p>v1</p>') returning id`, [sch])))[0].id;
+await comme('parte@test.fr', () => q(`update public.partenaires_docs set html = '<p>v2</p>' where id = $1`, [doc]));
+await comme('parte@test.fr', () => q(`update public.partenaires_docs set html = '<p>v3</p>' where id = $1`, [doc]));
+const dv = await q(`select version, html, maj_par from public.partenaires_docs where id = $1`, [doc]);
+const vv = await q(`select version, html from public.partenaires_docs_versions where doc_id = $1 order by version`, [doc]);
+vrai(dv[0].version === 3 && vv.length === 2 && vv[0].html === '<p>v1</p>' && vv[1].html === '<p>v2</p>', 'documents : chaque modification garde la version précédente');
+vrai(dv[0].maj_par === 'parte@test.fr', 'documents : auteur de la dernière modification');
+vrai((await comme('parte@test.fr', () => q(`select version from public.partenaires_docs_versions where doc_id = $1`, [doc]))).length === 2, 'documents : versions lisibles avec l\'accès au partenaire');
+vrai((await comme('equipe@test.fr', () => q(`select id from public.partenaires_docs_versions`))).length === 0, 'documents : versions invisibles sans accès');
+vrai(!!(await erreur('parte@test.fr', () => q(`insert into public.partenaires_docs (partenaire_id, titre) values ($1, 'X')`, [sec]))), 'documents : pas de document chez un autre partenaire');
+const jdoc = await q(`select details from public.journal where section = 'partenaires_docs' order by id desc limit 1`);
+vrai(jdoc.length === 1 && jdoc[0].details.html === '(modifié)', 'journal : document noté sans son contenu');
+vrai((await comme('equipe@test.fr', () => q(`select id from public.journal where section in ('partenaires', 'partenaires_docs')`))).length === 0, 'journal : historique partenaires réservé à l\'admin complet');
+// Livrables
+await comme('parte@test.fr', () => q(`insert into public.livrables (partenaire_id, code, libelle) values ($1, 's1', 'Logo sur le site')`, [sch]));
+vrai((await comme('admin@test.fr', () => q(`select id from public.livrables`))).length === 1 && !!(await erreur('parte@test.fr', () => q(`insert into public.livrables (partenaire_id, libelle) values ($1, 'X')`, [sec]))), 'livrables : rattachés au partenaire, mêmes droits');
+// Artistes : la fiche d'un côté, les montants de l'autre
+vrai((await comme('artiste@test.fr', () => q(`select id from public.artistes`))).length === 1, 'artistes : fiche visible avec la rubrique artistes');
+vrai((await comme('artiste@test.fr', () => q(`select id from public.artistes_couts`))).length === 0, 'artistes : montants invisibles sans artistes_contrats');
+vrai((await comme('compta@test.fr', () => q(`select id from public.artistes_couts`))).length === 3, 'artistes : montants lisibles par la compta');
+// Budget : lignes et réel
+vrai((await comme('compta@test.fr', () => q(`select code from public.budget_lignes`))).length === 1, 'budget : lignes lisibles par la compta');
+vrai((await comme('equipe@test.fr', () => q(`select code from public.budget_lignes`))).length === 0, 'budget : invisible pour un membre exposants');
+vrai(!!(await erreur('compta@test.fr', () => q(`update public.budget_lignes set pu_ht = 1 where code = 'L10' returning code`).then(r => { if (!r.length) throw new Error('refus'); }))), 'budget : compta en lecture ne modifie pas');
+const br = (await comme('compta@test.fr', () => q(`select public.budget_reel() r`)))[0].r;
+vrai(Number(br.partenaires.montant_signe_ht) === 10000 && Number(br.partenaires.montant_en_cours_ht) === 6000, 'budget réel : partenaires signés et en cours');
+vrai(Number(br.artistes.cout_compte_ht) === 3500 && Number(br.artistes.reserve_ht) === 1000 && br.artistes.a_chiffrer === 1, 'budget réel : coûts d\'artistes comptés, réserve, à chiffrer');
+vrai(Number(br.stands.prix_ht) > 0 || br.stands.prix_ht === null, 'budget réel : stands calculés depuis les emplacements');
+vrai(!!(await erreur('equipe@test.fr', () => q(`select public.budget_reel()`))), 'budget réel : refusé sans compta ni tableau de bord');
+vrai(!!(await erreur(null, () => q(`select public.budget_reel()`))), 'budget réel : anon refusé');
+vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename in ('partenaires', 'partenaires_docs', 'livrables', 'invites', 'artistes', 'artistes_couts', 'budget_lignes')`))[0].n === 7, 'temps réel : tables du socle publiées');
+
 console.log(`\nRésultat : ${ok} OK, ${ko} échec(s)`);
 process.exit(ko ? 1 : 0);
