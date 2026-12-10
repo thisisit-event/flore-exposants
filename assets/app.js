@@ -348,8 +348,11 @@
     { id: 'engagements', titre: 'Mes engagements', num: 7, groupe: 'dossier' },
     { id: 'ressources', titre: 'Dossier exposant', groupe: 'aide' },
     { id: 'infos', titre: 'Infos pratiques', groupe: 'aide' },
-    { id: 'demandes', titre: 'Mes demandes', groupe: 'aide' }
+    { id: 'demandes', titre: 'Mes demandes', groupe: 'aide' },
+    { id: 'signer', titre: 'À signer', groupe: 'signer' }
   ];
+  // Documents à signer (assets/signatures.js) : rubrique visible dès qu'un document est actif ou signé
+  var SIG = window.FLORE_SIGNATURES || null;
   var ETAPES = PAGES.filter(function (p) { return p.num; });
   // Section des demandes de FLORE (table relances) pour chaque page
   var SECTION_RELANCE = { coordonnees: 'coordonnees', stand: 'stand', produits: 'produits', communication: 'communication', documents: 'documents', logistique: 'logistique', engagements: 'general' };
@@ -883,6 +886,7 @@
       encadreMessage(),
       bandeauVerrou(),
       statut,
+      SIG ? SIG.carteAccueil() : null,
       demandesFlore,
       carteDates(f),
       carte('Les étapes de votre dossier', [h('p', { class: 'discret', text: 'Chaque étape s\'ouvre directement : aucune n\'attend la précédente.' }), grille]),
@@ -1561,7 +1565,8 @@
   var RENDUS = {
     accueil: pageAccueil, stand: pageStand, coordonnees: pageCoordonnees, communication: pageCommunication,
     produits: pageProduits, documents: pageDocuments, logistique: pageLogistique, demandes: pageDemandes, infos: pageInfos,
-    engagements: pageEngagements, ressources: pageRessources
+    engagements: pageEngagements, ressources: pageRessources,
+    signer: function () { return SIG ? SIG.page() : pageAccueil(); }
   };
 
   // ================================================================== Navigation
@@ -1592,8 +1597,14 @@
         x ? h('span', { class: 'sr', text: x.fait ? ' (complet)' : x.sans ? '' : ' (' + x.manque.length + ' à compléter)' }) : null);
     };
     var place = placeDe(etat.fiche);
+    var nbSig = SIG && SIG.disponible() ? SIG.nbASigner() : -1;
+    var lienSigner = nbSig < 0 ? null : h('a', { class: 'lat-lien', href: '#/signer', 'aria-current': courant === 'signer' ? 'page' : null },
+      h('span', { class: 'lat-num vide', 'aria-hidden': 'true' }), h('span', { class: 'lat-titre', text: 'À signer' }),
+      nbSig ? h('span', { class: 'lat-reste', text: String(nbSig) }) : null,
+      h('span', { class: 'sr', text: nbSig ? ' (' + nbSig + ' à signer)' : ' (tout est signé)' }));
     remplacer(zone,
       lien(PAGES[0]),
+      lienSigner,
       h('div', { class: 'lat-groupe' }, h('span', { text: 'Dossier ' + (etat.fiche.parametres.edition || 2027) }), h('span', { class: 'lat-pourcent', text: b.pourcent + '\u202f%' })),
       h('div', { class: 'lat-jauge', 'aria-hidden': 'true' }, h('span', { style: 'width:' + b.pourcent + '%' })),
       PAGES.filter(function (p) { return p.groupe === 'dossier'; }).map(lien),
@@ -1742,6 +1753,7 @@
         return;
       }
       etat.fiche = f;
+      if (SIG) await SIG.charger();
       montrerSortie(true);
       afficher(false);
     } catch (e) {
@@ -1750,6 +1762,10 @@
         h('button', { type: 'button', class: 'bouton bouton-principal', text: 'Réessayer', onclick: chargerFiche }))));
     }
   }
+
+  // ================================================================== Documents à signer
+  if (SIG) SIG.brancher({ h: h, remplacer: remplacer, carte: carte, entetePage: entetePage, pastille: pastille, toast: toast,
+    messageErreur: messageErreur, etat: etat, api: api, apercuId: APERCU, afficher: afficher });
 
   // ================================================================== Démarrage
   document.getElementById('sortie').addEventListener('click', async function () {

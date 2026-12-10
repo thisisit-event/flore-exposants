@@ -135,6 +135,37 @@
       supprimerFichier: async function (chemin) {
         var r = await client.storage.from(C.bucket).remove([chemin]);
         if (r.error) throw r.error;
+      },
+
+      // Documents à signer (migration signatures_documents) : les documents actifs et les signatures de l'exposant.
+      // La base ne renvoie que ses signatures ; depuis la vue FLORE, on filtre sur l'exposant affiché.
+      lireSignatures: async function (exposantId) {
+        var d = client.from('documents_a_signer').select('id,code,titre,version,contenu,pdf_chemin,empreinte,obligatoire,ordre,publie_le').eq('actif', true).order('ordre').order('titre');
+        var s = client.from('signatures').select('*').order('signe_le', { ascending: false });
+        if (exposantId) s = s.eq('exposant_id', exposantId);
+        var r = await Promise.all([d, s]);
+        if (r[0].error) throw r[0].error;
+        if (r[1].error) throw r[1].error;
+        return { documents: r[0].data || [], signatures: r[1].data || [] };
+      },
+      // Le texte exact d'une version signée (pour refaire son PDF)
+      versionSignee: async function (documentId, version) {
+        var r = await client.from('documents_a_signer_versions').select('titre,contenu,pdf_chemin,empreinte,publie_le').eq('document_id', documentId).eq('version', version).maybeSingle();
+        if (r.error) throw r.error;
+        return r.data;
+      },
+      envoyerSignature: async function (chemin, blob) {
+        var r = await client.storage.from('signatures').upload(chemin, blob, { contentType: 'image/png', upsert: false });
+        if (r.error) throw erreurReseau(r.error);
+      },
+      lireFichierSignatures: async function (chemin) {
+        var r = await client.storage.from('signatures').download(chemin);
+        if (r.error) throw erreurReseau(r.error);
+        return r.data;
+      },
+      signer: function (o) {
+        return rpc('espace_signer', { p_document_id: o.document_id, p_version: o.version, p_empreinte: o.empreinte, p_nom: o.nom,
+          p_fonction: o.fonction, p_signature_chemin: o.chemin, p_accepte: o.accepte === true, p_user_agent: (navigator.userAgent || '').slice(0, 500) });
       }
     };
   }
@@ -207,6 +238,16 @@
       return JSON.stringify([e.nom_affiche, e.espace, e.ville, e.texte_court, e.texte_long, e.instagram, e.facebook, e.tiktok, e.site, e.contact_public_tel, e.contact_public_email,
         e.autorisation_visuels ? fiche.documents.filter(function (x) { return (x.type === 'logo' || x.type === 'photo') && x.etat !== 'a_refaire'; }).map(function (x) { return x.id; }) : []]);
     }
+    // Documents à signer (fictifs)
+    var signature = {
+      documents: [{
+        id: '00000000-0000-4000-8000-0000000000s1', code: 'reglement_demo', titre: 'Règlement exposant (exemple)', version: 1, obligatoire: true, ordre: 1,
+        publie_le: '2026-12-10T09:00:00Z', pdf_chemin: null, empreinte: null,
+        contenu: '# Règlement exposant (exemple)\n\nTexte fictif du mode démonstration : le vrai règlement de FLORE s\'affichera ici.\n\n## 1. Votre stand\n\n- Emplacement de 3 m de façade sur 3 m, installé avant 11h.\n- Présence de 11h à 22h, sans démontage avant la fermeture.\n\n## 2. Vos produits\n\n1. Ce qui est annoncé **sans gluten** l\'est vraiment.\n2. Chaque produit affiche ses allergènes.\n\n## 3. Signature\n\nEn signant, vous acceptez ce règlement pour l\'édition 2027.'
+      }],
+      signatures: [], anciennes: {}
+    };
+
     var instantane = null;
     function majPublication() { fiche.publication.modifiee = !!(fiche.publication.active && instantane !== null && instantane !== contenuPublic()); }
 
@@ -293,7 +334,37 @@
         fichiers[chemin] = URL.createObjectURL(blob);
       },
       urlSignee: async function (chemin) { return fichiers[chemin]; },
-      supprimerFichier: async function (chemin) { delete fichiers[chemin]; }
+      supprimerFichier: async function (chemin) { delete fichiers[chemin]; },
+
+      // Documents à signer : un document fictif, à signer
+      lireSignatures: async function () {
+        await attendre(120);
+        if (!signature.documents[0].empreinte) {
+          for (var i = 0; i < signature.documents.length; i++) signature.documents[i].empreinte = await window.FLORE_SIGNATURE_PDF.empreinte(signature.documents[i].contenu);
+        }
+        return copie({ documents: signature.documents, signatures: signature.signatures });
+      },
+      versionSignee: async function (documentId, version) {
+        var d = signature.documents.find(function (x) { return x.id === documentId; });
+        return d && d.version === version ? { titre: d.titre, contenu: d.contenu, pdf_chemin: null, empreinte: d.empreinte, publie_le: d.publie_le }
+          : (signature.anciennes[documentId + ':' + version] || null);
+      },
+      envoyerSignature: async function (chemin, blob) { await attendre(200); fichiers[chemin] = blob; },
+      lireFichierSignatures: async function (chemin) { if (!fichiers[chemin]) throw new Error('Fichier introuvable.'); return fichiers[chemin]; },
+      signer: async function (o) {
+        await attendre(300);
+        var d = signature.documents.find(function (x) { return x.id === o.document_id; });
+        if (!d) throw new Error('Ce document n\'est plus à signer.');
+        if (o.accepte !== true) throw new Error('Cochez « J\'ai lu et j\'accepte » avant de signer.');
+        if (o.version !== d.version || o.empreinte !== d.empreinte) throw new Error('Ce document vient d\'être mis à jour : relisez la nouvelle version avant de signer.');
+        if (!fichiers[o.chemin]) throw new Error('Signature introuvable : tracez-la de nouveau, puis signez.');
+        if (signature.signatures.some(function (s) { return s.document_id === d.id && s.version === d.version; })) throw new Error('Vous avez déjà signé cette version.');
+        var s = { id: uuid(), exposant_id: id, document_id: d.id, version: d.version, titre: d.titre, signe_le: new Date().toISOString(),
+          signataire_nom: o.nom, signataire_fonction: o.fonction || null, email: 'demo@exemple.fr', signature_chemin: o.chemin, empreinte: d.empreinte,
+          user_agent: (navigator.userAgent || '').slice(0, 500) };
+        signature.signatures.unshift(s);
+        return copie(s);
+      }
     };
   }
 
