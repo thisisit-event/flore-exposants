@@ -388,7 +388,7 @@ for (const u of ['comite@test.fr', 'equipe@test.fr', 'plan@test.fr', 'vide@test.
 // mes_acces
 const ma = async u => (await comme(u, () => q(`select * from public.mes_acces()`)));
 let r18 = await ma('admin@test.fr');
-vrai(r18.length === 12 && r18.every(x => x.niveau === 'ecriture' && x.cible === null), 'mes_acces : l\'admin a les 12 rubriques');
+vrai(r18.length === 13 && r18.every(x => x.niveau === 'ecriture' && x.cible === null), 'mes_acces : l\'admin a les 13 rubriques');
 vrai(!r18.some(x => x.rubrique === 'acces'), '« acces » n\'est pas une rubrique');
 r18 = await ma('comite@test.fr');
 vrai(r18.length === 1 && r18[0].rubrique === 'exposants' && r18[0].niveau === 'lecture', 'mes_acces : le comité voit seulement exposants en lecture');
@@ -865,6 +865,140 @@ console.log('\nAssociation : identité, documents, démarches (rubrique associat
   vrai((await comme('asso-ecrit@test.fr', () => q(`update public.association_demarches set statut = 'fait' where id = $1 returning id`, [dem]))).length === 1, 'écriture : statut d\'une démarche modifié');
   await comme('asso-ecrit@test.fr', () => q(`delete from storage.objects where bucket_id = 'association' and name = 'statuts/exemple.pdf'`));
   vrai((await comme('asso-ecrit@test.fr', () => q(`delete from public.association_docs where id = $1 returning id`, [doc]))).length === 1, 'écriture : document et fichier supprimés');
+}
+
+console.log('\nArtistes : logistique cloisonnée, documents, liste sans montants (rubrique artistes_logistique)');
+{
+  // Comptes fictifs : chargé des artistes (écriture), chargé en lecture, contrats des artistes.
+  // Déjà là : art@test.fr et artiste@test.fr (artistes, écriture), tech@test.fr (technique), compta@test.fr (compta).
+  await db.exec(`
+    insert into public.membres (email, nom) values ('logi@test.fr', 'Chargé des artistes'), ('logi-lit@test.fr', 'Logistique lecture'), ('contrats@test.fr', 'Contrats artistes');
+    insert into public.acces (email, rubrique, niveau) values ('logi@test.fr', 'artistes_logistique', 'ecriture'),
+      ('logi-lit@test.fr', 'artistes_logistique', 'lecture'), ('contrats@test.fr', 'artistes_contrats', 'ecriture');
+    -- Un artiste fictif dont la fiche contient, comme les vraies, des notes avec des échéances de paiement
+    update public.artistes set horaires = '{"arr": "09:10", "bal": ["sam", "10:00", "11:00"], "set": ["20:30", "21:30", "60 min"]}',
+      donnees = '{"todo": ["Paiement : 50 % à la confirmation (1 750 € HT)"], "detail": [["Hébergement", "pris en charge jusqu''à 250 €"]]}',
+      note = 'Cachet 3 500 € HT', scene = 'Scène exemple' where slug = 'estl';
+    insert into public.artistes (slug, nom, statut, horaires) values ('exemple-b', 'Artiste B', 'option', '{"bal": ["ven", "18:00", "18:45"], "set": ["19:15", "19:55", "40 min"]}');
+    insert into public.outils_docs (outil, chemin, doc_id, donnees) values ('artistes-budget', 'donnees', 'budget-exemple', '{"BUDGET": {"estl": [["Cachet", 3500]]}, "ENVELOPE": 42000}');
+  `);
+  const estl = (await q(`select id from public.artistes where slug = 'estl'`))[0].id;
+  const artB = (await q(`select id from public.artistes where slug = 'exemple-b'`))[0].id;
+  const T = ['artistes_logistique', 'artistes_docs'];
+
+  // La rubrique existe et se donne par l'onglet Accès (acces_definir, admin seul) ; rien n'est envoyé
+  vrai((await erreur('admin@test.fr', () => q(`select public.acces_definir('logi-lit@test.fr', '[{"rubrique":"artistes_logistique","niveau":"lecture"}]')`))) === null, 'rubrique artistes_logistique : se donne par la grille de l\'onglet Accès');
+  vrai(!!(await erreur('admin@test.fr', () => q(`insert into public.acces (email, rubrique, niveau) values ('logi@test.fr', 'artistes_pirate', 'lecture')`))), 'rubrique inconnue toujours refusée');
+  vrai((await comme('admin@test.fr', () => q(`select rubrique from public.mes_acces() where rubrique = 'artistes_logistique'`))).length === 1, 'mes_acces : l\'admin a la rubrique artistes_logistique');
+  vrai((await comme('logi@test.fr', () => q(`select rubrique, niveau from public.mes_acces()`))).map(r => r.rubrique + ':' + r.niveau).join() === 'artistes_logistique:ecriture', 'mes_acces : le chargé des artistes n\'a que sa rubrique');
+  vrai((await comme('vide@test.fr', () => q(`select * from public.artistes_logistique`))).length === 0 && (await comme('vide@test.fr', () => q(`select * from public.artistes_liste()`))).length === 0, 'sans accès : ni logistique, ni liste des artistes');
+
+  // anon : rien
+  for (const t of T) {
+    vrai((await q(`select has_table_privilege('anon', 'public.${t}', 'select') a, has_table_privilege('anon', 'public.${t}', 'insert') b`)).every(r => !r.a && !r.b), `anon : aucun droit sur ${t}`);
+    vrai(!!(await erreur(null, () => q(`select * from public.${t}`))), `anon : lecture de ${t} refusée`);
+  }
+  for (const f of ['public.artistes_liste()', 'droits.artistes_liste()', 'droits.artistes_doc_permis(text, text)', 'droits.artistes_fichier_permis(text, text)', 'droits.artistes_logistique_controler()', 'droits.artistes_logistique_journal()'])
+    vrai((await q(`select has_function_privilege('anon', '${f}', 'execute') p`))[0].p === false, `anon n'a pas le droit d'exécuter ${f}`);
+  vrai(!!(await erreur(null, () => q(`select * from public.artistes_liste()`))), 'anon : artistes_liste refusée');
+  const [bk] = await q(`select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'artistes'`);
+  vrai(bk && bk.public === false && Number(bk.file_size_limit) === 10485760 && bk.allowed_mime_types.length === 3, 'fichiers des artistes : bucket privé, 10 Mo, PDF PNG JPEG');
+  vrai((await q(`select count(*)::int n from pg_policies where (tablename in ('artistes_logistique', 'artistes_docs') or policyname like 'flore_artistes%') and not (roles = '{authenticated}')`))[0].n === 0,
+    'règles : toutes réservées aux comptes connectés');
+
+  // Le chargé des artistes remplit et pointe la logistique
+  vrai((await erreur('logi@test.fr', () => q(`insert into public.artistes_logistique (artiste_id, arrivee_date, arrivee_heure, arrivee_moyen, arrivee_lieu, loge, repas, regimes, allergies, hebergement, contact_nom, contact_tel, accompagnants, besoins_tech, notes)
+    values ($1, '2027-04-17', '09:10', 'Train', '  Gare exemple ', 'Loge 1', 'Dîner après le concert', 'Végétarien', 'Arachide', 'Hôtel exemple, 3 chambres', 'Contact exemple', '06 00 00 00 00', 3, 'In-ear, clavier', '')`, [estl]))) === null, 'chargé des artistes : enregistre la logistique d\'un artiste');
+  const [lg] = await q(`select arrivee_lieu, notes, maj_par from public.artistes_logistique where artiste_id = $1`, [estl]);
+  vrai(lg.arrivee_lieu === 'Gare exemple' && lg.notes === null && lg.maj_par === 'logi@test.fr', 'logistique : textes nettoyés, auteur noté');
+  vrai((await comme('logi@test.fr', () => q(`update public.artistes_logistique set arrive_le = now(), balances_faites_le = now() where artiste_id = $1 returning artiste_id`, [estl]))).length === 1, 'chargé des artistes : coche « arrivé » et « balances faites »');
+  vrai((await comme('logi@test.fr', () => q(`update public.artistes_logistique set parti_le = now() where artiste_id = $1 returning parti_le`, [estl])))[0].parti_le !== null, 'chargé des artistes : coche « parti »');
+  for (const [champ, texte] of [['hebergement', 'Hôtel pris en charge jusqu\'à 250 €'], ['notes', 'Remboursement 1 000 euros'], ['repas', 'Forfait 2 k€'], ['notes', 'Avance de 300 EUR'], ['loge', '€ 90 la loge']])
+    vrai(!!(await erreur('logi@test.fr', () => q(`update public.artistes_logistique set ${champ} = $2 where artiste_id = $1`, [estl, texte]))), `logistique : montant refusé (« ${texte} »)`);
+  vrai((await erreur('logi@test.fr', () => q(`update public.artistes_logistique set notes = 'Arrivée 2 heures avant, Fleur et Europe à la loge 3' where artiste_id = $1`, [estl]))) === null, 'logistique : un texte ordinaire avec des chiffres reste accepté');
+  vrai(!!(await erreur('logi@test.fr', () => q(`update public.artistes_logistique set accompagnants = 99 where artiste_id = $1`, [estl]))), 'logistique : nombre d\'accompagnants borné');
+  vrai(!!(await erreur('logi@test.fr', () => q(`update public.artistes_logistique set artiste_id = $2 where artiste_id = $1`, [estl, artB]))), 'logistique : ne change pas d\'artiste');
+  vrai((await comme('logi@test.fr', () => q(`delete from public.artistes_logistique returning artiste_id`))).length === 0, 'logistique : suppression réservée à l\'admin complet');
+
+  // Lecture seule : lit, n'écrit rien
+  vrai((await comme('logi-lit@test.fr', () => q(`select artiste_id from public.artistes_logistique`))).length === 1, 'logistique en lecture : lit la logistique');
+  vrai((await comme('logi-lit@test.fr', () => q(`update public.artistes_logistique set arrive_le = null returning artiste_id`))).length === 0, 'logistique en lecture : ne pointe pas');
+  vrai(!!(await erreur('logi-lit@test.fr', () => q(`insert into public.artistes_logistique (artiste_id) values ($1)`, [artB]))), 'logistique en lecture : n\'ajoute rien');
+
+  // LE CLOISONNEMENT : un compte qui n'a que artistes_logistique ne lit aucun montant, même par l'API directe.
+  // On lit en son nom TOUTES les tables et vues du schéma public qu'il a le droit d'interroger, plus les fonctions
+  // de lecture, et on cherche le moindre montant (3500, 1 750, 42000, 250 €, le symbole €) ou colonne financière.
+  const tables = (await q(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind in ('r', 'v', 'm') and has_table_privilege('authenticated', c.oid, 'select') order by 1`)).map(r => r.relname);
+  let lu = {}, refus = [];
+  for (const t of tables) {
+    try { lu[t] = await comme('logi@test.fr', () => q(`select * from public.${t}`)); } catch (e) { refus.push(t); }
+  }
+  lu['artistes_liste()'] = await comme('logi@test.fr', () => q(`select * from public.artistes_liste()`));
+  lu['mes_acces()'] = await comme('logi@test.fr', () => q(`select * from public.mes_acces()`));
+  for (const f of ['budget_reel()']) { try { lu[f] = await comme('logi@test.fr', () => q(`select public.${f} r`)); } catch (e) { refus.push(f); } }
+  const visibles = Object.keys(lu).filter(k => lu[k].length);
+  const texte = JSON.stringify(lu);
+  const contenu = JSON.stringify(visibles.map(k => lu[k]));   // ce qui est réellement lu (sans les noms des tables vides)
+  vrai(tables.length > 20 && visibles.sort().join() === 'artistes_liste(),artistes_logistique,mes_acces()',
+    'chargé des artistes seul : parmi toutes les tables lisibles, ne voit que sa logistique et la liste des artistes (' + visibles.join(', ') + ')');
+  vrai(!/3500|3 500|1 750|1750|42000|250 €|€/.test(texte), 'chargé des artistes seul : aucun montant dans tout ce qu\'il peut lire (tables, vues, fonctions)');
+  vrai(!/montant|cachet|budget|todo|donnees|"note"/i.test(contenu), 'chargé des artistes seul : aucune colonne financière, ni notes ni données libres de la fiche');
+  vrai((await comme('logi@test.fr', () => q(`select * from public.artistes`))).length === 0, 'chargé des artistes seul : la table artistes (notes de paiement) reste fermée');
+  vrai((await comme('logi@test.fr', () => q(`select * from public.artistes_couts`))).length === 0, 'chargé des artistes seul : artistes_couts fermée');
+  vrai((await comme('logi@test.fr', () => q(`select * from public.outils_docs where outil in ('artistes', 'artistes-budget')`))).length === 0, 'chargé des artistes seul : documents des outils artistes et budget fermés');
+  vrai((await comme('logi@test.fr', () => q(`select public.peut_outil('artistes-budget', 'lecture') p`)))[0].p === false, 'chargé des artistes seul : peut_outil refuse le budget');
+  vrai(refus.includes('budget_reel()'), 'chargé des artistes seul : budget_reel() refusé');
+  vrai(!!(await erreur('logi@test.fr', () => q(`insert into public.artistes_couts (artiste_id, libelle, montant_ht) values ($1, 'Pirate', 1)`, [estl]))), 'chargé des artistes seul : n\'écrit aucun montant');
+  vrai((await comme('logi@test.fr', () => q(`update public.artistes set nom = 'Pirate' returning id`))).length === 0, 'chargé des artistes seul : ne modifie pas la fiche artiste');
+  const li = await comme('logi@test.fr', () => q(`select * from public.artistes_liste() order by ordre, nom`));
+  vrai(li.length === 2 && Object.keys(li[0]).sort().join() === 'balance_debut,balance_fin,balance_jour,id,nom,ordre,passage_debut,passage_duree,passage_fin,scene,slug,statut',
+    'artistes_liste : seulement nom, statut, scène, passage et balances');
+  const le = li.find(x => x.slug === 'estl');
+  vrai(le.balance_jour === 'samedi' && le.balance_debut === '10:00' && le.passage_debut === '20:30' && le.passage_duree === '60 min', 'artistes_liste : passage et balances relus dans les horaires');
+  await q(`update public.artistes set horaires = '{"bal": ["sam", "10:00 payé 50 €", "11:00"], "set": ["20:30", "21:30", "cachet 500 €"]}' where slug = 'exemple-b'`);
+  const lb = (await comme('logi@test.fr', () => q(`select * from public.artistes_liste() where slug = 'exemple-b'`)))[0];
+  vrai(lb.balance_debut === null && lb.passage_duree === null, 'artistes_liste : un horaire mal formé ou avec un montant ne sort pas');
+
+  // La technique : plus la table artistes (notes de paiement), mais la liste, et seulement les riders
+  vrai((await comme('tech@test.fr', () => q(`select id from public.artistes`))).length === 0, 'technique : ne lit plus la table artistes');
+  vrai((await comme('tech@test.fr', () => q(`select id from public.artistes_liste()`))).length === 2, 'technique : lit la liste des artistes (passage, balances)');
+  vrai((await comme('tech@test.fr', () => q(`select * from public.artistes_logistique`))).length === 0, 'technique : pas la logistique');
+  vrai((await comme('art@test.fr', () => q(`select artiste_id from public.artistes_logistique`))).length === 1 && (await comme('art@test.fr', () => q(`select id from public.artistes`))).length === 2, 'artistes : lit la fiche et la logistique');
+  vrai((await comme('art@test.fr', () => q(`update public.artistes_logistique set loge = 'Loge 2' where artiste_id = $1 returning artiste_id`, [estl]))).length === 1, 'artistes en écriture : modifie la logistique');
+
+  // Documents : contrats confidentiels (artistes_contrats), le reste avec la rubrique artistes ; riders pour la technique
+  vrai((await erreur('contrats@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('artistes', $1)`, [estl + '/contrats/contrat-exemple.pdf']))) === null, 'contrats : dépose un contrat');
+  vrai((await erreur('contrats@test.fr', () => q(`insert into public.artistes_docs (artiste_id, categorie, titre, chemin, type_mime) values ($1, 'contrat', 'Contrat exemple', $2, 'application/pdf')`, [estl, estl + '/contrats/contrat-exemple.pdf']))) === null, 'contrats : enregistre le contrat');
+  vrai(!!(await erreur('art@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('artistes', $1)`, [estl + '/contrats/pirate.pdf']))), 'artistes sans contrats : dépôt dans les contrats refusé');
+  vrai(!!(await erreur('art@test.fr', () => q(`insert into public.artistes_docs (artiste_id, categorie, titre) values ($1, 'facture', 'Pirate')`, [estl]))), 'artistes sans contrats : pas de facture');
+  vrai((await erreur('art@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('artistes', $1), ('artistes', $2)`, [estl + '/docs/rider-exemple.pdf', estl + '/docs/visuel.jpg']))) === null, 'artistes : dépose rider et visuel');
+  vrai((await erreur('art@test.fr', () => q(`insert into public.artistes_docs (artiste_id, categorie, titre, chemin, type_mime) values ($1, 'rider', 'Rider exemple', $2, 'application/pdf'), ($1, 'visuel', 'Visuel', $3, 'image/jpeg')`, [estl, estl + '/docs/rider-exemple.pdf', estl + '/docs/visuel.jpg']))) === null, 'artistes : enregistre rider et visuel');
+  vrai(!!(await erreur('contrats@test.fr', () => q(`insert into public.artistes_docs (artiste_id, categorie, titre, chemin, type_mime) values ($1, 'contrat', 'Mal rangé', $2, 'application/pdf')`, [estl, estl + '/docs/rider-exemple.pdf']))), 'documents : un contrat rangé hors du dossier des contrats est refusé');
+  vrai(!!(await erreur('art@test.fr', () => q(`insert into public.artistes_docs (artiste_id, categorie, titre, chemin, type_mime) values ($1, 'rider', 'Ailleurs', $2, 'application/pdf')`, [artB, estl + '/docs/visuel.jpg']))), 'documents : un fichier rangé chez un autre artiste est refusé');
+  vrai(!!(await erreur('art@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('artistes', 'inconnu/docs/x.pdf')`))) && !!(await erreur('art@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('artistes', $1)`, [estl + '/autre/x.pdf']))), 'fichiers : dossier inconnu ou artiste inconnu refusé');
+  const titres = async u => (await comme(u, () => q(`select titre from public.artistes_docs order by titre`))).map(r => r.titre).join();
+  const fichiers = async u => (await comme(u, () => q(`select name from storage.objects where bucket_id = 'artistes' order by name`))).map(r => r.name.split('/').slice(1).join('/')).join();
+  vrai(await titres('contrats@test.fr') === 'Contrat exemple,Rider exemple,Visuel' && await fichiers('contrats@test.fr') === 'contrats/contrat-exemple.pdf,docs/rider-exemple.pdf,docs/visuel.jpg', 'contrats : voit tous les documents et fichiers');
+  vrai(await titres('art@test.fr') === 'Rider exemple,Visuel' && await fichiers('art@test.fr') === 'docs/rider-exemple.pdf,docs/visuel.jpg', 'artistes sans contrats : ni le contrat, ni son fichier');
+  vrai(await titres('tech@test.fr') === 'Rider exemple' && await fichiers('tech@test.fr') === 'docs/rider-exemple.pdf', 'technique : seulement le rider');
+  vrai(await titres('logi@test.fr') === '' && await fichiers('logi@test.fr') === '', 'chargé des artistes seul : aucun document, aucun fichier');
+  vrai(!!(await erreur('art@test.fr', () => q(`update public.artistes_docs set categorie = 'devis', chemin = null, type_mime = null where titre = 'Visuel'`))), 'artistes sans contrats : ne fait pas passer un document en confidentiel');
+  vrai((await comme('art@test.fr', () => q(`delete from public.artistes_docs where categorie = 'contrat' returning id`))).length === 0, 'artistes sans contrats : ne supprime pas un contrat');
+
+  // Désactivé : plus rien
+  await comme('admin@test.fr', () => q(`update public.membres set actif = false where email = 'logi@test.fr'`));
+  vrai((await comme('logi@test.fr', () => q(`select * from public.artistes_logistique`))).length === 0 && (await comme('logi@test.fr', () => q(`select * from public.artistes_liste()`))).length === 0, 'chargé des artistes désactivé : plus rien');
+  await comme('admin@test.fr', () => q(`update public.membres set actif = true where email = 'logi@test.fr'`));
+
+  // Journal et temps réel
+  vrai((await q(`select count(*)::int n from public.journal where section = 'artistes_logistique' and details->>'artiste_id' = $1`, [estl]))[0].n >= 3, 'journal : chaque pointage noté avec l\'artiste');
+  vrai((await comme('logi@test.fr', () => q(`select id from public.journal where section in ('artistes_logistique', 'artistes_docs')`))).length === 0, 'journal : historique de la logistique réservé à l\'admin complet');
+  vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename in ('artistes_logistique', 'artistes_docs')`))[0].n === 2, 'temps réel : logistique et documents publiés');
+  // Un artiste supprimé emporte sa logistique et ses documents
+  await q(`insert into public.artistes_logistique (artiste_id) values ($1)`, [artB]);
+  await q(`delete from public.artistes where id = $1`, [artB]);
+  vrai((await q(`select count(*)::int n from public.artistes_logistique where artiste_id = $1`, [artB]))[0].n === 0, 'suppression d\'un artiste : sa logistique part avec lui');
 }
 
 console.log(`\nRésultat : ${ok} OK, ${ko} échec(s)`);
