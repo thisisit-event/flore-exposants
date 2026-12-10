@@ -554,6 +554,10 @@ vrai((await erreur('planw@test.fr', () => q(`insert into public.outils (id, titr
 vrai((await comme('planw@test.fr', () => q(`update public.outils set html = 'pirate' where id = 'implantcad' returning id`))).length === 0, 'seul l\'admin modifie la page d\'un outil');
 vrai((await erreur('art@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id) values ('artistes-budget', 'donnees', 'x')`))) !== null, 'artistes sans contrats : écriture du budget refusée');
 vrai((await erreur('tech@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id) values ('artistes', 'donnees', 'x')`))) !== null, 'technique : « aussi » ne donne aucune écriture');
+vrai((await erreur('planw@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id, donnees) values ('implantcad', '_local', 'profil', '{"valeur": {"nom": "A", "IBAN": "FR76 0000"}}')`))) !== null, 'IBAN refusé par la base (clé à n\'importe quel niveau, majuscules comprises)');
+vrai((await erreur('planw@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id, donnees) values ('implantcad', '_local', 'profil', '{"valeur": {"nom": "A", "iban": ""}}')`))) === null, 'IBAN vide : accepté (le champ existe dans le profil)');
+vrai((await erreur('planw@test.fr', () => q(`update public.outils_docs set donnees = '{"valeur": {"nom": "A", "liste": [{"iban": "FR76"}]}}' where doc_id = 'profil'`))) !== null, 'IBAN refusé aussi en modification, même dans une liste');
+await comme('planw@test.fr', () => q(`delete from public.outils_docs where doc_id = 'profil'`));
 await comme('planw@test.fr', () => q(`delete from public.outils_docs where outil = 'implantcad' and doc_id = 'p2'`));
 vrai((await q(`select count(*)::int n from public.outils_docs where doc_id = 'p2'`))[0].n === 0, 'plan en écriture : suppression');
 

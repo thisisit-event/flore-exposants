@@ -10,6 +10,7 @@
 --                     (code seulement : l'onglet Technique ouvre le code de l'outil artistes) ;
 --   lire ses docs   : peut(rubrique, 'lecture', cible) de l'outil (jamais par « aussi ») ;
 --   écrire ses docs : peut(rubrique, 'ecriture', cible) ; le chemin « _fichiers » (plans, images) : admin seul ;
+--   aucun document ne peut contenir un IBAN (clé « iban » non vide, à n'importe quel niveau) ;
 --   écrire un outil : admin complet seulement.
 -- Construction comme qg_acces : fonctions dans le schéma interne « droits », retirées à public et anon.
 -- À appliquer par Claude dans claude.ai (REVOKE et ALTER PUBLICATION demandent une confirmation).
@@ -114,6 +115,11 @@ begin
   else
     new.version := 1;
     new.cree_le := now();
+  end if;
+  -- Jamais d'IBAN dans la base (note de frais : le champ reste dans le navigateur)
+  -- (recherche dans le texte du document : couvre tous les niveaux, listes comprises ; jsonb s'écrit toujours "clé": valeur)
+  if new.donnees::text ~* '"iban": "[^"]' then
+    raise exception 'Un IBAN ne s''enregistre pas dans la base.' using errcode = '42501';
   end if;
   new.maj_le := now();
   new.maj_par := coalesce(nullif(current_setting('flore.qui', true), ''), public.email_connecte(), 'claude');
