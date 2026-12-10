@@ -979,5 +979,30 @@ console.log('\nAssociation : identité, documents, démarches (rubrique associat
   vrai((await comme('asso-ecrit@test.fr', () => q(`delete from public.association_docs where id = $1 returning id`, [doc]))).length === 1, 'écriture : document et fichier supprimés');
 }
 
+console.log('\nRIB de l\'association (admins complets seulement)');
+{
+  const ibanF = (pays, bban) => {
+    const num = s => s.split('').map(c => /[0-9]/.test(c) ? c : String(c.charCodeAt(0) - 55)).join('');
+    return pays + String(98n - (BigInt(num(bban + pays + '00')) % 97n)).padStart(2, '0') + bban;
+  };
+  const IB = ibanF('FR', '00000000000000000000001');
+  const groupes = IB.replace(/(.{4})/g, '$1 ').trim().toLowerCase();
+  vrai((await q(`select has_table_privilege('anon', 'public.association_rib', 'select') a`))[0].a === false, 'RIB : anon n\'a aucun droit');
+  vrai(!!(await erreur(null, () => q(`select * from public.association_rib`))), 'RIB : lecture anon refusée');
+  const id = (await comme('admin@test.fr', () => q(`insert into public.association_rib (libelle, banque, iban, bic, principal) values ('Compte principal', 'Banque Exemple', $1, 'abcdfr22', true) returning id`, [groupes])))[0].id;
+  const [r] = await comme('admin@test.fr', () => q(`select iban, bic, maj_par from public.association_rib where id = $1`, [id]));
+  vrai(r.iban === IB && r.bic === 'ABCDFR22' && r.maj_par === 'admin@test.fr', 'RIB : l\'admin complet enregistre, IBAN et BIC normalisés, auteur noté');
+  vrai(!!(await erreur('admin@test.fr', () => q(`insert into public.association_rib (libelle, banque, iban) values ('X', 'Y', $1)`, [IB.slice(0, -1) + (IB.endsWith('1') ? '2' : '1')]))), 'RIB : clé de contrôle fausse refusée');
+  vrai(!!(await erreur('admin@test.fr', () => q(`insert into public.association_rib (libelle, banque, iban) values ('X', 'Y', 'pas un iban')`))), 'RIB : format invalide refusé');
+  vrai(!!(await erreur('admin@test.fr', () => q(`insert into public.association_rib (libelle, banque, iban, principal) values ('X', 'Y', $1, true)`, [IB]))), 'RIB : un seul compte principal actif');
+  for (const who of ['comite@test.fr', 'asso-ecrit@test.fr', 'asso-lit@test.fr', 'vide@test.fr']) {
+    vrai((await comme(who, () => q(`select * from public.association_rib`))).length === 0, `RIB : ${who} ne lit rien`);
+    vrai(!!(await erreur(who, () => q(`insert into public.association_rib (libelle, banque, iban) values ('X', 'Y', $1)`, [IB]))), `RIB : ${who} ne peut rien ajouter`);
+    vrai((await comme(who, () => q(`update public.association_rib set libelle = 'Pirate' returning id`))).length === 0, `RIB : ${who} ne peut rien modifier`);
+  }
+  vrai((await q(`select count(*)::int n from public.journal where coalesce(details::text, '') like $1`, ['%' + IB + '%']))[0].n === 0, 'RIB : l\'IBAN n\'apparaît jamais dans le journal');
+  vrai((await comme('admin@test.fr', () => q(`delete from public.association_rib where id = $1 returning id`, [id]))).length === 1, 'RIB : l\'admin complet supprime');
+}
+
 console.log(`\nRésultat : ${ok} OK, ${ko} échec(s)`);
 process.exit(ko ? 1 : 0);
