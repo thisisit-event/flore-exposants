@@ -471,7 +471,8 @@
       req('produits', 'Au moins un produit', prods.length > 0);
       prods.forEach(function (p, i) {
         var nom = p.nom || 'produit ' + (i + 1);
-        req('produits', 'Composition de « ' + nom + ' »', plein(p.composition));
+        if (p.emballe) req('produits', 'Photo de l\'étiquette de « ' + nom + ' »', (p.etiquettes || []).length > 0);
+        else req('produits', 'Composition de « ' + nom + ' »', plein(p.composition));
         req('produits', 'Mention sans gluten ou sans lactose de « ' + nom + ' »', p.sans_gluten || p.sans_lactose);
       });
       req('produits', 'Atelier partagé ou non', e.atelier_partage === true || e.atelier_partage === false);
@@ -1958,7 +1959,8 @@
       produits: (f.produits || []).map(function (x) {
         return { id: x.id, nom: x.nom, sans_gluten: x.sans_gluten, sans_lactose: x.sans_lactose, vegan: x.vegan, source: x.source || '', allergenes: x.allergenes || [], frais: x.frais,
           composition: x.composition || '', prix_public: x.prix_public === null || x.prix_public === undefined ? '' : x.prix_public, format_mini: !!x.format_mini,
-          ingredients: (x.ingredients || []).map(function (g) { return { nom: g.nom, marque: g.marque || '', etiquette: g.etiquette || null }; }) };
+          ingredients: (x.ingredients || []).map(function (g) { return { nom: g.nom, marque: g.marque || '', etiquette: g.etiquette || null }; }),
+          emballe: !!x.emballe, etiquettes: (x.etiquettes || []).slice() };
       })
     };
     var s = modeleSection('produits', init), m = s.m;
@@ -2002,6 +2004,52 @@
       }); });
       return l;
     }
+    async function envoyerEtiquette(fic, libelle) {
+      var pr = await F.preparer(fic, 'etiquette');
+      var chemin = etat.fiche.exposant.id + '/etiquette/' + F.nomFichier(fic.name, pr.ext);
+      await api.envoyerFichier(chemin, pr.blob, pr.type, function () {});
+      try {
+        var r = await enreg('document_ajouter', { type: 'etiquette', chemin: chemin, nom_original: libelle + (fic.name ? ' (' + fic.name + ')' : ''), taille: pr.blob.size, format: pr.type });
+        etat.fiche = r.fiche;
+      } catch (e) { try { await api.supprimerFichier(chemin); } catch (e2) { /* rien */ } throw e; }
+      return chemin;
+    }
+    function miniature(chemin, alt) {
+      var cadre = h('span', { class: 'ingr-photo faite' });
+      api.urlSignee(chemin).then(function (u) {
+        var img = h('img', { src: u, alt: alt, loading: 'lazy' });
+        img.addEventListener('click', function () { voirFichier(chemin); });
+        cadre.appendChild(img);
+      }).catch(function () { cadre.textContent = '\u2713'; });
+      return cadre;
+    }
+    // Produit fini emballé : l'étiquette fait foi, une à quatre photos suffisent
+    function blocEtiquettesProduit(p, maj) {
+      p.etiquettes = p.etiquettes || [];
+      var zone = h('div', { class: 'ingr' });
+      function rendre() {
+        var n = p.etiquettes.length;
+        var input = h('input', { type: 'file', accept: 'image/*,.heic,.heif', class: 'sr' });
+        var lab = lecture() || n >= 4 ? null : h('label', { class: 'ingr-bouton' + (n ? '' : ' a-faire') }, input, h('span', { text: n ? '+ Une autre photo' : 'Photo de l\'étiquette' }));
+        if (lab) input.addEventListener('change', async function () {
+          var fic = input.files && input.files[0]; if (!fic) return;
+          lab.classList.add('en-cours'); lab.lastChild.textContent = 'Envoi…';
+          try { p.etiquettes.push(await envoyerEtiquette(fic, 'Étiquette ' + (p.nom || 'produit'))); maj(); rendre(); toast('Photo ajoutée. Pensez à enregistrer.'); }
+          catch (e) { rendre(); toast(messageErreur(e)); }
+        });
+        remplacer(zone,
+          h('div', { class: 'ingr-tete' }, h('b', { text: 'L\'étiquette du produit' }),
+            h('span', { class: 'ingr-compte' + (n ? ' complet' : ''), text: n ? (n > 1 ? n + ' photos' : '1 photo') : 'À photographier' })),
+          h('p', { class: 'discret', text: 'Pas besoin de décrire les ingrédients : l\'étiquette fait foi. Photographiez l\'emballage, la face avant et la liste des ingrédients avec les allergènes, bien lisibles.' }),
+          n ? h('div', { class: 'etiq-photos' }, p.etiquettes.map(function (c, i) {
+            return h('span', { class: 'etiq-photo' }, miniature(c, 'Étiquette ' + (i + 1)),
+              lecture() ? null : h('button', { type: 'button', class: 'ingr-retirer', 'aria-label': 'Retirer cette photo', text: '\u00d7', onclick: function () { p.etiquettes.splice(i, 1); maj(); rendre(); } }));
+          })) : null,
+          lab);
+      }
+      rendre();
+      return zone;
+    }
     function blocIngredients(p, maj, majAllergenes) {
       p.ingredients = p.ingredients || [];
       var zone = h('div', { class: 'ingr' });
@@ -2030,14 +2078,7 @@
           var fic = input.files && input.files[0]; if (!fic) return;
           lab.classList.add('en-cours'); etiq.textContent = 'Envoi…';
           try {
-            var pr = await F.preparer(fic, 'etiquette');
-            var chemin = etat.fiche.exposant.id + '/etiquette/' + F.nomFichier(fic.name, pr.ext);
-            await api.envoyerFichier(chemin, pr.blob, pr.type, function () {});
-            try {
-              var r = await enreg('document_ajouter', { type: 'etiquette', chemin: chemin, nom_original: 'Étiquette ' + g.nom + (fic.name ? ' (' + fic.name + ')' : ''), taille: pr.blob.size, format: pr.type });
-              etat.fiche = r.fiche;
-            } catch (e) { try { await api.supprimerFichier(chemin); } catch (e2) { /* rien */ } throw e; }
-            g.etiquette = chemin; maj(); rendre();
+            g.etiquette = await envoyerEtiquette(fic, 'Étiquette ' + g.nom); maj(); rendre();
             toast('Étiquette de « ' + g.nom + ' » ajoutée. Pensez à enregistrer.');
           } catch (e) { lab.classList.remove('en-cours'); rendre(); toast(messageErreur(e)); }
         });
@@ -2123,8 +2164,17 @@
           lecture() ? null : h('button', { type: 'button', class: 'bouton-danger', text: 'Retirer', onclick: function () { m.produits.splice(i, 1); s.sauver(); rendreListe(); } })),
         h('div', { class: 'champ' }, h('label', { for: idNom }, 'Nom du produit, tel qu\'il sera affiché', marqueRequis()),
           h('input', { type: 'text', id: idNom, value: p.nom, maxlength: 120, disabled: lecture(), placeholder: 'Par exemple : cookie chocolat noisette', oninput: function (ev) { p.nom = ev.target.value; maj(); } })),
-        blocIngredients(p, maj, function () { rendreAllergenes(); majResume(); }),
-        !(p.ingredients || []).length && p.composition ? h('div', { class: 'champ' }, h('label', { for: idCompo }, 'Composition déjà saisie'),
+        h('div', { class: 'prod-genre', role: 'group', 'aria-label': 'Type de produit' },
+          [[false, 'Je le fabrique', 'On le décrit ingrédient par ingrédient'], [true, 'Produit emballé', 'Déjà étiqueté, comme en magasin : une photo suffit']].map(function (o) {
+            return h('button', { type: 'button', class: 'prod-genre-choix', 'aria-pressed': String(!!p.emballe === o[0]), disabled: lecture(), onclick: function () {
+              if (!!p.emballe === o[0]) return;
+              p.emballe = o[0];
+              if (!p.source || p.source === 'emballe_mention' || p.source === 'fait_maison') p.source = o[0] ? 'emballe_mention' : 'fait_maison';
+              maj(); rendreListe();
+            } }, h('b', { text: o[1] }), h('span', { text: o[2] }));
+          })),
+        p.emballe ? blocEtiquettesProduit(p, maj) : blocIngredients(p, maj, function () { rendreAllergenes(); majResume(); }),
+        !p.emballe && !(p.ingredients || []).length && p.composition ? h('div', { class: 'champ' }, h('label', { for: idCompo }, 'Composition déjà saisie'),
           h('div', { class: 'aide', text: 'Elle sera remplacée par la liste des ingrédients dès que vous en ajoutez un.' }),
           h('textarea', { id: idCompo, rows: 3, maxlength: 2000, disabled: lecture(), value: p.composition || '', oninput: function (ev) { p.composition = ev.target.value; maj(); } })) : null,
         h('div', { class: 'choix' }, marque('sans_gluten', 'Sans gluten'), marque('sans_lactose', 'Sans lactose'), marque('vegan', 'Vegan'), marque('frais', 'À conserver au froid'), marque('format_mini', 'Format mini à petit prix')),
@@ -2134,7 +2184,8 @@
           h('select', { id: idSrc, disabled: lecture(), onchange: function (ev) { p.source = ev.target.value; maj(); } },
             h('option', { value: '', text: 'Choisir…' }),
             SOURCES.map(function (o) { var opt = h('option', { value: o[0], text: o[1] }); if (p.source === o[0]) opt.selected = true; return opt; }))),
-        h('details', { class: 'repli', open: true }, h('summary', null, resumeAll),
+        h('details', { class: 'repli', open: !p.emballe }, h('summary', null, resumeAll),
+          p.emballe ? h('p', { class: 'discret', text: 'Facultatif pour un produit emballé : son étiquette fait foi.' }) : null,
           h('p', { class: 'discret', text: 'Un produit « sans lactose » peut contenir du lait délactosé : cochez alors Lait.' }),
           zoneAll),
         zoneAlertes);
@@ -2143,7 +2194,7 @@
       remplacer(zoneListe, 
         m.produits.length ? m.produits.map(carteProduit) : h('p', { class: 'discret', text: 'Aucun produit déclaré pour le moment.' }),
         lecture() || m.produits.length >= 100 ? null : h('button', { type: 'button', class: 'bouton bouton-secondaire', text: 'Ajouter un produit', onclick: function () {
-          m.produits.push({ nom: '', sans_gluten: false, sans_lactose: false, vegan: false, source: '', allergenes: [], frais: false, composition: '', prix_public: '', format_mini: false, ingredients: [] });
+          m.produits.push({ nom: '', sans_gluten: false, sans_lactose: false, vegan: false, source: '', allergenes: [], frais: false, composition: '', prix_public: '', format_mini: false, ingredients: [], emballe: false, etiquettes: [] });
           s.sauver(); rendreListe();
           var champs = zoneListe.querySelectorAll('input[type="text"]'); if (champs.length) champs[champs.length - 1].focus();
         } }));
@@ -2169,14 +2220,17 @@
         zoneAnalyse]),
       carte('Vos produits', [zoneListe, lienGuide('produits', 'Voir le guide : construire votre offre sans risque')]),
       carte('Vente et dégustation', blocQuestions('produits', 'vente', m, s)),
-      carte('Produits emballés et présentoir', [
-        h('p', { class: 'discret', text: 'Les étiquettes de vos ingrédients se prennent dans chaque produit, ci-dessus. Ici : l\'étiquette de vos produits vendus emballés, et une photo de votre présentoir.' }),
-        h('h3', { text: 'Étiquettes de produits emballés' }),
-        blocFichiers('etiquette', 'Ajouter des photos d\'étiquettes', { vignettes: true, multiple: true, photo: true, filtre: function (d) {
-          return !m.produits.some(function (q) { return (q.ingredients || []).some(function (g) { return g.etiquette === d.chemin; }); });
-        } }),
-        h('h3', { text: 'Présentoir' }),
+      carte('Présentoir', [
+        h('p', { class: 'discret', text: 'Une photo de votre présentoir ou de la mise en place de votre stand.' }),
         blocFichiers('presentoir', 'Ajouter une photo du présentoir', { vignettes: true, photo: true })]),
+      (function () {
+        var orphelines = fichiersDe('etiquette').filter(function (d) {
+          return !m.produits.some(function (q) { return (q.etiquettes || []).indexOf(d.chemin) >= 0 || (q.ingredients || []).some(function (g) { return g.etiquette === d.chemin; }); });
+        });
+        return orphelines.length ? carte('Photos d\'étiquettes non rattachées', [
+          h('p', { class: 'discret', text: 'Ces photos ne sont liées à aucun produit. Rattachez-les en reprenant la photo dans le produit, ou supprimez-les.' }),
+          h('ul', { class: 'fichiers' }, orphelines.map(ligneFichier))]) : null;
+      })(),
       // Charte alimentaire à signer : elle vaut déclaration sur l'honneur (une seule façon de s'engager)
       charte ? carte('Déclaration sur l\'honneur', h('p', { class: 'discret' }, 'Votre engagement sur l\'exactitude de vos déclarations se prend en signant la charte alimentaire, dans ',
           h('a', { href: '#/engagements', text: 'Mes engagements' }), '.'))

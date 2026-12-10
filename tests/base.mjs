@@ -2075,6 +2075,25 @@ console.log('\nIngrédients et photos d\'étiquettes (20261211020000)');
   await db.query(`delete from public.documents where chemin = $1`, [ch]);
 }
 
+console.log('\nProduits emballés : l\'étiquette fait foi (20261211030000)');
+{
+  await db.exec(OUVRIR);
+  const ch = A.id + '/etiquette/chips.jpg';
+  await db.query(`insert into storage.objects (bucket_id, name) values ('exposants', $1)`, [ch]);
+  await db.query(`insert into public.documents (exposant_id, type, chemin) values ($1, 'etiquette', $2)`, [A.id, ch]);
+  const enreg = (prods) => comme('a@test.fr', () => q(`select public.espace_enregistrer('produits', $1)`, [JSON.stringify({ produits: prods })]));
+  await enreg([{ nom: 'Chips', sans_gluten: true, emballe: true, etiquettes: [ch, ch, A.id + '/etiquette/inconnue.jpg'] }]);
+  let r = (await q(`select id, emballe, etiquettes from public.produits where exposant_id = $1`, [A.id]))[0];
+  vrai(r.emballe === true && r.etiquettes.length === 1 && r.etiquettes[0] === ch, 'produit emballé : photo de l\'étiquette gardée, doublon et chemin inconnu ignorés');
+  await enreg([{ id: r.id, nom: 'Chips', sans_gluten: true }]);
+  r = (await q(`select emballe, etiquettes from public.produits where id = $1`, [r.id]))[0];
+  vrai(r.emballe === true && r.etiquettes.length === 1, 'sans ces champs envoyés, le produit reste emballé avec sa photo');
+  const m = await erreur('a@test.fr', () => q(`select public.espace_enregistrer('produits', $1)`, [JSON.stringify({ produits: [{ nom: 'Chips', etiquettes: [1, 2, 3, 4, 5].map(String) }] })]));
+  vrai(m && m.includes('Quatre photos'), 'quatre photos d\'étiquette au maximum');
+  await db.query(`delete from public.produits where exposant_id = $1`, [A.id]);
+  await db.query(`delete from public.documents where chemin = $1`, [ch]);
+}
+
 const verifAnon = await q(fs.readFileSync(new URL('../scripts/verifier-anon.sql', import.meta.url), 'utf8'));
 vrai(verifAnon.length === 0, 'scripts/verifier-anon.sql : aucune ligne' + (verifAnon.length ? ' (' + verifAnon.map(x => x.type + ' ' + x.objet).join(' ; ') + ')' : ''));
 
