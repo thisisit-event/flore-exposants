@@ -1425,6 +1425,45 @@ vrai(!!(await erreur(null, () => q(`select public.espace_enregistrer('communicat
 vrai((await q(`select has_function_privilege('authenticated', 'prive.exposants_code_promo()', 'execute') p`))[0].p === false, 'code promo : fonction du trigger fermée aux comptes connectés');
 vrai((await q(`select has_column_privilege('anon', 'public.exposants', 'code_promo', 'select') p`))[0].p === false, 'code promo : aucun droit de colonne pour anon');
 
+console.log('\nBP 2027 : la compta lit le nom et le statut des artistes par bp_artistes(), jamais la table (20261211001000)');
+{
+  await db.exec(`
+    insert into public.membres (email, nom) values ('bp-lit@test.fr', 'Compta lecture'), ('bp-ecrit@test.fr', 'Compta écriture'),
+      ('bp-double@test.fr', 'Compta et artistes'), ('bp-sans@test.fr', 'Partenaires seuls');
+    insert into public.acces (email, rubrique, niveau) values ('bp-lit@test.fr', 'compta', 'lecture'), ('bp-ecrit@test.fr', 'compta', 'ecriture'),
+      ('bp-double@test.fr', 'compta', 'lecture'), ('bp-double@test.fr', 'artistes', 'lecture'), ('bp-sans@test.fr', 'partenaires', 'lecture');
+    insert into public.artistes (slug, nom, statut, note, donnees) values ('bp-exemple', 'Artiste BP', 'pressenti', 'Acompte 1 234 € le 17/01', '{"todo": ["Solde 999 €"]}');
+    insert into public.artistes_couts (artiste_id, categorie, libelle, montant_ht, compte) select id, 'cachet', 'Cachet exemple', 111, true from public.artistes where slug = 'bp-exemple';
+  `);
+  const nA = (await q(`select count(*)::int n from public.artistes`))[0].n;
+  const nC = (await q(`select count(*)::int n from public.artistes_couts`))[0].n;
+  const bp = (await q(`select id from public.artistes where slug = 'bp-exemple'`))[0].id;
+  for (const who of ['bp-lit@test.fr', 'bp-ecrit@test.fr']) {
+    const l = await comme(who, () => q(`select * from public.bp_artistes()`));
+    vrai(l.length === nA && nA > 0 && l.every(r => Object.keys(r).join() === 'id,slug,nom,statut'), `BP (${who}) : bp_artistes() donne tous les artistes, 4 colonnes seulement`);
+    vrai(l.some(r => r.id === bp && r.slug === 'bp-exemple' && r.nom === 'Artiste BP' && r.statut === 'pressenti'), `BP (${who}) : nom et statut justes`);
+    vrai(!JSON.stringify(l).includes('1 234') && !JSON.stringify(l).includes('999'), `BP (${who}) : ni notes ni données libres`);
+    vrai((await comme(who, () => q(`select id from public.artistes`))).length === 0, `BP (${who}) : la table artistes reste fermée`);
+    vrai((await comme(who, () => q(`select id from public.artistes_couts`))).length === nC && nC > 0, `BP (${who}) : lit les coûts des artistes`);
+    vrai((await comme(who, () => q(`update public.artistes set statut = 'confirme' where id = $1 returning id`, [bp]))).length === 0, `BP (${who}) : ne modifie pas un artiste`);
+    vrai((await comme(who, () => q(`update public.artistes_couts set montant_ht = 1 where artiste_id = $1 returning id`, [bp]))).length === 0, `BP (${who}) : ne modifie pas un coût`);
+    vrai(!!(await erreur(who, () => q(`insert into public.artistes_couts (artiste_id, categorie, libelle, montant_ht) values ($1, 'cachet', 'Pirate', 1)`, [bp]))), `BP (${who}) : n'ajoute pas de coût`);
+  }
+  const ref = JSON.stringify(await comme('bp-lit@test.fr', () => q(`select * from public.bp_artistes()`)));
+  vrai(JSON.stringify(await comme('bp-double@test.fr', () => q(`select * from public.bp_artistes()`))) === ref, 'BP : avec aussi la rubrique artistes, même résultat');
+  vrai(JSON.stringify(await comme('admin@test.fr', () => q(`select * from public.bp_artistes()`))) === ref, 'BP : l\'admin a le même résultat');
+  for (const who of ['bp-sans@test.fr', 'artiste@test.fr', 'tech@test.fr', 'logi@test.fr', 'vide@test.fr'])
+    vrai((await comme(who, () => q(`select * from public.bp_artistes()`))).length === 0, `BP : sans compta (${who}), aucune ligne`);
+  vrai(!!(await erreur(null, () => q(`select * from public.bp_artistes()`))), 'BP : anon, bp_artistes() refusée');
+  vrai((await q(`select has_function_privilege('anon', 'public.bp_artistes()', 'execute') a, has_function_privilege('authenticated', 'public.bp_artistes()', 'execute') b`)).every(r => !r.a && r.b), 'BP : exécutable par les comptes connectés seulement');
+  const f = (await q(`select prosecdef, proconfig from pg_proc where oid = 'public.bp_artistes()'::regprocedure`))[0];
+  vrai(f.prosecdef === true && JSON.stringify(f.proconfig) === JSON.stringify(['search_path=""']), 'BP : SECURITY DEFINER, search_path vide');
+  vrai((await q(`select count(*)::int n from pg_policies where tablename = 'artistes' and policyname = 'artistes_lecture_compta'`))[0].n === 0, 'BP : aucune règle de lecture de la table artistes pour la compta');
+  const apres = await q(`select a.statut, c.montant_ht::numeric m from public.artistes a join public.artistes_couts c on c.artiste_id = a.id where a.id = $1`, [bp]);
+  vrai(apres.length === 1 && apres[0].statut === 'pressenti' && Number(apres[0].m) === 111, 'BP : artiste et coût intacts après les tentatives de la compta');
+  await q(`delete from public.artistes where id = $1`, [bp]);
+}
+
 const verifAnon = await q(fs.readFileSync(new URL('../scripts/verifier-anon.sql', import.meta.url), 'utf8'));
 vrai(verifAnon.length === 0, 'scripts/verifier-anon.sql : aucune ligne' + (verifAnon.length ? ' (' + verifAnon.map(x => x.type + ' ' + x.objet).join(' ; ') + ')' : ''));
 
