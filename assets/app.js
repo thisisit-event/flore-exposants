@@ -1566,7 +1566,7 @@
     var majSiret = function (v) {
       var x = String(v || '').replace(/\s/g, '');
       avisSiret.textContent = !x ? '14 chiffres, sur votre Kbis ou votre avis de situation.'
-        : /^\d{14}$/.test(x) ? (siretValide(x) ? 'SIRET valide.' : 'Ce SIRET semble incorrect : vérifiez les chiffres.') : x.length + ' chiffre' + (x.length > 1 ? 's' : '') + ' sur 14.';
+        : /^\d{14}$/.test(x) ? (siretValide(x) ? 'SIRET valide.' : 'Ce SIRET semble incorrect : vérifiez les chiffres.') : (/\D/.test(x) ? 'Uniquement des chiffres : ' : '') + x.replace(/\D/g, '').length + ' chiffre' + (x.replace(/\D/g, '').length > 1 ? 's' : '') + ' sur 14.';
       avisSiret.className = 'aide' + (/^\d{14}$/.test(x) && !siretValide(x) ? ' aide-alerte' : '');
     };
     var siretEl = c('siret', { requis: true, label: 'SIRET', max: 20, inputmode: 'numeric', classe: 'champ-siret', apres: majSiret });

@@ -13,3 +13,4 @@
 .fil-tete b { color: var(--encre); font-size: var(--t3); }
 .fil-tete .pastille { margin-left: auto; }
 .fil-flore { box-shadow: inset 3px 0 0 var(--marine); padding-left: 12px; }
+.grille-form > .question-flore { grid-column: 1 / -1; }
