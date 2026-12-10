@@ -232,6 +232,7 @@ td .point, .pt { position: static; display: inline-block; box-shadow: none; widt
 .connexion p { margin: 0; color: var(--doux); }
 .connexion input { width: 100%; padding: 12px 14px; border: 1px solid var(--trait-fort); border-radius: 12px; font: inherit; color: var(--texte); background: var(--carte); }
 .connexion .code { font-size: 26px; letter-spacing: .35em; text-align: center; font-weight: 800; }
+.connexion .case-cocher input { width: 18px; padding: 0; flex: none; }
 .msg { border-radius: 12px; padding: 10px 12px; font-size: 14px; }
 .msg.erreur { background: var(--rouge-bg); color: var(--rouge); }
 .msg.info { background: var(--gris-bg); }
