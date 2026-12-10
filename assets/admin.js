@@ -710,10 +710,11 @@
             '<td><input id="o-actif-' + c.code + '" type="checkbox"' + (c.actif ? ' checked' : '') + ro + '></td>' +
             '<td>' + (estAdmin() ? '<button type="button" class="btn petit sec" data-option="' + c.code + '">Enregistrer</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div></section>' +
-      '<section class="bloc" style="margin-bottom:12px"><h3>Équipe <small>admin : tout · comité : voit tout, modifie ses structures, relances, demandes et textes</small></h3>' +
+      '<section class="bloc" style="margin-bottom:12px"><h3>Équipe <small>admin : tout</small></h3>' +
+        '<p style="margin:0 0 10px;font-size:13px;color:var(--doux)">Les autres accès (lecture ou écriture, rubrique par rubrique) se donnent dans le QG : <a href="https://admin.flore-festival.fr/#/acces" target="_blank" rel="noopener">admin.flore-festival.fr</a>, onglet Accès.</p>' +
         '<div class="tb"><table><tbody>' + D.admins.map(function (a) { return '<tr><td><b>' + esc(a.email) + '</b></td><td>' + esc(a.nom || '') + '</td><td>' + (a.role === 'admin' ? 'Admin' : 'Comité') + '</td><td>' + (estAdmin() && a.email !== moi.email ? '<button type="button" class="lien" data-retirer="' + esc(a.email) + '" style="color:var(--rouge)">Retirer</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
         (estAdmin() ? '<div class="form" style="margin-top:10px"><div class="champ"><label for="e-mail">Adresse e-mail</label><input id="e-mail" type="email"></div><div class="champ"><label for="e-nom">Nom</label><input id="e-nom"></div>' +
-          '<div class="champ"><label for="e-role">Rôle</label><select id="e-role"><option value="comite">Comité</option><option value="admin">Admin</option></select></div><div class="champ" style="justify-content:flex-end"><button type="button" class="btn" data-action="equipe">Ajouter</button></div></div>' : '') + '</section>' +
+          '<div class="champ"><label for="e-role">Rôle</label><select id="e-role"><option value="admin">Admin</option></select></div><div class="champ" style="justify-content:flex-end"><button type="button" class="btn" data-action="equipe">Ajouter</button></div></div>' : '') + '</section>' +
       (estAdmin() ? '<section class="bloc"><h3>Après le verrouillage</h3><p class="histo" style="margin:0 0 10px">Fige le prix de chaque option commandée, pour la facture 2 dans Pennylane. À faire une fois, après le ' + esc(dateL(p.date_verrouillage)) + '.</p><div id="zone-figer"><button type="button" class="btn sec" data-action="figer-demande">Figer les prix des options</button></div></section>' : '');
   }
 

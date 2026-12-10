@@ -29,6 +29,8 @@ await db.exec(`
 
 // --- Migrations ---
 for (const f of fs.readdirSync(MIG).filter(f => f.endsWith('.sql')).sort()) {
+  // Les admins de test existent avant la migration qg_acces : le compte « comite » doit y passer en membres + acces
+  if (f.includes('qg_acces')) await db.exec(`insert into public.admins (email, nom, role) values ('admin@test.fr', 'Admin', 'admin'), ('comite@test.fr', 'Comité', 'comite')`);
   try { await db.exec(fs.readFileSync(path.join(MIG, f), 'utf8')); console.log('migration OK : ' + f); }
   catch (e) { console.log('MIGRATION EN ERREUR : ' + f + ' : ' + e.message); process.exit(1); }
 }
@@ -53,7 +55,9 @@ async function erreur(email, fn) { try { await comme(email, fn); return null; } 
 
 // --- Données de test (fictives) ---
 await db.exec(`
-  insert into public.admins (email, nom, role) values ('admin@test.fr', 'Admin', 'admin'), ('comite@test.fr', 'Comité', 'comite');
+  -- Membres du QG : écriture sur les exposants, seulement le plan, aucun accès
+  insert into public.membres (email, nom, fonction) values ('Equipe@Test.fr ', 'Équipe', 'Bénévole exposants'), ('plan@test.fr', 'Plan', 'Directeur technique'), ('vide@test.fr', 'Vide', null);
+  insert into public.acces (email, rubrique, niveau) values ('equipe@test.fr', 'exposants', 'ecriture'), ('plan@test.fr', 'plan', 'lecture');
   insert into public.exposants (slug, emails_acces, nom_affiche, espace, responsable, acces_ouvert) values
     ('test-a', array['A@Test.fr ', 'a2@test.fr'], 'Stand A', 'boutique', 'Alice Martin', true),
     ('test-b', array['b@test.fr'], 'Stand B', 'jardin', 'Bruno Petit', true);
@@ -155,13 +159,17 @@ vrai((await erreur('a@test.fr', () => q(`select public.espace_enregistrer('docum
 n = await comme('a@test.fr', () => db.query(`delete from storage.objects where name=$1`, [cheminA]));
 vrai(n.affectedRows === 0, 'fichier d\'un document validé : suppression Storage refusée');
 
-console.log('\n8. Comité et admin');
+console.log('\n8. Équipe (comité passé en lecture, membre en écriture) et admin');
 n = await comme('comite@test.fr', () => db.query(`update public.exposants set numero_emplacement='J12' where id=$1`, [B.id]));
-vrai(n.affectedRows === 1, 'le comité modifie un exposant qui lui est attribué');
-n = await comme('comite@test.fr', () => db.query(`update public.exposants set numero_emplacement='X' where id=$1`, [A.id]));
-vrai(n.affectedRows === 0, 'le comité ne modifie pas un exposant non attribué');
-vrai((await comme('comite@test.fr', () => q(`select * from public.exposants`))).length === 2, 'le comité voit tous les exposants');
+vrai(n.affectedRows === 0, 'le comité, passé en lecture seule, ne modifie plus un exposant même attribué');
+n = await comme('equipe@test.fr', () => db.query(`update public.exposants set numero_emplacement='J12' where id=$1`, [B.id]));
+vrai(n.affectedRows === 1, 'un membre en écriture sur les exposants modifie un exposant');
+n = await comme('plan@test.fr', () => db.query(`update public.exposants set numero_emplacement='X' where id=$1`, [A.id]));
+vrai(n.affectedRows === 0, 'un membre sans accès aux exposants ne modifie rien');
+vrai((await comme('comite@test.fr', () => q(`select * from public.exposants`))).length === 2, 'le comité (lecture) voit tous les exposants');
+vrai((await comme('plan@test.fr', () => q(`select * from public.exposants`))).length === 0, 'un membre sans accès aux exposants n\'en voit aucun');
 vrai((await erreur('comite@test.fr', () => q(`insert into public.exposants (slug, emails_acces) values ('test-z', array['z@test.fr'])`))) !== null, 'le comité ne crée pas d\'exposant');
+vrai((await erreur('equipe@test.fr', () => q(`insert into public.exposants (slug, emails_acces) values ('test-y', array['y@test.fr'])`))) !== null, 'un membre en écriture ne crée pas d\'exposant (admin seulement)');
 n = await comme('admin@test.fr', () => db.query(`insert into public.exposants (slug, emails_acces, acces_ouvert) values ('test-z', array['z@test.fr'], true)`));
 vrai(n.affectedRows === 1, 'l\'admin crée un exposant par un simple insert');
 vrai((await comme('admin@test.fr', () => q(`select * from public.vue_suivi`))).length === 3, 'vue_suivi lisible par l\'admin');
@@ -170,12 +178,14 @@ vrai((await comme('a@test.fr', () => q(`select * from public.vue_suivi`))).lengt
 console.log('\n9. Demandes et journal');
 await comme('a@test.fr', () => q(`select public.espace_demande('Puis-je venir avec une remorque ?')`));
 const [dem] = await q(`select id from public.demandes where exposant_id=$1`, [A.id]);
-await comme('comite@test.fr', () => q(`update public.demandes set reponse='Oui, sur le parking.' where id=$1`, [dem.id]));
+n = await comme('comite@test.fr', () => db.query(`update public.demandes set reponse='Pirate' where id=$1`, [dem.id]));
+vrai(n.affectedRows === 0, 'le comité (lecture) ne répond pas à une demande');
+await comme('equipe@test.fr', () => q(`update public.demandes set reponse='Oui, sur le parking.' where id=$1`, [dem.id]));
 const [dm] = await q(`select statut, repondu_par, repondu_le from public.demandes where id=$1`, [dem.id]);
-vrai(dm.statut === 'repondue' && dm.repondu_par === 'comite@test.fr' && dm.repondu_le, 'réponse : statut, auteur et date remplis');
+vrai(dm.statut === 'repondue' && dm.repondu_par === 'equipe@test.fr' && dm.repondu_le, 'réponse : statut, auteur et date remplis');
 const jr = await q(`select qui, action, section from public.journal where exposant_id=$1 order by id`, [A.id]);
 vrai(jr.some(j => j.qui === 'exposant' && j.action === 'enregistrement' && j.section === 'communication'), 'journal : enregistrement de l\'exposant');
-vrai(jr.some(j => j.qui === 'comite@test.fr' && j.section === 'demandes'), 'journal : réponse du comité');
+vrai(jr.some(j => j.qui === 'equipe@test.fr' && j.section === 'demandes'), 'journal : réponse du membre');
 vrai(jr.some(j => j.qui === 'claude' && j.section === 'documents'), 'journal : modification en SQL direct notée « claude »');
 vrai(!jr.some(j => j.qui === 'exposant' && j.action === 'ajout'), 'journal : pas de doublon ligne à ligne pour l\'exposant');
 
@@ -270,7 +280,8 @@ const [P] = await q(`select id from public.exposants where slug='prospect-p'`);
 await comme('admin@test.fr', () => q(`insert into public.relances (exposant_id, motif, objet, par) values ($1, 'sans_nouvelles', 'FLORE 2027', 'pirate@x.fr')`, [P.id]));
 const [rl] = await q(`select par, motif from public.relances where exposant_id=$1`, [P.id]);
 vrai(rl.par === 'admin@test.fr', 'relance : l\'auteur est toujours le compte connecté');
-vrai((await erreur('comite@test.fr', () => q(`insert into public.relances (exposant_id, motif) values ($1, 'autre')`, [P.id]))) === null, 'le comité peut noter une relance');
+vrai((await erreur('equipe@test.fr', () => q(`insert into public.relances (exposant_id, motif) values ($1, 'autre')`, [P.id]))) === null, 'un membre en écriture peut noter une relance');
+vrai((await erreur('comite@test.fr', () => q(`insert into public.relances (exposant_id, motif) values ($1, 'autre')`, [P.id]))) !== null, 'le comité (lecture) ne peut pas noter de relance');
 vrai((await erreur('a@test.fr', () => q(`insert into public.relances (exposant_id, motif) values ($1, 'autre')`, [A.id]))) !== null, 'un exposant ne peut pas noter de relance');
 vrai((await erreur(null, () => q(`select * from public.relances`))) !== null, 'anon ne lit pas les relances');
 vrai((await comme('a@test.fr', () => q(`select * from public.relances`))).length === 0, 'un exposant ne lit aucune relance');
@@ -282,6 +293,8 @@ n = await comme('admin@test.fr', () => db.query(`update public.parametres set ca
 vrai(n.affectedRows === 1, 'l\'admin règle les capacités');
 n = await comme('comite@test.fr', () => db.query(`update public.parametres set capacite_jardin = 99`));
 vrai(n.affectedRows === 0, 'le comité ne change pas les capacités');
+n = await comme('equipe@test.fr', () => db.query(`update public.parametres set capacite_jardin = 99`));
+vrai(n.affectedRows === 0, 'un membre en écriture ne change pas les capacités (admin seulement)');
 
 console.log('\n15. Contenus (textes)');
 await comme('admin@test.fr', () => q(`insert into public.contenus (cle, titre, texte, statut) values ('cgv_v1', 'CGV 2027 (v1)', 'Texte de référence', 'reference'), ('regles_vente', 'Règles de vente', '1. Une règle', 'publie'), ('faq', 'FAQ', 'Brouillon', 'brouillon')`));
@@ -294,9 +307,11 @@ r = await comme('a@test.fr', () => q(`select public.espace_lire() f`));
 vrai(r[0].f.contenus.length === 0, 'publié mais non visible : caché');
 vrai((await comme('a@test.fr', () => q(`select * from public.contenus`))).length === 0, 'un exposant ne lit pas la table des contenus');
 vrai((await erreur(null, () => q(`select * from public.contenus`))) !== null, 'anon ne lit pas les contenus');
-await comme('comite@test.fr', () => q(`update public.contenus set texte = 'Nouvelle FAQ' where cle = 'faq'`));
+n = await comme('comite@test.fr', () => db.query(`update public.contenus set texte = 'Pirate' where cle = 'faq'`));
+vrai(n.affectedRows === 0, 'le comité (lecture) ne modifie pas un texte');
+await comme('equipe@test.fr', () => q(`update public.contenus set texte = 'Nouvelle FAQ' where cle = 'faq'`));
 const [ct] = await q(`select version from public.contenus where cle='faq'`);
-vrai(ct.version === 2, 'le comité modifie un texte, la version augmente');
+vrai(ct.version === 2, 'un membre en écriture modifie un texte, la version augmente');
 vrai((await q(`select count(*)::int n from public.journal where section='contenus'`))[0].n >= 4, 'journal : chaque modification de texte est tracée');
 m = await erreur('a@test.fr', () => q(`select public.espace_enregistrer('communication', $1)`, [{ contenus: 'x' }]));
 vrai(m === null, 'espace_enregistrer ignore toute tentative sur les contenus');
@@ -336,6 +351,136 @@ vrai(cx2.ancienne === true, 'la consultation par l\'équipe ne compte pas comme 
 await comme('a@test.fr', () => q(`select public.espace_lire()`));
 const [cx3] = await q(`select derniere_connexion > now() - interval '1 minute' as recente from public.exposants where slug='test-a'`);
 vrai(cx3.recente === true, 'la connexion de l\'exposant reste notée');
+
+console.log('\n18. QG : membres et accès par rubrique');
+// Passage du comité
+const [cm] = await q(`select m.fonction, m.actif, (select json_agg(json_build_object('r', a.rubrique, 'n', a.niveau, 'c', a.cible)) from public.acces a where a.email = m.email) acces from public.membres m where m.email = 'comite@test.fr'`);
+vrai(cm && cm.actif && cm.acces.length === 1 && cm.acces[0].r === 'exposants' && cm.acces[0].n === 'lecture' && cm.acces[0].c === null, 'le comité est passé en membre actif, exposants en lecture');
+
+vrai((await q(`select count(*)::int n from public.admins where email = 'admin@test.fr' and role = 'admin'`))[0].n === 1, 'l\'admin complet reste dans admins');
+vrai((await q(`select count(*)::int n from public.journal where section = 'membres' and qui = 'claude' and details->>'email' = 'comite@test.fr'`))[0].n === 1, 'journal : passage du comité tracé');
+vrai((await q(`select email from public.membres where email like 'equipe%'`))[0].email === 'equipe@test.fr', 'adresse d\'un membre ramenée en minuscules, sans espaces');
+
+// anon : rien
+for (const t of ['membres', 'acces']) vrai((await erreur(null, () => q(`select * from public.${t}`))) !== null, `anon ne lit pas ${t}`);
+vrai((await q(`select has_schema_privilege('anon', 'droits', 'usage') p`))[0].p === false, 'anon n\'a pas accès au schéma interne droits');
+for (const f of ['public.peut(text, text, text)', 'public.mes_acces()', 'public.acces_definir(text, jsonb)', 'droits.peut(text, text, text)', 'droits.mes_acces()', 'droits.journaliser()']) {
+  vrai((await q(`select has_function_privilege('anon', '${f}', 'execute') p`))[0].p === false, `anon n'a pas le droit d'exécuter ${f}`);
+}
+for (const f of ['public.peut(text, text, text)', 'public.mes_acces()', 'public.acces_definir(text, jsonb)', 'droits.peut(text, text, text)']) {
+  vrai((await q(`select has_function_privilege('authenticated', '${f}', 'execute') p`))[0].p === true, `les comptes connectés peuvent appeler ${f}`);
+}
+vrai((await q(`select has_schema_privilege('authenticated', 'prive', 'usage') p`))[0].p === false, 'le schéma prive reste fermé aux comptes connectés');
+// anon n'obtient rien : refus (Postgres 17, le projet) ou réponse vide (Postgres 18+ garde le plan en cache)
+const rienPourAnon = async sql => { try { const r = await comme(null, () => q(sql)); return r.every(l => Object.values(l).every(v => v === false || v === null)); } catch (e) { return true; } };
+vrai(await rienPourAnon(`select public.peut('exposants') p`) && await rienPourAnon(`select public.peut('compta', 'ecriture') p`), 'anon : peut() ne donne rien');
+vrai(await rienPourAnon(`select * from public.mes_acces()`), 'anon : mes_acces() ne donne rien');
+for (const f of [`select public.acces_definir('admin@test.fr', '[]')`, `select droits.peut('exposants')`, `select * from droits.mes_acces()`])
+  vrai((await erreur(null, () => q(f))) !== null, `anon : refusé (${f})`);
+
+// Lecture des tables : admin complet seulement
+vrai((await comme('admin@test.fr', () => q(`select * from public.membres`))).length === 4, 'l\'admin lit tous les membres');
+vrai((await comme('admin@test.fr', () => q(`select * from public.acces`))).length === 3, 'l\'admin lit tous les accès');
+for (const u of ['comite@test.fr', 'equipe@test.fr', 'plan@test.fr', 'vide@test.fr', 'a@test.fr']) {
+  vrai((await comme(u, () => q(`select * from public.membres`))).length === 0 && (await comme(u, () => q(`select * from public.acces`))).length === 0, `${u} ne lit aucune ligne de membres ni d'acces`);
+}
+
+// mes_acces
+const ma = async u => (await comme(u, () => q(`select * from public.mes_acces()`)));
+let r18 = await ma('admin@test.fr');
+vrai(r18.length === 12 && r18.every(x => x.niveau === 'ecriture' && x.cible === null), 'mes_acces : l\'admin a les 12 rubriques');
+vrai(!r18.some(x => x.rubrique === 'acces'), '« acces » n\'est pas une rubrique');
+r18 = await ma('comite@test.fr');
+vrai(r18.length === 1 && r18[0].rubrique === 'exposants' && r18[0].niveau === 'lecture', 'mes_acces : le comité voit seulement exposants en lecture');
+vrai((await ma('vide@test.fr')).length === 0, 'mes_acces : un membre sans accès n\'a rien');
+vrai((await ma('a@test.fr')).length === 0, 'mes_acces : un exposant n\'a rien');
+vrai((await ma('inconnu@test.fr')).length === 0, 'mes_acces : une adresse inconnue n\'a rien');
+
+// peut()
+const peut = async (u, ...args) => (await comme(u, () => q(`select public.peut(${args.map((_, i) => '$' + (i + 1)).join(', ')}) p`, args)))[0].p;
+vrai(await peut('admin@test.fr', 'compta', 'ecriture') === true, 'peut : l\'admin peut tout');
+vrai(!(await comme('comite@test.fr', () => q(`select public.est_admin_complet() e`)))[0].e, 'la ligne « comite » restée dans admins ne fait pas un admin complet');
+await q(`delete from public.admins where role = 'comite'`);
+vrai(await peut('comite@test.fr', 'exposants') === true, 'sans sa ligne admins, le comité garde son accès par membres + acces');
+vrai(await peut('comite@test.fr', 'exposants') === true, 'peut : lecture accordée');
+vrai(await peut('comite@test.fr', 'exposants', 'ecriture') === false, 'peut : lecture ne donne pas l\'écriture');
+vrai(await peut('equipe@test.fr', 'exposants', 'lecture') === true, 'peut : l\'écriture comprend la lecture');
+vrai(await peut('plan@test.fr', 'exposants') === false, 'peut : rien sur une autre rubrique');
+vrai(await peut('vide@test.fr', 'plan') === false, 'peut : rien sans accès');
+vrai(await peut('comite@test.fr', 'exposants', 'admin') === false, 'peut : niveau inconnu refusé');
+vrai(await peut('a@test.fr', 'exposants') === false, 'peut : un exposant n\'a aucun accès');
+
+// est_admin() redéfini
+const ea18 = async u => (await comme(u, () => q(`select public.est_admin() e`)))[0].e;
+vrai(await ea18('admin@test.fr') && await ea18('comite@test.fr') && await ea18('equipe@test.fr'), 'est_admin : admin complet ou accès exposants');
+vrai(!(await ea18('plan@test.fr')) && !(await ea18('vide@test.fr')) && !(await ea18('a@test.fr')), 'est_admin : faux sans accès exposants');
+
+// Écritures sur membres et acces : admin complet seulement
+vrai((await erreur('equipe@test.fr', () => q(`insert into public.membres (email, nom) values ('pirate@test.fr', 'Pirate')`))) !== null, 'un membre ne peut pas ajouter de membre');
+vrai((await erreur('equipe@test.fr', () => q(`insert into public.acces (email, rubrique, niveau) values ('equipe@test.fr', 'compta', 'ecriture')`))) !== null, 'un membre ne peut pas se donner un accès');
+n = await comme('equipe@test.fr', () => db.query(`update public.membres set actif = true where email = 'vide@test.fr'`));
+vrai(n.affectedRows === 0, 'un membre ne peut pas modifier un membre');
+vrai((await erreur('equipe@test.fr', () => q(`select public.acces_definir('equipe@test.fr', '[{"rubrique":"compta","niveau":"ecriture"}]')`))) !== null, 'un membre ne peut pas appeler acces_definir');
+vrai((await erreur('a@test.fr', () => q(`select public.acces_definir('a@test.fr', '[{"rubrique":"exposants"}]')`))) !== null, 'un exposant ne peut pas appeler acces_definir');
+n = await comme('admin@test.fr', () => db.query(`insert into public.membres (email, nom, fonction) values (' Schar@Test.fr', '  Event manager  ', 'Event manager activation Schär')`));
+vrai(n.affectedRows === 1, 'l\'admin ajoute une personne');
+vrai((await erreur('admin@test.fr', () => q(`insert into public.membres (email) values ('schar@test.fr')`))) !== null, 'une personne ne peut être ajoutée deux fois');
+vrai((await erreur('admin@test.fr', () => q(`insert into public.membres (email) values ('pas-une-adresse')`))) !== null, 'adresse invalide refusée');
+
+// Grille
+let nb = (await comme('admin@test.fr', () => q(`select public.acces_definir('schar@test.fr', $1) n`, [JSON.stringify([
+  { rubrique: 'activations', cible: ' Schar ', niveau: 'ecriture' }, { rubrique: 'activations', cible: 'marque-b', niveau: 'lecture' },
+  { rubrique: 'tableau', niveau: 'lecture' }, { rubrique: 'tableau', niveau: 'ecriture' }])])))[0].n;
+vrai(nb === 3, 'acces_definir : 3 lignes créées (doublon fusionné, l\'écriture l\'emporte)');
+let ls = await q(`select rubrique, cible, niveau from public.acces where email = 'schar@test.fr' order by rubrique, cible`);
+vrai(JSON.stringify(ls) === JSON.stringify([{ rubrique: 'activations', cible: 'marque-b', niveau: 'lecture' }, { rubrique: 'activations', cible: 'schar', niveau: 'ecriture' }, { rubrique: 'tableau', cible: null, niveau: 'ecriture' }]), 'acces_definir : cibles en minuscules, sans espaces');
+vrai(await peut('schar@test.fr', 'activations', 'ecriture', 'schar') === true, 'cible : écriture sur l\'activation schar');
+vrai(await peut('schar@test.fr', 'activations', 'ecriture', 'marque-b') === false, 'cible : lecture seule sur marque-b');
+vrai(await peut('schar@test.fr', 'activations', 'lecture', 'autre') === false, 'cible : rien sur une autre activation');
+vrai(await peut('schar@test.fr', 'activations') === false, 'cible : pas d\'accès à toute la rubrique');
+const jAvant = (await q(`select count(*)::int n from public.journal where section = 'acces'`))[0].n;
+nb = (await comme('admin@test.fr', () => q(`select public.acces_definir('schar@test.fr', $1) n`, [JSON.stringify([
+  { rubrique: 'activations', cible: 'schar', niveau: 'ecriture' }, { rubrique: 'activations', cible: 'marque-b', niveau: 'ecriture' }])])))[0].n;
+vrai(nb === 2, 'acces_definir : seules les différences sont écrites (1 modification, 1 suppression)');
+vrai((await q(`select count(*)::int n from public.journal where section = 'acces'`))[0].n === jAvant + 2, 'journal : 2 lignes pour 2 différences');
+const jd = await q(`select qui, action, details from public.journal where section = 'acces' order by id desc limit 2`);
+vrai(jd.every(j => j.qui === 'admin@test.fr') && jd.some(j => j.action === 'modification' && j.details.email === 'schar@test.fr' && j.details.cible === 'marque-b' && j.details.niveau === 'ecriture') && jd.some(j => j.action === 'suppression' && j.details.rubrique === 'tableau'), 'journal : qui, quoi, sur quelle ligne');
+vrai((await erreur('admin@test.fr', () => q(`select public.acces_definir('schar@test.fr', '[{"rubrique":"acces","niveau":"ecriture"}]')`))) !== null, 'rubrique « acces » refusée');
+vrai((await erreur('admin@test.fr', () => q(`select public.acces_definir('schar@test.fr', '[{"rubrique":"exposants","niveau":"admin"}]')`))) !== null, 'niveau inconnu refusé');
+vrai((await erreur('admin@test.fr', () => q(`select public.acces_definir('inconnu@test.fr', '[]')`))) !== null, 'acces_definir : personne inconnue refusée');
+vrai((await erreur('admin@test.fr', () => q(`insert into public.acces (email, rubrique, niveau) values ('schar@test.fr', 'activations', 'lecture')`))) === null, 'accès à toute la rubrique en plus des cibles : accepté');
+vrai((await erreur('admin@test.fr', () => q(`insert into public.acces (email, rubrique, niveau) values ('schar@test.fr', 'activations', 'lecture')`))) !== null, 'unicité (email, rubrique, cible vide)');
+vrai((await erreur('admin@test.fr', () => q(`insert into public.acces (email, rubrique, cible, niveau) values ('schar@test.fr', 'activations', 'SCHAR', 'lecture')`))) !== null, 'unicité (email, rubrique, cible)');
+
+// Désactiver
+n = await comme('admin@test.fr', () => db.query(`update public.membres set actif = false where email = 'equipe@test.fr'`));
+vrai(n.affectedRows === 1, 'l\'admin désactive une personne');
+vrai((await ma('equipe@test.fr')).length === 0 && await peut('equipe@test.fr', 'exposants') === false && !(await ea18('equipe@test.fr')), 'désactivé : plus aucun accès');
+vrai((await comme('equipe@test.fr', () => q(`select * from public.exposants`))).length === 0, 'désactivé : ne lit plus les exposants');
+vrai((await q(`select count(*)::int n from public.acces where email = 'equipe@test.fr'`))[0].n === 1, 'désactivé : la grille est conservée');
+let [hq] = await q(`select public.hook_avant_creation_compte('{"user":{"email":"equipe@test.fr"}}') r`);
+vrai(hq.r.error, 'désactivé : ne peut plus créer de compte');
+[hq] = await q(`select public.hook_avant_creation_compte('{"user":{"email":"Vide@test.fr"}}') r`);
+vrai(JSON.stringify(hq.r) === '{}', 'hook : un membre actif, même sans accès, peut créer son compte');
+await comme('admin@test.fr', () => q(`update public.membres set actif = true where email = 'equipe@test.fr'`));
+vrai(await peut('equipe@test.fr', 'exposants', 'ecriture') === true, 'réactivé : les accès reviennent');
+vrai((await q(`select count(*)::int n from public.journal where section = 'membres' and action = 'modification' and details->>'email' = 'equipe@test.fr' and details ? 'actif'`))[0].n === 2, 'journal : désactivation et réactivation');
+
+// Journal : les lignes du QG réservées à l'admin complet
+vrai((await comme('comite@test.fr', () => q(`select * from public.journal where section in ('membres', 'acces')`))).length === 0, 'le comité ne lit pas le journal des accès');
+vrai((await comme('comite@test.fr', () => q(`select * from public.journal where section = 'exposants'`))).length > 0, 'le comité lit toujours le journal des exposants');
+vrai((await comme('admin@test.fr', () => q(`select * from public.journal where section in ('membres', 'acces')`))).length > 0, 'l\'admin lit le journal des accès');
+vrai((await erreur('admin@test.fr', () => q(`delete from public.journal`))) !== null, 'personne n\'efface le journal par l\'API');
+
+// Schéma interne : seulement peut et mes_acces
+vrai((await erreur('comite@test.fr', () => q(`select prive.fiche_json($1)`, [FA.id]))) !== null, 'fiche_json reste fermée aux comptes connectés');
+vrai((await comme('vide@test.fr', () => q(`select droits.peut('exposants') p`)))[0].p === false, 'droits.peut ne donne rien de plus');
+vrai((await erreur('vide@test.fr', () => q(`select droits.journaliser()`))) !== null, 'la fonction du journal n\'est pas appelable directement');
+
+// Suppression d'un membre : ses accès partent, l'historique reste
+await q(`delete from public.membres where email = 'schar@test.fr'`);
+vrai((await q(`select count(*)::int n from public.acces where email = 'schar@test.fr'`))[0].n === 0, 'suppression d\'un membre : ses accès sont retirés');
+vrai((await q(`select count(*)::int n from public.journal where details->>'email' = 'schar@test.fr'`))[0].n > 3, 'suppression d\'un membre : l\'historique reste');
 
 console.log(`\nRésultat : ${ok} OK, ${ko} échec(s)`);
 process.exit(ko ? 1 : 0);
