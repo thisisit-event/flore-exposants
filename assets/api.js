@@ -53,7 +53,7 @@
         if (s) {
           var depuis = Number(lireLocal(CLE_DEPUIS) || 0);
           if (!depuis) ecrireLocal(CLE_DEPUIS, String(Date.now()));
-          else if (Date.now() - depuis > TRENTE_JOURS) { await client.auth.signOut(); ecrireLocal(CLE_DEPUIS, null); return null; }
+          else if (Date.now() - depuis > TRENTE_JOURS) { await client.auth.signOut({ scope: 'local' }); ecrireLocal(CLE_DEPUIS, null); return null; }
         }
         return s;
       },
@@ -70,7 +70,7 @@
         ecrireLocal(CLE_DEPUIS, String(Date.now()));
         return r.data.session;
       },
-      deconnexion: async function () { await client.auth.signOut(); ecrireLocal(CLE_DEPUIS, null); },
+      deconnexion: async function () { await client.auth.signOut({ scope: 'local' }); ecrireLocal(CLE_DEPUIS, null); },
       rpc: rpc,
       lire: function () { return rpc('espace_lire'); },
       enregistrer: function (section, donnees) { return rpc('espace_enregistrer', { p_section: section, p_donnees: donnees }); },
