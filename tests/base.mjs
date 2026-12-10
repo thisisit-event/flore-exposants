@@ -623,6 +623,113 @@ vrai(je.length === 3 && je[1].qui === 'planw@test.fr' && je[1].details.apres_exp
 vrai((await q(`select maj_par from public.emplacements where num = 'B01'`))[0].maj_par === 'planw@test.fr', 'emplacement : auteur de la dernière modification');
 vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'emplacements'`))[0].n === 1, 'temps réel : emplacements publié');
 
+console.log('\n20 bis. QG : implantation en vigueur (ImplantCAD, source unique du plan)');
+{
+  vrai((await q(`select has_table_privilege('anon', 'public.implantation', 'select') a`))[0].a === false, 'anon : aucun droit sur l\'implantation');
+  vrai((await q(`select has_function_privilege('anon', 'public.implantation_publier(jsonb, jsonb, boolean, jsonb)', 'execute') p`))[0].p === false, 'anon ne peut pas publier le plan');
+  vrai((await q(`select has_function_privilege('anon', 'droits.implantation_voulu(jsonb)', 'execute') p`))[0].p === false, 'anon n\'exécute pas droits.implantation_voulu');
+  // État de départ : B01 libre, B02 retiré (structure A), L01 libre (section 20)
+  const st = (n, x, y, o = {}) => ({ hall: 'B', type: 'exposant', libelle: '3 × 3', largeur: 3, profondeur: 3, surface: 9, eau: false, kw: 0.9, x, y, rotation: 0, ...o });
+  const plan = (rev, objets = [{ id: 'o1', type: 'rect', layer: 'stands', num: 'B01' }]) => ({ projet: 'ptest01', nom: 'Plan de test', rev, indice: 'J', site: { w: 100, h: 80 }, calques: [{ id: 'stands' }], objets });
+  const publier = (email, p, e, simu = false) => comme(email, () => q(`select public.implantation_publier($1, $2, $3) b`, [JSON.stringify(p), JSON.stringify(e), simu])).then(r => r[0].b);
+  const E1 = { B01: st('B01', 10, 10), L01: st('L01', 0, 0, { hall: 'A', type: 'loge', libelle: 'Loge', largeur: 2.5, profondeur: 4, surface: 10, kw: null }), 'B-77': st('B-77', 20, 10), 'b-78': st('b-78', 23, 10, { hall: 'Z', type: 'inconnu', phase: 'P2' }), 'pas valide!': st('x', 0, 0) };
+  vrai(!!(await erreur('plan@test.fr', () => q(`select public.implantation_publier($1, $2)`, [JSON.stringify(plan(1)), JSON.stringify(E1)]))), 'plan en lecture : publication refusée');
+  vrai(!!(await erreur('equipe@test.fr', () => q(`select public.implantation_publier($1, $2)`, [JSON.stringify(plan(1)), JSON.stringify(E1)]))), 'exposants en écriture sans le plan : publication refusée');
+  vrai(!!(await erreur(null, () => q(`select public.implantation_publier($1, $2)`, [JSON.stringify(plan(1)), JSON.stringify(E1)]))), 'anon : publication refusée');
+  const nbAvant = (await q(`select count(*)::int n from public.emplacements`))[0].n;
+  let b = await publier('planw@test.fr', plan(1), E1, true);
+  vrai(b.simulation === true && b.ajouts.join() === 'B-77,B-78' && b.maj.join() === 'B01,L01' && b.invalides.join() === 'pas valide!', 'simulation : ajouts, mises à jour et numéros invalides annoncés');
+  vrai((await q(`select count(*)::int n from public.emplacements`))[0].n === nbAvant && (await q(`select count(*)::int n from public.implantation`))[0].n === 0, 'simulation : rien n\'est écrit');
+  b = await publier('planw@test.fr', plan(1), E1);
+  const em = async (num) => (await q(`select * from public.emplacements where num = $1`, [num]))[0];
+  vrai(b.ajouts.length === 2 && (await em('B-78')).hall === 'autre' && (await em('B-78')).type === 'autre' && (await em('B-78')).phase === 'P2', 'publication : nouveaux emplacements créés, valeurs hors liste ramenées à « autre »');
+  vrai(Number((await em('B01')).x) === 10 && (await em('B01')).indice === 'J', 'publication : géométrie et indice reportés');
+  const [im] = await q(`select projet, rev, indice, publie_par, jsonb_array_length(objets) n, bilan from public.implantation`);
+  vrai(im.projet === 'ptest01' && im.rev === 1 && im.n === 1 && im.publie_par === 'planw@test.fr' && im.bilan.ajouts.length === 2, 'implantation : plan en vigueur enregistré avec son auteur et son bilan');
+  // Attribution, puis le stand bouge et grandit dans ImplantCAD : la structure et le statut restent
+  await comme('planw@test.fr', () => q(`update public.emplacements set exposant_id = $1, statut = 'attribue' where num = 'B-77'`, [A.id]));
+  b = await publier('planw@test.fr', plan(2), { ...E1, 'B-77': st('B-77', 30, 12, { largeur: 6, surface: 18 }) });
+  let e77 = await em('B-77');
+  vrai(e77.exposant_id === A.id && e77.statut === 'attribue' && Number(e77.x) === 30 && Number(e77.largeur) === 6, 'déplacé et agrandi : structure et statut gardés, géométrie à jour');
+  // Stand supprimé dans ImplantCAD : B-77 (attribué) signalé, B-78 (libre) retiré
+  const E2 = { B01: E1.B01, L01: E1.L01 };
+  b = await publier('planw@test.fr', plan(3), E2);
+  e77 = await em('B-77');
+  vrai(b.hors_plan.length === 1 && b.hors_plan[0].num === 'B-77' && b.hors_plan[0].nouveau === true && b.retires.join() === 'B-78', 'bilan : stand attribué supprimé signalé, stand libre retiré');
+  vrai(e77.hors_plan === true && e77.exposant_id === A.id && e77.statut === 'attribue' && !!e77.hors_plan_le, 'hors plan : la structure, le statut et la date sont gardés (rien n\'est effacé)');
+  vrai((await q(`select numero_emplacement n from public.exposants where id = $1`, [A.id]))[0].n === 'B-77', 'hors plan : le numéro reste sur la fiche de la structure');
+  vrai((await em('B-78')).statut === 'retire', 'emplacement libre absent du plan : statut « retire », ligne gardée');
+  b = await publier('planw@test.fr', plan(3), E2, true);
+  vrai(b.hors_plan.length === 1 && b.hors_plan[0].nouveau === false && b.retires.length === 0, 'republication : le stand hors plan reste signalé, rien d\'autre ne bouge');
+  vrai(!!(await erreur('planw@test.fr', () => q(`select public.implantation_publier($1, $2)`, [JSON.stringify(plan(2)), JSON.stringify(E2)]))), 'révision plus ancienne que celle publiée : refusée');
+  // Le stand revient dans le plan : il n'est plus hors plan
+  b = await publier('planw@test.fr', plan(4), E1);
+  e77 = await em('B-77');
+  vrai(e77.hors_plan === false && e77.hors_plan_le === null && e77.statut === 'attribue' && b.revenus.includes('B-77') && b.revenus.includes('B-78'), 'stand revenu : plus hors plan, structure gardée ; stand retiré revenu');
+  vrai((await em('B-78')).statut === 'libre', 'stand retiré revenu sans structure : statut « libre »');
+  // Hors plan puis libéré : passe en « retire »
+  await publier('planw@test.fr', plan(5), E2);
+  await comme('planw@test.fr', () => q(`update public.emplacements set exposant_id = null where num = 'B-77'`));
+  e77 = await em('B-77');
+  vrai(e77.statut === 'retire' && e77.hors_plan === false && (await q(`select numero_emplacement n from public.exposants where id = $1`, [A.id]))[0].n === null, 'stand hors plan libéré : statut « retire », numéro effacé de la fiche');
+  // Changer de plan en vigueur (autre projet) : accepté
+  b = await publier('planw@test.fr', { ...plan(1), projet: 'pautre2' }, E2);
+  vrai((await q(`select projet, rev from public.implantation`))[0].projet === 'pautre2', 'autre projet désigné comme plan en vigueur : accepté');
+  vrai((await q(`select count(*)::int n from public.implantation`))[0].n === 1 && !!(await erreur('admin@test.fr', () => q(`insert into public.implantation (id, projet) values ('autre', 'x')`))), 'une seule ligne de plan en vigueur');
+  // Lecture
+  const lit = async (email) => (await comme(email, () => q(`select projet from public.implantation`))).length;
+  vrai(await lit('plan@test.fr') === 1 && await lit('tech@test.fr') === 1 && await lit('comite@test.fr') === 1, 'lecture : plan, technique (Scène 3D) et exposants');
+  vrai(await lit('vide@test.fr') === 0 && await lit('art@test.fr') === 0, 'lecture : rien sans accès ni pour les artistes');
+  vrai((await comme('plan@test.fr', () => q(`update public.implantation set nom = 'x' returning id`))).length === 0, 'plan en lecture : implantation non modifiable');
+  vrai((await comme('planw@test.fr', () => q(`delete from public.implantation returning id`))).length === 0, 'suppression de l\'implantation : admin complet seulement');
+  // Clé secrète (scripts de Claude) : publication possible
+  await db.exec('begin'); await db.exec('set local role service_role');
+  let okService = true; try { await db.query(`select public.implantation_publier($1, $2, true)`, [JSON.stringify(plan(9)), JSON.stringify(E2)]); } catch (e) { okService = false; }
+  await db.exec('rollback');
+  vrai(okService, 'clé secrète : publication possible');
+  const jl = await q(`select qui, details from public.journal where section = 'implantation' order by id`);
+  vrai(jl.length >= 6 && jl[0].qui === 'planw@test.fr' && jl[0].details.rev === 1 && !('objets' in jl[0].details && Array.isArray(jl[0].details.objets)), 'journal : une ligne par publication, sans les objets');
+  vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'implantation'`))[0].n === 1, 'temps réel : implantation publiée');
+  // Zones d'accès (accréditations) : même source que les emplacements
+  vrai((await q(`select has_table_privilege('anon', 'public.zones', 'select') a`))[0].a === false, 'anon : aucun droit sur les zones d\'accès');
+  vrai((await q(`select string_agg(code, ',' order by ordre) c from public.zones`))[0].c === 'public,backstage,scene,montage', 'zones : les 4 codes de base (public, backstage, scene, montage)');
+  const carre = (x, y, c = 5) => [{ pts: [[x, y], [x + c, y], [x + c, y + c], [x, y + c]] }];
+  const Z1 = [{ code: 'public', geometrie: carre(0, 0), surface: 25 }, { code: 'Backstage', geometrie: carre(40, 0, 3) },
+    { code: 'vip', libelle: 'Espace invités', couleur: '#123456', geometrie: carre(60, 0) }, { code: 'Pas valide!', geometrie: carre(0, 0) }];
+  const publierZ = (p, z, simu = false) => comme('planw@test.fr', () => q(`select public.implantation_publier($1, $2, $3, $4) b`, [JSON.stringify(p), JSON.stringify(E2), simu, JSON.stringify(z)])).then(r => r[0].b);
+  const zon = async () => Object.fromEntries((await q(`select code, libelle, couleur, geometrie, surface from public.zones`)).map(r => [r.code, r]));
+  b = await publierZ({ ...plan(2), projet: 'pautre2' }, Z1, true);
+  vrai(b.zones.join() === 'backstage,public,vip' && (await zon()).public.geometrie.length === 0, 'zones : simulation annoncée, rien n\'est écrit');
+  b = await publierZ({ ...plan(2), projet: 'pautre2' }, Z1);
+  let zz = await zon();
+  vrai(zz.public.geometrie[0].pts.length === 4 && Number(zz.public.surface) === 25 && zz.backstage.geometrie.length === 1, 'zones : géométrie publiée depuis ImplantCAD, code normalisé');
+  vrai(zz.vip && zz.vip.libelle === 'Espace invités' && zz.vip.couleur === '#123456' && !zz['pas valide!'], 'zones : nouveau code ajouté avec son libellé, code invalide écarté');
+  await comme('planw@test.fr', () => q(`update public.zones set libelle = 'Public (tout le site)' where code = 'public'`));
+  b = await publierZ({ ...plan(3), projet: 'pautre2' }, [{ code: 'public', libelle: 'Autre', geometrie: carre(1, 1) }]);
+  zz = await zon();
+  vrai(zz.public.libelle === 'Public (tout le site)' && zz.public.geometrie[0].pts[0][0] === 1, 'zones : le libellé du QG est gardé, la géométrie suit le plan');
+  vrai(b.zones_vides.join() === 'backstage,vip' && zz.vip.geometrie.length === 0 && zz.backstage.libelle === 'Backstage et loges', 'zones : une zone plus dessinée garde sa ligne, géométrie vidée');
+  await publier('planw@test.fr', { ...plan(4), projet: 'pautre2' }, E2);
+  vrai((await zon()).public.geometrie.length === 1, 'zones : publication sans zones (ancien appel), zones inchangées');
+  vrai(!!(await erreur('planw@test.fr', () => q(`select public.implantation_publier($1, $2, false, '{"code": "x"}')`, [JSON.stringify({ ...plan(5), projet: 'pautre2' }), JSON.stringify(E2)]))), 'zones : liste invalide refusée');
+  await q(`insert into public.membres (email, nom) values ('invit@test.fr', 'Invitations') on conflict do nothing`);
+  await q(`insert into public.acces (email, rubrique, cible, niveau) values ('invit@test.fr', 'invitations', null, 'lecture')`);
+  const litZ = async (email) => (await comme(email, () => q(`select code from public.zones`))).length;
+  vrai(await litZ('invit@test.fr') === 5 && await litZ('plan@test.fr') === 5 && await litZ('tech@test.fr') === 5, 'zones : lisibles par plan, invitations et technique');
+  vrai(await litZ('vide@test.fr') === 0 && await litZ('art@test.fr') === 0, 'zones : invisibles sans accès');
+  vrai(!!(await erreur('invit@test.fr', () => q(`insert into public.zones (code, libelle) values ('presse', 'Presse')`))), 'zones : invitations en lecture ne crée pas de zone');
+  await comme('planw@test.fr', () => q(`insert into public.zones (code, libelle, couleur) values ('presse', 'Presse', '#2E7FB8')`));
+  vrai((await q(`select maj_par from public.zones where code = 'presse'`))[0].maj_par === 'planw@test.fr', 'zones : ajout d\'un code par le plan en écriture, auteur noté');
+  vrai(!!(await erreur('planw@test.fr', () => q(`insert into public.zones (code, libelle) values ('Mauvais Code', 'x')`))), 'zones : code stable en minuscules exigé');
+  vrai((await comme('planw@test.fr', () => q(`delete from public.zones where code = 'presse' returning code`))).length === 0, 'zones : suppression réservée à l\'admin complet');
+  vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'zones'`))[0].n === 1, 'temps réel : zones publiées');
+  await db.exec(`delete from public.zones where code in ('presse', 'vip'); update public.zones set geometrie = '[]', surface = null, libelle = 'Public' where code = 'public'`);
+  await q(`delete from public.acces where email = 'invit@test.fr'`);
+  // Retour à l'état de la section 20 pour la suite
+  await q(`delete from public.emplacements where num in ('B-77', 'B-78')`);
+  await q(`update public.emplacements set x = null, y = null, indice = 'H' where num in ('B01', 'L01')`);
+}
+
 // --- Clé secrète (service_role) : lecture et écriture directes, anon toujours fermé ---
 async function commeService(fn) { await db.exec('begin'); try { await db.exec('set local role service_role'); const r = await fn(); await db.exec('rollback'); return r; } catch (e) { await db.exec('rollback'); throw e; } }
 vrai((await commeService(() => q(`select count(*)::int n from public.outils`)))[0].n >= 0, 'clé secrète : lecture des outils');
