@@ -619,5 +619,12 @@ vrai(je.length === 3 && je[1].qui === 'planw@test.fr' && je[1].details.apres_exp
 vrai((await q(`select maj_par from public.emplacements where num = 'B01'`))[0].maj_par === 'planw@test.fr', 'emplacement : auteur de la dernière modification');
 vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'emplacements'`))[0].n === 1, 'temps réel : emplacements publié');
 
+// --- Clé secrète (service_role) : lecture et écriture directes, anon toujours fermé ---
+async function commeService(fn) { await db.exec('begin'); try { await db.exec('set local role service_role'); const r = await fn(); await db.exec('rollback'); return r; } catch (e) { await db.exec('rollback'); throw e; } }
+vrai((await commeService(() => q(`select count(*)::int n from public.outils`)))[0].n >= 0, 'clé secrète : lecture des outils');
+vrai((await commeService(() => q(`update public.parametres set annonce = annonce returning id`))).length >= 0, 'clé secrète : écriture des paramètres');
+vrai((await commeService(() => q(`select count(*)::int n from public.exposants`)))[0].n === (await q(`select count(*)::int n from public.exposants`))[0].n, 'clé secrète : voit toutes les structures (passe la RLS)');
+vrai(!!(await erreur(null, () => q(`select id from public.outils limit 1`))), 'anon : toujours aucun droit sur les outils');
+
 console.log(`\nRésultat : ${ok} OK, ${ko} échec(s)`);
 process.exit(ko ? 1 : 0);
