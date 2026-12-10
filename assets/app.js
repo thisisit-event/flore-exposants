@@ -83,7 +83,7 @@
     if (/Token has expired or is invalid|invalid.*otp|otp.*(expired|invalid)/i.test(m)) return 'Ce code est incorrect ou a expiré. Vérifiez-le ou demandez-en un nouveau.';
     if (/JWT|session.*(missing|expired)|refresh token/i.test(m)) return 'Votre session a expiré. Reconnectez-vous.';
     if (/fetch|network|load failed/i.test(m)) return 'Connexion impossible. Vérifiez votre réseau et réessayez.';
-    if (/[àâéèêëîïôûùçœ]|\b(Vous|Votre|Cette|Chaque|Choisissez|Deux|Liste|Section|Trop|Un texte|Une de|Ce fichier|Format|Envoi|Connexion)\b/.test(m)) return m;
+    if (/[àâéèêëîïôûùçœ]|\b(Vous|Votre|Cette|Chaque|Choisissez|Deux|Liste|Section|Trop|Un texte|Une de|Ce fichier|Format|Envoi|Connexion|Le SIRET)\b/.test(m)) return m;
     return 'Une erreur est survenue. Réessayez, ou écrivez-nous à ' + C.contact + '.';
   }
 
@@ -424,7 +424,7 @@
       { cle: 'options', jour: d2, titre: 'Options et stand définitif', quand: jourLong(d2, true), passee: auj > d2,
         texte: 'Vos options et votre stand sont figés ce jour-là. La facture des options suit.' },
       { cle: 'fiche', jour: d3, titre: 'Dernier jour pour votre fiche', quand: jourLong(d3, true), passee: auj > d3,
-        texte: 'Vous modifiez votre fiche jusqu\'à ce jour inclus. Ensuite, elle passe en lecture seule : écrivez-nous dans Mes demandes pour tout changement.' }
+        texte: 'Vous modifiez votre fiche jusqu\'à ce jour inclus. Ensuite, elle passe en lecture seule : écrivez-nous dans Mes messages pour tout changement.' }
     ];
     var prochaine = liste.find(function (x) { return !x.passee; }) || null;
     return { liste: liste, prochaine: prochaine, auj: auj };
@@ -460,7 +460,7 @@
     // Facturation : seulement ce qui sert à facturer (la forme juridique est facultative)
     [['responsable', 'Prénom et nom du responsable'], ['telephone', 'Téléphone'], ['email', 'E-mail de contact'], ['raison_sociale', 'Raison sociale'],
      ['siret', 'SIRET'], ['adresse_facturation', 'Adresse de facturation'], ['ville', 'Code postal et ville']]
-      .forEach(function (c) { req('coordonnees', c[1], plein(e[c[0]])); });
+      .forEach(function (c) { req('coordonnees', c[1], c[0] === 'siret' ? /^\d{14}$/.test(String(e.siret || '').replace(/\s/g, '')) : plein(e[c[0]])); });
 
     parQuestions('stand');
 
@@ -912,7 +912,7 @@
     else if (e.facture_ticket === 'envoyee') phrase = 'Votre devis vous a été envoyé par e-mail : son règlement par virement confirme votre place.';
     else if (D.auj >= (p.date_paiement_emplacement || '2027-01-01')) phrase = 'Le paiement de l\'emplacement est ouvert : votre devis arrive par e-mail, son règlement par virement confirme votre place.';
     else phrase = 'Votre place est confirmée par le paiement de l\'emplacement (' + prix(p.prix_ticket_ht || 99) + ' HT), à partir du ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + ', sur devis, par virement.';
-    var suite = figee ? 'Votre fiche est figée depuis le ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' : pour toute modification, écrivez-nous dans Mes demandes.'
+    var suite = figee ? 'Votre fiche est figée depuis le ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' : pour toute modification, écrivez-nous dans Mes messages.'
       : (b.complet ? 'Toutes les informations obligatoires sont là. ' : 'Il manque ' + pluriel(b.nbManque, 'information') + ' obligatoire' + (b.nbManque > 1 ? 's' : '') + '. ')
         + 'Votre dossier s\'enregistre au fur et à mesure, il n\'y a rien à envoyer : complétez-le dans l\'ordre que vous voulez jusqu\'au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' inclus.';
 
@@ -1571,6 +1571,8 @@
     };
     var siretEl = c('siret', { requis: true, label: 'SIRET', max: 20, inputmode: 'numeric', classe: 'champ-siret', apres: majSiret });
     siretEl.appendChild(avisSiret); majSiret(m.siret);
+    // Seuls les chiffres (et les espaces de lecture) entrent dans le SIRET
+    (function (i) { if (i) i.addEventListener('input', function () { var v = i.value.replace(/[^\d ]/g, ''); if (v !== i.value) { i.value = v; m.siret = v; majSiret(v); } }); })(siretEl.querySelector('input'));
     var rempli = h('div', { 'aria-live': 'polite' });
     var recherche = rechercheEntreprise(function (x) {
       ['raison_sociale', 'siret', 'adresse_facturation', 'tva_intra'].forEach(function (k) { if (x[k]) { m[k] = x[k]; if (champs[k]) champs[k].value = x[k]; } });
@@ -1606,6 +1608,10 @@
       barreEnregistrer('Enregistrer mon profil', function () {
         var d = copie(m);
         d.siret = String(d.siret || '').replace(/\s/g, '');
+        if (d.siret && !(/^\d{14}$/.test(d.siret) && siretValide(d.siret))) {
+          var i = siretEl.querySelector('input'); if (i) i.focus();
+          throw new Error(/^\d{14}$/.test(d.siret) ? 'Ce SIRET semble incorrect : vérifiez les 14 chiffres sur votre Kbis.' : 'Le SIRET compte 14 chiffres : vous en avez saisi ' + d.siret.replace(/\D/g, '').length + '.');
+        }
         d.tva_intra = String(d.tva_intra || '').replace(/\s/g, '').toUpperCase();
         return sauverSection('identite', d);
       }, 'coordonnees')
@@ -2078,7 +2084,7 @@
     });
     var liste = f.demandes || [];
     return h('div', { class: 'pile' },
-      entetePage('Toujours ouvert', 'Mes demandes', 'Une question, une modification après le ' + jourLong(f.parametres.date_fiche_figee || '2027-03-31') + ' ? Écrivez-nous ici, nous vous répondons sur cette page.'),
+      entetePage('Toujours ouvert', 'Mes messages', 'Une question, une modification après le ' + jourLong(f.parametres.date_fiche_figee || '2027-03-31') + ' ? Écrivez-nous ici, nous vous répondons sur cette page.'),
       etat.apercu ? null : carte('Poser une question ou faire une demande', [
         h('div', { class: 'champ' }, h('label', { for: id, class: 'sr', text: 'Votre demande' }), zone),
         h('div', { class: 'actions' }, bouton), msg]),
@@ -2105,7 +2111,7 @@
       carte('Les règles de vente', h('ol', { class: 'regles' }, REGLES.map(function (r) { return h('li', { text: r }); }))),
       p.cgv_url ? carte('Conditions générales de vente', h('p', null, h('a', { href: p.cgv_url, target: '_blank', rel: 'noopener', text: 'Lire les conditions générales de vente exposant' })))
         : texteCgv() ? null : carte('Conditions générales de vente', h('p', { class: 'discret', text: 'Les conditions générales de vente exposant seront disponibles ici prochainement.' })),
-      carte('Nous contacter', h('p', null, 'Écrivez-nous à ', h('a', { href: 'mailto:' + C.contact, text: C.contact }), ', ou passez par ', h('a', { href: '#/demandes', text: 'Mes demandes' }), '.'))
+      carte('Nous contacter', h('p', null, 'Écrivez-nous à ', h('a', { href: 'mailto:' + C.contact, text: C.contact }), ', ou passez par ', h('a', { href: '#/demandes', text: 'Mes messages' }), '.'))
     );
   }
 

@@ -1407,7 +1407,7 @@ await dates(-30, -10, -1);
 sf = (await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f;
 vrai(sf.fiche_figee === true && sf.verrouille === true, 'date 3 passée : la fiche est figée');
 m = await erreur('a@test.fr', () => q(`select public.espace_enregistrer('logistique', '{"tel_jour_j":"1"}')`));
-vrai(m && /figée depuis le \d+/.test(m) && m.includes('Mes demandes'), 'date 3 passée : modification refusée avec un message clair');
+vrai(m && /figée depuis le \d+/.test(m) && m.includes('Mes messages'), 'date 3 passée : modification refusée avec un message clair');
 vrai(!!(await erreur('a@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('exposants', $1)`, [`${A.id}/photo/apres.jpg`]))), 'date 3 passée : envoi de fichier refusé');
 vrai((await erreur('a@test.fr', () => q(`select public.espace_demande('Je dois changer de véhicule.')`))) === null, 'date 3 passée : la boîte Messages reste ouverte');
 vrai((await erreur('equipe@test.fr', () => q(`select public.admin_enregistrer($1, 'logistique', '{"tel_jour_j":"0633333333"}')`, [A.id]))) === null, 'date 3 passée : le comité en écriture modifie encore');
@@ -2046,6 +2046,10 @@ console.log('\nAdresses de connexion gérées par l\'exposant');
   vrai((await comme('admin@test.fr', () => db.query(`update public.exposants set emails_acces = array['acces1@test.fr','collegue.deux@test.fr','trois@test.fr'] where id = $1`, [X.id]))).affectedRows === 1, 'l\'admin modifie toujours les adresses directement');
   await db.exec(`delete from public.exposants where slug in ('test-acces', 'test-ferme')`);
 }
+
+console.log('\nLibellé « Mes messages » dans les fonctions (20261211010000)');
+vrai((await q(`select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'prive', 'droits') and p.prosrc like '%Mes demandes%'`))[0].n === 0, 'aucune fonction ne parle encore de « Mes demandes »');
+vrai((await q(`select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'prive', 'droits') and p.prosrc like '%Mes messages%'`))[0].n >= 3, 'les messages d\'erreur renvoient vers « Mes messages »');
 
 const verifAnon = await q(fs.readFileSync(new URL('../scripts/verifier-anon.sql', import.meta.url), 'utf8'));
 vrai(verifAnon.length === 0, 'scripts/verifier-anon.sql : aucune ligne' + (verifAnon.length ? ' (' + verifAnon.map(x => x.type + ' ' + x.objet).join(' ; ') + ')' : ''));

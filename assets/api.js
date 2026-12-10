@@ -130,7 +130,7 @@
             var msg = 'L\'envoi a échoué. Réessayez.';
             if (xhr.status === 413 || /size|large/i.test(xhr.responseText)) msg = 'Ce fichier dépasse 10 Mo. Envoyez une version plus légère ou une photo de chaque page.';
             else if (/mime|type/i.test(xhr.responseText)) msg = 'Format non accepté. Envoyez un PDF ou une photo (JPG, PNG ou HEIC).';
-            else if (xhr.status === 403 || xhr.status === 400) msg = 'Envoi refusé. Si votre fiche est figée, écrivez-nous dans Mes demandes.';
+            else if (xhr.status === 403 || xhr.status === 400) msg = 'Envoi refusé. Si votre fiche est figée, écrivez-nous dans Mes messages.';
             ko(new Error(msg));
           };
           xhr.onerror = function () { ko(new Error('Connexion interrompue. Vérifiez votre réseau et réessayez.')); };
@@ -244,10 +244,10 @@
     var attendre = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     var uuid = function () { return 'x' + Math.random().toString(36).slice(2) + Date.now().toString(36); };
 
-    function verrou() { if (fiche.fiche_figee) throw new Error('Votre fiche est figée depuis le 31 mars : pour toute modification, écrivez-nous dans Mes demandes.'); }
+    function verrou() { if (fiche.fiche_figee) throw new Error('Votre fiche est figée depuis le 31 mars : pour toute modification, écrivez-nous dans Mes messages.'); }
     function verrouStand(section, d) {
       if (fiche.options_figees && (section === 'options' || (section === 'dossier' && d.section === 'stand'))) {
-        throw new Error('Vos options et votre stand sont figés depuis le 15 mars : pour tout changement, écrivez-nous dans Mes demandes.');
+        throw new Error('Vos options et votre stand sont figés depuis le 15 mars : pour tout changement, écrivez-nous dans Mes messages.');
       }
     }
     // Contenu public de la fiche, comparé à l'instantané publié
@@ -309,13 +309,13 @@
         if (!/^[a-z0-9._%+'-]+@[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/.test(v) || /\.\./.test(v)) throw new Error('Cette adresse e-mail n\'est pas valide. Vérifiez-la, par exemple prenom@exemple.fr.');
         if (l.indexOf(v) >= 0) throw new Error('Cette adresse a déjà accès à votre espace.');
         if (l.length >= 3) throw new Error('Votre espace compte déjà 3 adresses, le maximum. Retirez-en une pour en ajouter une autre.');
-        if (/@flore-festival\.fr$/.test(v)) throw new Error('Cette adresse ne peut pas être ajoutée. Pour toute question, écrivez-nous dans Mes demandes.');
+        if (/@flore-festival\.fr$/.test(v)) throw new Error('Cette adresse ne peut pas être ajoutée. Pour toute question, écrivez-nous dans Mes messages.');
         l.push(v); return { fiche: copie(fiche) };
       },
       retirerAcces: async function (email) {
         await attendre(250);
         var v = String(email || '').replace(/\s/g, '').toLowerCase(), l = fiche.exposant.emails_acces;
-        if (v === 'demo@exemple.fr') throw new Error('Vous ne pouvez pas retirer votre propre adresse. Demandez à un collègue de le faire, ou écrivez-nous dans Mes demandes.');
+        if (v === 'demo@exemple.fr') throw new Error('Vous ne pouvez pas retirer votre propre adresse. Demandez à un collègue de le faire, ou écrivez-nous dans Mes messages.');
         if (l.indexOf(v) < 0) throw new Error('Cette adresse n\'a pas accès à votre espace.');
         fiche.exposant.emails_acces = l.filter(function (x) { return x !== v; }); return { fiche: copie(fiche) };
       },
