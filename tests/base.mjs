@@ -1604,11 +1604,11 @@ console.log('\nGuide exposant');
   vrai((await comme('admin@test.fr', () => q(`delete from public.guide_exposant where ancre in ('brouillon', 'jardin') returning id`))).length === 2, 'l\'admin complet supprime une section');
   const [form0] = await q(`select formulaire::text f from public.parametres`);
   await q(`update public.parametres set formulaire = '[{"id":"guide_lu","libelle":"J''ai lu le dossier exposant FLORE."}]'::jsonb`);
-  await db.exec('--' + fs.readFileSync(path.join(MIG, '20261211002000_espace_exposant_refonte.sql'), 'utf8').split('-- Le formulaire de l\'édition parle du guide exposant')[1]);
+  await db.exec('--' + fs.readFileSync(path.join(MIG, '20261211005000_espace_exposant_refonte.sql'), 'utf8').split('-- Le formulaire de l\'édition parle du guide exposant')[1]);
   vrai((await q(`select formulaire -> 0 ->> 'libelle' l from public.parametres`))[0].l === 'J\'ai lu le guide exposant FLORE.', 'formulaire : « dossier exposant » devient « guide exposant »');
   // Dégustation : trois engagements insérés juste après la question, une seule fois
   await q(`update public.parametres set formulaire = '[{"id":"degustation","section":"produits","bloc":"vente","type":"oui_non","aide":"ancienne"},{"id":"paiement","section":"produits"}]'::jsonb`);
-  const partieForm = '--' + fs.readFileSync(path.join(MIG, '20261211002000_espace_exposant_refonte.sql'), 'utf8').split('-- Le formulaire de l\'édition parle du guide exposant')[1];
+  const partieForm = '--' + fs.readFileSync(path.join(MIG, '20261211005000_espace_exposant_refonte.sql'), 'utf8').split('-- Le formulaire de l\'édition parle du guide exposant')[1];
   await db.exec(partieForm);
   const ordreDeg = async () => (await q(`select string_agg(f ->> 'id', ',' order by n) l from public.parametres, jsonb_array_elements(formulaire) with ordinality x(f, n)`))[0].l;
   vrai(await ordreDeg() === 'degustation,degustation_pince,degustation_cloche,degustation_froid,paiement', 'dégustation : trois engagements juste après la question');
