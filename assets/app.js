@@ -390,10 +390,11 @@
     { id: 'coordonnees', titre: 'Mon profil', num: 1, groupe: 'dossier' },
     { id: 'stand', titre: 'Mon stand et mes options', court: 'Mon stand', num: 2, groupe: 'dossier' },
     { id: 'produits', titre: 'Mes produits', num: 3, groupe: 'dossier' },
-    { id: 'communication', titre: 'Ma communication', num: 4, groupe: 'dossier' },
-    { id: 'documents', titre: 'Mes documents', num: 5, groupe: 'dossier' },
-    { id: 'logistique', titre: 'Ma logistique', num: 6, groupe: 'dossier' },
-    { id: 'engagements', titre: 'Mes engagements', num: 7, groupe: 'dossier' },
+    { id: 'documents', titre: 'Mes documents', num: 4, groupe: 'dossier' },
+    { id: 'engagements', titre: 'Mes engagements', num: 5, groupe: 'dossier' },
+    { id: 'communication', titre: 'Ma communication', num: 6, groupe: 'dossier' },
+    { id: 'logistique', titre: 'Ma logistique', num: 7, groupe: 'dossier' },
+    { id: 'regles', titre: 'Les règles FLORE', groupe: 'aide' },
     { id: 'guide', titre: 'Guide exposant', groupe: 'aide' },
     { id: 'infos', titre: 'Infos pratiques', groupe: 'aide' },
     { id: 'demandes', titre: 'Mes messages', groupe: 'aide' },
@@ -902,6 +903,7 @@
   function pageAccueil() {
     var f = etat.fiche, e = f.exposant, b = bilan(f);
     var prenom = ((e.responsable || '').trim().split(/\s+/)[0]) || '';
+    if (prenom && prenom === prenom.toUpperCase()) prenom = prenom.toLowerCase().replace(/(^|[-'])(\S)/g, function (m, a, c) { return a + c.toUpperCase(); });
     var p = f.parametres;
     var esp = ESPACES[e.espace];
     var S = placeDe(f), D = lesDates(f);
@@ -913,8 +915,8 @@
     else if (D.auj >= (p.date_paiement_emplacement || '2027-01-01')) phrase = 'Le paiement de l\'emplacement est ouvert : votre facture arrive par e-mail, son règlement par virement confirme votre place.';
     else phrase = 'Votre place est confirmée par le paiement de l\'emplacement (' + prix(p.prix_ticket_ht || 99) + ' HT), à partir du ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + ', sur facture, par virement.';
     var suite = figee ? 'Votre fiche est figée depuis le ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' : pour toute modification, écrivez-nous dans Mes messages.'
-      : (b.complet ? 'Toutes les informations obligatoires sont là. ' : 'Il manque ' + pluriel(b.nbManque, 'information') + ' obligatoire' + (b.nbManque > 1 ? 's' : '') + '. ')
-        + 'Votre dossier s\'enregistre au fur et à mesure, il n\'y a rien à envoyer : complétez-le dans l\'ordre que vous voulez jusqu\'au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' inclus.';
+      : (b.complet ? 'Votre dossier est complet. ' : '')
+        + 'Tout s\'enregistre au fur et à mesure, il n\'y a rien à envoyer. Vous avez jusqu\'au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' inclus.';
 
     var statut = h('section', { class: 'statut statut-' + S.classe, 'aria-labelledby': 't-statut' },
       h('div', { class: 'statut-tete' },
@@ -935,14 +937,30 @@
       return h('li', null, h('a', { href: '#/' + page, text: r.message }));
     }))) : null;
 
-    var grille = h('ol', { class: 'etapes-grille' }, b.etapes.map(function (x) {
+    var ESSENTIEL = ['coordonnees', 'stand', 'produits', 'documents', 'engagements'];
+    var QUAND = { stand: 'Options avant le ' + jourLong(p.date_options_figees || '2027-03-15'),
+      communication: 'Plus tôt vous l\'envoyez, plus tôt on vous annonce', logistique: 'Équipe, véhicule, montage : quand vous savez' };
+    var tuile = function (x) {
       return h('li', null, h('a', { class: 'etape-tuile' + (x.fait ? ' fait' : x.sans ? ' sans' : ''), href: '#/' + x.page },
-        h('span', { class: 'etape-num', text: String(x.num) }),
+        h('span', { class: 'etape-num', text: x.fait ? '\u2713' : String(x.num) }),
         h('span', { class: 'etape-corps' },
           h('b', { text: x.titre }),
-          h('span', { class: 'etape-etat', text: x.sans ? 'Non concerné' : x.fait ? 'Complet' : x.manque.length === 1 ? '1 information manquante' : x.manque.length + ' informations manquantes' }),
-          !x.fait && !x.sans ? h('span', { class: 'etape-manque', text: x.manque.slice(0, 3).map(function (m) { return m.texte; }).join(' · ') + (x.manque.length > 3 ? '…' : '') }) : null)));
-    }));
+          h('span', { class: 'etape-etat', text: x.sans ? 'Non concerné' : x.fait ? 'Complet' : x.manque.length === 1 ? '1 information à compléter' : x.manque.length + ' informations à compléter' }),
+          QUAND[x.page] && !x.fait && !x.sans ? h('span', { class: 'etape-quand', text: QUAND[x.page] }) : null)));
+    };
+    var ess = b.etapes.filter(function (x) { return ESSENTIEL.indexOf(x.page) >= 0; });
+    var ryt = b.etapes.filter(function (x) { return ESSENTIEL.indexOf(x.page) < 0; });
+    var suivante = ess.find(function (x) { return !x.fait && !x.sans; }) || ryt.find(function (x) { return !x.fait && !x.sans; });
+    var prochaine = figee ? null : !suivante ? carte(null, h('p', { class: 'prochaine-ok', text: 'Votre dossier est complet. Vous pouvez encore le modifier jusqu\'au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' inclus.' }))
+      : h('section', { class: 'prochaine', 'aria-labelledby': 't-prochaine' },
+          h('span', { class: 'prochaine-sur', text: ess.indexOf(suivante) >= 0 ? 'Votre prochaine étape' : 'L\'essentiel est fait. Ensuite, à votre rythme' }),
+          h('h2', { id: 't-prochaine', text: suivante.num + '. ' + suivante.titre }),
+          h('p', { class: 'discret', text: suivante.manque.slice(0, 3).map(function (m) { return m.texte; }).join(' · ') + (suivante.manque.length > 3 ? '…' : '') }),
+          h('a', { class: 'bouton bouton-principal', href: '#/' + suivante.page, text: 'Continuer' }));
+    var etapesCarte = carte('Les étapes de votre dossier', h('div', { class: 'pile', style: 'gap:14px' },
+      h('div', { class: 'pile', style: 'gap:8px' }, h('h3', { class: 'etapes-groupe', text: 'L\'essentiel, pour valider votre stand' }), h('ol', { class: 'etapes-grille' }, ess.map(tuile))),
+      ryt.length ? h('div', { class: 'pile', style: 'gap:8px' }, h('h3', { class: 'etapes-groupe', text: 'À votre rythme, jusqu\'au ' + jourLong(p.date_fiche_figee || '2027-03-31') }), h('ol', { class: 'etapes-grille' }, ryt.map(tuile))) : null,
+      h('p', { class: 'discret', text: 'Chaque étape s\'ouvre directement : aucune n\'attend la précédente.' })));
 
     var ress = f.ressources || [];
     return h('div', { class: 'pile' },
@@ -952,8 +970,10 @@
       bandeauVerrou(),
       statut,
       demandesFlore,
+      prochaine,
+      etapesCarte,
+      carte('Les règles FLORE', h('a', { class: 'lien-regles', href: '#/regles' }, h('span', null, h('b', { text: 'Ce qu\'on attend de vous, en questions courtes' }), h('span', { class: 'discret', text: 'Produits, dégustation, cuisson, jour J : tout ce qu\'il faut savoir avant de venir.' })), h('span', { class: 'lien-regles-fleche', 'aria-hidden': 'true', text: '\u2192' }))),
       carteDates(f),
-      carte('Les étapes de votre dossier', [h('p', { class: 'discret', text: 'Chaque étape s\'ouvre directement : aucune n\'attend la précédente.' }), grille]),
       carte('Paiement', blocFactures(f)),
       carte('Votre stand', h('div', { class: 'resume-stand' },
         h('div', null, h('b', { text: esp ? esp.nom : 'Espace à confirmer' }), h('span', { text: esp ? esp.lieu : 'Confirmé par FLORE' })),
@@ -1038,6 +1058,67 @@
       }))) : null);
   }
 
+
+  // ================================================================== Les règles FLORE (questions-réponses, assets/regles.js)
+  function reglesPourMoi() {
+    var esp = etat.fiche && etat.fiche.exposant.espace;
+    return (window.FLORE_REGLES || []).map(function (t) {
+      return { id: t.id, titre: t.titre, questions: t.questions.filter(function (q) { return !q.esp || !esp || q.esp.indexOf(esp) >= 0; }) };
+    }).filter(function (t) { return t.questions.length; });
+  }
+  function cleRegles() { return 'flore-regles-lues-' + etat.fiche.exposant.id; }
+  function reglesLues() { try { return JSON.parse(localStorage.getItem(cleRegles()) || '[]'); } catch (e) { return []; } }
+  var VERDICT = { oui: 'Oui', non: 'Non', si: 'Oui, si', info: 'À noter' };
+  function pageRegles() {
+    var themes = reglesPourMoi();
+    var toutes = [];
+    themes.forEach(function (t) { t.questions.forEach(function (q, i) { q.cle = t.id + '-' + i; toutes.push(q); }); });
+    var lues = reglesLues().filter(function (c) { return toutes.some(function (q) { return q.cle === c; }); });
+    var compteur = h('b', { class: 'regles-compte' });
+    var barre = h('span');
+    var majCompte = function () {
+      compteur.textContent = lues.length === toutes.length ? 'Vous avez tout lu, merci !' : lues.length + ' sur ' + toutes.length + ' lues';
+      barre.style.width = Math.round(100 * lues.length / Math.max(1, toutes.length)) + '%';
+    };
+    majCompte();
+    var filtre = 'tout';
+    var blocs = themes.map(function (t) {
+      return h('section', { class: 'regles-theme', 'data-theme': t.id, 'aria-labelledby': 'rt-' + t.id },
+        h('h2', { id: 'rt-' + t.id, text: t.titre }),
+        t.questions.map(function (q) {
+          var d = h('details', { class: 'regle' + (lues.indexOf(q.cle) >= 0 ? ' lue' : '') },
+            h('summary', null,
+              h('span', { class: 'regle-verdict regle-' + q.v, 'aria-hidden': 'true' }, h('span', { class: 'regle-point', text: '?' }), h('span', { class: 'regle-mot', text: VERDICT[q.v] })),
+              h('span', { class: 'regle-q', text: q.q })),
+            h('div', { class: 'regle-r' },
+              h('p', { text: q.r }),
+              q.guide ? lienGuide(q.guide, 'En savoir plus dans le guide') : null));
+          d.addEventListener('toggle', function () {
+            if (!d.open || lues.indexOf(q.cle) >= 0) return;
+            lues.push(q.cle); d.classList.add('lue'); majCompte();
+            try { localStorage.setItem(cleRegles(), JSON.stringify(lues)); } catch (e) { /* rien */ }
+          });
+          return d;
+        }));
+    });
+    var puces = h('div', { class: 'regles-filtres', role: 'group', 'aria-label': 'Thèmes' },
+      [{ id: 'tout', titre: 'Tout' }].concat(themes).map(function (t) {
+        var b = h('button', { type: 'button', class: 'regles-filtre', 'aria-pressed': String(t.id === filtre), text: t.titre });
+        b.addEventListener('click', function () {
+          filtre = t.id;
+          puces.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+          blocs.forEach(function (s) { s.hidden = filtre !== 'tout' && s.getAttribute('data-theme') !== filtre; });
+        });
+        return b;
+      }));
+    return h('div', { class: 'pile regles' },
+      entetePage('À savoir', 'Les règles FLORE', 'Ce que FLORE attend de chaque exposant, en questions courtes. Touchez une question pour découvrir la réponse.'),
+      h('div', { class: 'regles-avance' }, compteur, h('div', { class: 'regles-barre', 'aria-hidden': 'true' }, barre)),
+      puces,
+      blocs,
+      carte(null, h('p', null, 'Une question qui n\'est pas ici ? ', h('a', { href: '#/demandes', text: 'Écrivez-nous dans Mes messages' }), '.')));
+  }
+
   // ================================================================== Engagements (avec les documents à signer)
   // Une seule façon de s'engager sur chaque point : la CGV signée remplace la case des CGV,
   // la charte alimentaire signée remplace la case « charte » et la déclaration sur l'honneur de Mes produits.
@@ -1048,7 +1129,7 @@
     var caseCgv = !docActif('cgv') && lienCgv();
     var signer = SIG && SIG.blocs ? SIG.blocs() : null;
     return h('div', { class: 'pile' },
-      entetePage('Étape 7', 'Mes engagements', signer ? 'Vos documents à signer en ligne, puis les règles du site et de FLORE, à lire et à cocher.' : 'Les règles du site et de FLORE, à lire et à cocher.'),
+      entetePage('Étape 5', 'Mes engagements', signer ? 'Vos documents à signer en ligne, puis les règles du site et de FLORE, à lire et à cocher.' : 'Les règles du site et de FLORE, à lire et à cocher.'),
       bandeauVerrou(),
       enteteSection('engagements'),
       signer,
@@ -1839,7 +1920,7 @@
       etat.equipe || /[?&]equipe\b/.test(location.search) ? carteVisuels() : null);
 
     return h('div', { class: 'pile' },
-      entetePage('Étape 4 · Site et réseaux FLORE', 'Ma communication', 'Ces informations présentent votre stand sur le site de FLORE et dans le post collaboratif Instagram et Facebook. FLORE relit votre fiche avant de la mettre en ligne.'),
+      entetePage('Étape 6 · Site et réseaux FLORE', 'Ma communication', 'Ces informations présentent votre stand sur le site de FLORE et dans le post collaboratif Instagram et Facebook. FLORE relit votre fiche avant de la mettre en ligne.'),
       bandeauVerrou(),
       enteteSection('communication'),
       carteCodePromo(),
@@ -1997,7 +2078,7 @@
         blocFichiers(type, fichiersDe(type).length ? 'Ajouter un autre fichier' : 'Choisir un fichier', { photo: true }));
     };
     return h('div', { class: 'pile' },
-      entetePage('Étape 5 · Pièces justificatives', 'Mes documents', 'FLORE vérifie chaque pièce. Vous voyez ici son état : reçue, validée ou à refaire. Au téléphone, prenez la pièce en photo directement.'),
+      entetePage('Étape 4 · Pièces justificatives', 'Mes documents', 'FLORE vérifie chaque pièce. Vous voyez ici son état : reçue, validée ou à refaire. Au téléphone, prenez la pièce en photo directement.'),
       bandeauVerrou(),
       enteteSection('documents'),
       bloc('assurance', true),
@@ -2043,7 +2124,7 @@
 
     var c = function (k, o) { return champ(Object.assign({ valeur: m[k], surSaisie: function (v) { m[k] = v; s.sauver(); } }, o)); };
     return h('div', { class: 'pile' },
-      entetePage('Étape 6 · Le jour J', 'Ma logistique', 'Pour préparer vos badges, votre accès et votre installation.'),
+      entetePage('Étape 7 · Le jour J', 'Ma logistique', 'Pour préparer vos badges, votre accès et votre installation.'),
       bandeauVerrou(),
       enteteSection('logistique'),
       avisBrouillon('logistique', s),
@@ -2120,7 +2201,7 @@
   var RENDUS = {
     accueil: pageAccueil, stand: pageStand, coordonnees: pageCoordonnees, communication: pageCommunication,
     produits: pageProduits, documents: pageDocuments, logistique: pageLogistique, demandes: function () { return window.FLORE_ECHANGES ? window.FLORE_ECHANGES.page() : pageDemandes(); }, infos: pageInfos,
-    engagements: pageEngagements, guide: pageGuide, bienvenue: pageBienvenue,
+    engagements: pageEngagements, regles: pageRegles, guide: pageGuide, bienvenue: pageBienvenue,
     // Anciennes adresses, redirigées dans afficher()
     signer: pageEngagements, ressources: pageGuide
   };

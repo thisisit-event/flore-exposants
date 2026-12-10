@@ -618,3 +618,48 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
   .bouton-suite .txt-long { display: none; }
   .bouton-suite .txt-court { display: inline; }
 }
+
+/* Accueil : prochaine étape et groupes d'étapes */
+.prochaine { background: var(--blanc); border: 1px solid var(--ligne); border-left: 4px solid var(--soleil-fonce); border-radius: var(--rayon); padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.prochaine-sur { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--encre-douce); }
+.prochaine h2 { font-size: 20px; margin: 0; }
+.prochaine .bouton { margin-top: 6px; }
+.prochaine-ok { margin: 0; font-weight: 500; color: var(--ok); }
+.etapes-groupe { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--encre-douce); margin: 0; }
+.etape-quand { display: block; font-size: 13px; color: var(--marine); margin-top: 2px; }
+.etape-tuile.fait .etape-num { background: var(--ok); color: #fff; border-color: var(--ok); }
+.lien-regles { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-decoration: none; color: inherit; }
+.lien-regles > span:first-child { display: flex; flex-direction: column; gap: 2px; }
+.lien-regles-fleche { font-size: 20px; color: var(--marine); }
+.lien-regles:hover b { text-decoration: underline; }
+
+/* Les règles FLORE */
+.regles { max-width: 720px; margin-left: auto; margin-right: auto; width: 100%; }
+.regles-avance { display: flex; align-items: center; gap: 12px; }
+.regles-compte { font-size: 14px; white-space: nowrap; }
+.regles-barre { flex: 1; height: 6px; background: var(--ligne); border-radius: 3px; overflow: hidden; }
+.regles-barre span { display: block; height: 100%; width: 0; background: var(--soleil-fonce); transition: width .3s ease; }
+.regles-filtres { display: flex; flex-wrap: wrap; gap: 6px; }
+.regles-filtre { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--ligne-forte); background: var(--blanc); color: var(--encre); cursor: pointer; }
+.regles-filtre[aria-pressed="true"] { background: var(--marine); border-color: var(--marine); color: #fff; }
+.regles-theme { display: flex; flex-direction: column; gap: 8px; }
+.regles-theme h2 { font-size: 15px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--encre-douce); margin: 10px 0 2px; }
+.regle { background: var(--blanc); border: 1px solid var(--ligne); border-radius: var(--rayon); }
+.regle summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; }
+.regle summary::-webkit-details-marker { display: none; }
+.regle-q { font-weight: 500; line-height: 1.35; }
+.regle-verdict { flex: none; min-width: 64px; height: 28px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; border: 1px solid var(--ligne-forte); background: var(--zone); color: var(--encre-douce); transition: background .2s ease, color .2s ease; }
+.regle-mot { display: none; }
+.regle.lue .regle-point, .regle[open] .regle-point { display: none; }
+.regle.lue .regle-mot, .regle[open] .regle-mot { display: inline; }
+.regle.lue .regle-oui, .regle[open] .regle-oui { background: var(--ok-fond); color: var(--ok); border-color: var(--ok-trait); }
+.regle.lue .regle-non, .regle[open] .regle-non { background: var(--erreur-fond); color: var(--erreur); border-color: var(--erreur-trait); }
+.regle.lue .regle-si, .regle[open] .regle-si { background: var(--soleil-voile); color: var(--nuit); border-color: var(--soleil-fonce); }
+.regle-r { padding: 0 14px 14px 90px; display: flex; flex-direction: column; gap: 6px; }
+.regle-r p { margin: 0; line-height: 1.5; }
+.regle[open] .regle-r { animation: regle-ouvre .2s ease; }
+@keyframes regle-ouvre { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (max-width: 560px) { .regle-r { padding-left: 14px; } .regle-verdict { min-width: 54px; } }
+@media (prefers-reduced-motion: reduce) { .regle[open] .regle-r { animation: none; } .regles-barre span { transition: none; } }
+.regle.lue .regle-info, .regle[open] .regle-info { background: var(--marine-voile); color: var(--marine); border-color: #C9D5E3; }
+.regle-verdict { min-width: 72px; }
