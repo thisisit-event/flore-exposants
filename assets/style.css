@@ -707,3 +707,14 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .etiq-photo { position: relative; }
 .etiq-photo .ingr-photo { width: 88px; height: 88px; }
 .etiq-photo .ingr-retirer { position: absolute; top: -8px; right: -8px; background: var(--blanc); border: 1px solid var(--ligne); width: 26px; height: 26px; font-size: 16px; }
+
+/* Texte d'aide sous le champ : les cases d'une même ligne restent alignées */
+.champ > .aide { order: 2; }
+.champ > .aide ~ .lien-guide, .champ > .lien-guide { order: 3; }
+
+/* Électricité : l'option adaptée à la puissance déclarée */
+.conseil-elec { margin-top: 12px; border: 1px solid var(--soleil-fonce); border-left: 4px solid var(--soleil-fonce); background: var(--soleil-voile); border-radius: var(--rayon); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.conseil-elec p { margin: 0; }
+.conseil-elec.pris { border-color: var(--ok-trait); border-left-color: var(--ok); background: var(--ok-fond); }
+.conseil-elec-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--blanc); border: 1px solid var(--ligne); border-radius: var(--rayon-petit); padding: 8px 10px; }
+.conseil-elec-option > span { display: flex; flex-direction: column; }

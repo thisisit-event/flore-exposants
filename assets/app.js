@@ -196,6 +196,10 @@
       aide: 'Exemple : plancha 2 500 W et frigo 150 W allumés ensemble = 2 650 W. Vous ne savez pas ? Laissez vide, nous vous appelons pour le caler ensemble.' },
     { id: 'cuisson', section: 'stand', bloc: 'electricite', type: 'choix', si: { champ: 'electricite_besoin', egal: 'oui' }, libelle: 'Cuisson ou chauffe',
       options: [['journee', 'Toute la journée'], ['midi_soir', 'Surtout midi et soir'], ['ponctuel', 'Ponctuellement'], ['aucune', 'Pas de cuisson']] },
+    { id: 'atelier_lait', section: 'produits', bloc: 'atelier', type: 'oui_non', obligatoire: true, libelle: 'Votre atelier travaille-t-il aussi avec du lait ou des produits laitiers ?',
+      aide: 'Les traces de lait ne gênent pas les intolérants au lactose, mais elles comptent pour les allergiques au lait.' },
+    { id: 'atelier_lait_precautions', section: 'produits', bloc: 'atelier', type: 'case', obligatoire: true, si: { champ: 'atelier_lait', egal: true },
+      libelle: 'J\'utilise du matériel dédié pour mes produits sans lactose, et je coche l\'allergène Lait quand un produit peut en contenir des traces.' },
     { id: 'souhaits', section: 'stand', bloc: 'souhaits', type: 'texte_long', libelle: 'Voisinage souhaité ou à éviter, besoins particuliers',
       aide: 'Sans garantie : nous faisons au mieux.' },
 
@@ -359,7 +363,7 @@
     return h('div', { class: 'champ' }, lab(), aide, input);
   }
   // Un bloc de questions d'une section : se réaffiche quand une réponse change une condition
-  function blocQuestions(section, bloc, m, s) {
+  function blocQuestions(section, bloc, m, s, apres) {
     var zone = h('div', { class: 'pile', style: 'gap:14px' });
     var e = etat.fiche.exposant;
     var signature = function () { return questions(section, bloc, e, m.reponses).map(function (q) { return q.id; }).join(','); };
@@ -371,6 +375,7 @@
           if (v === null || v === undefined) delete m.reponses[k]; else m.reponses[k] = v;
           s.sauver();
           if (signature() !== avant) rendre();
+          if (apres) apres();
         });
         // « guide » : ancre d'une section du guide exposant (lien affiché seulement si la section est publiée)
         var lg = q.guide ? lienGuide(q.guide) : null;
@@ -1451,7 +1456,7 @@
         h('div', { class: 'panier-detail' }, h('ul', { class: 'panier-lignes' }, lignesPanier().lignes), plus ? plus.cloneNode(true) : null,
           h('p', { class: 'panier-note', text: 'Une estimation, pas une commande : rien n\'est payé ici.' })));
     }
-    function changer(code, q) { if (q > 0) m.options[code] = q; else delete m.options[code]; s.sauver(); majPanier(); }
+    function changer(code, q) { if (q > 0) m.options[code] = q; else delete m.options[code]; s.sauver(); majPanier(); if (typeof majConseilElec === 'function' && conseilElec) majConseilElec(); }
 
     // ---- Les options en cartes produit
     var cartesParCode = {};
@@ -1484,17 +1489,50 @@
     var groupes = Object.keys(CATEGORIES).map(function (k) {
       var items = cat.filter(function (c) { return c.categorie === k; });
       if (!items.length) return null;
-      return h('div', { class: 'pile', style: 'gap:8px' },
+      return h('div', { class: 'pile', style: 'gap:8px', id: 'options-' + k },
         h('div', { class: 'groupe-tete' }, h('h3', { text: CATEGORIES[k] }), UNIQUE[k] ? h('span', { class: 'discret', text: UNIQUE[k] }) : null),
         h('div', { class: 'grille-options' }, items.map(carteOption)));
     });
     var aConfirmer = cat.some(function (c) { return !prixConnu(c); });
     majPanier();
 
+    // ---- Électricité : à partir de la puissance déclarée, l'option adaptée en un clic
+    var PUISSANCE_OPTION = { elec_1kw: 1000, elec_4kw: 4000, elec_8_15kw: 15000 };
+    var conseilElec = h('div', { 'aria-live': 'polite' });
+    function majConseilElec() {
+      var r = m.reponses || {};
+      if (r.electricite_besoin !== 'oui') { remplacer(conseilElec); return; }
+      var installe = (r.appareils || []).reduce(function (t, a) { return t + (Number(a.w) || 0) * (Number(a.n) || 1); }, 0);
+      var w = Number(r.puissance_simultanee) > 0 ? Number(r.puissance_simultanee) : installe;
+      if (!w) { remplacer(conseilElec); return; }
+      var fmt = new Intl.NumberFormat('fr-FR').format(w) + ' W';
+      var elec = cat.filter(function (c) { return c.categorie === 'electricite' && PUISSANCE_OPTION[c.code]; })
+        .sort(function (a, b) { return PUISSANCE_OPTION[a.code] - PUISSANCE_OPTION[b.code]; });
+      var c = elec.find(function (x) { return w <= PUISSANCE_OPTION[x.code]; });
+      var voir = h('a', { href: '#/stand', class: 'bouton-lien', text: 'Ou choisir moi-même', onclick: function (ev) {
+        ev.preventDefault(); var g = document.getElementById('options-electricite'); if (g && g.scrollIntoView) g.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } });
+      if (!c) {
+        remplacer(conseilElec, h('div', { class: 'conseil-elec' },
+          h('p', null, h('b', { text: 'Votre besoin : ' + fmt + '.' }), ' C\'est au-delà de nos options : nous vous appelons pour le prévoir ensemble.'))); return;
+      }
+      var dejaPris = !!m.options[c.code];
+      var ajouter = h('button', { type: 'button', class: 'bouton bouton-principal', disabled: lecture() || figes || dejaPris, text: dejaPris ? '\u2713 Dans votre panier' : 'Ajouter au panier', onclick: function () {
+        elec.forEach(function (x) { if (x.code !== c.code && m.options[x.code]) { delete m.options[x.code]; if (cartesParCode[x.code]) cartesParCode[x.code](); } });
+        changer(c.code, 1); if (cartesParCode[c.code]) cartesParCode[c.code]();
+        majConseilElec(); toast(c.libelle + ' ajoutée au panier');
+      } });
+      remplacer(conseilElec, h('div', { class: 'conseil-elec' + (dejaPris ? ' pris' : '') },
+        h('p', null, h('b', { text: 'Votre besoin : ' + fmt + (Number(r.puissance_simultanee) > 0 ? ' en même temps.' : ' installés.') }), ' L\'option adaptée :'),
+        h('div', { class: 'conseil-elec-option' }, h('span', null, h('b', { text: c.libelle }), h('span', { class: 'discret', text: prixOption(c) })), ajouter),
+        dejaPris ? null : voir));
+    }
+    majConseilElec();
+
     var colonne = h('div', { class: 'pile' },
       carteEmplacement(f),
       carte('Votre électricité, pas à pas', [h('p', { class: 'discret', text: 'Puissance déclarée = puissance fournie : au-delà, le disjoncteur coupe. Listez vos appareils, nous dimensionnons votre accès.' }),
-        blocQuestions('stand', 'electricite', m, s)]),
+        blocQuestions('stand', 'electricite', m, s, majConseilElec), conseilElec]),
       carte('Les options', cat.length ? [
         h('p', { class: 'discret', text: 'Ajoutez ce dont vous avez besoin : le panier se met à jour tout de suite. Vous pouvez changer d\'avis jusqu\'au ' + dOpt + '.' }),
         PRIX_INDICATIFS ? h('p', { class: 'message message-info', text: 'Les prix affichés sont indicatifs : les prix définitifs s\'afficheront ici avant le 1er janvier. Votre facture d\'options suivra les prix définitifs, et vous pouvez modifier vos options jusqu\'au ' + dOpt + '.' }) :
@@ -1898,9 +1936,9 @@
       carte(null, [h('h2', null, 'Votre nom affiché', marqueRequis()),
         h('div', { class: 'champ' },
           h('label', { for: idNom, text: 'Le nom de votre stand, exactement comme il doit s\'écrire' }),
-          h('div', { class: 'aide', id: idNom + '-aide', text: 'Majuscules, accents, espaces : il apparaît tel quel sur votre panneau, le plan et le site.' }),
+          h('div', { class: 'aide', id: idNom + '-aide', text: 'Majuscules, accents, espaces : il apparaît tel quel sur le plan, le site et nos réseaux.' }),
           nomInput, nomCompteur, nomConseil),
-        h('div', { class: 'apercu-nom-bloc' }, h('span', { class: 'etiquette-liste', text: 'Sur votre panneau' }), panneau),
+        h('div', { class: 'apercu-nom-bloc' }, h('span', { class: 'etiquette-liste', text: 'Aperçu' }), panneau),
         h('label', { class: 'case case-verif' }, caseNom, h('span', null, 'J\'ai vérifié l\'orthographe exacte de mon nom affiché.', marqueRequis()))]),
       carte(null, [h('h2', null, 'Votre texte de présentation', marqueRequis()),
         h('div', { class: 'champ' },
@@ -2217,7 +2255,8 @@
       carte('Votre atelier', [
         h('p', { class: 'etiquette' }, 'Votre atelier travaille-t-il aussi avec du blé ou du gluten ?', lecture() ? null : marqueRequis()),
         groupeRadios('atelier', [[true, 'Oui'], [false, 'Non']], m.atelier_partage, function (v) { m.atelier_partage = v; s.sauver(); rendreAnalyse(); rendreListe(); }),
-        zoneAnalyse]),
+        zoneAnalyse,
+        h('div', { style: 'margin-top:14px' }, blocQuestions('produits', 'atelier', m, s))]),
       carte('Vos produits', [zoneListe, lienGuide('produits', 'Voir le guide : construire votre offre sans risque')]),
       carte('Vente et dégustation', blocQuestions('produits', 'vente', m, s)),
       carte('Présentoir', [

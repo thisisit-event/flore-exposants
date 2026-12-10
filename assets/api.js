@@ -202,7 +202,7 @@
       maintenant: jourSimule ? jourSimule + 'T12:00:00+01:00' : new Date().toISOString(),
       parametres: {
         date_paiement_emplacement: DATES.date_paiement_emplacement, date_options_figees: DATES.date_options_figees, date_fiche_figee: DATES.date_fiche_figee,
-        date_verrouillage: '2027-03-15T22:59:00Z', prix_ticket_ht: 99, tva: 0.2, panneau_inclus: true, cgv_url: null, edition: 2027, formulaire: [],
+        date_verrouillage: '2027-03-15T22:59:00Z', prix_ticket_ht: 99, tva: 0.2, panneau_inclus: false, cgv_url: null, edition: 2027, formulaire: [],
         annonce: 'Le plan des halls sera disponible ici début février.', annonce_le: '2026-12-09T09:00:00Z',
         texte_infos_pratiques: 'Samedi 17 avril 2027, de 11h à 22h, à Ainterexpo, Bourg-en-Bresse.\nInstallation le vendredi 16 avril de 14h à 18h, ou le samedi 17 avril de 7h à 9h.\nContrôle des stands le samedi entre 9h et 11h, avant l\'ouverture au public.'
       },
