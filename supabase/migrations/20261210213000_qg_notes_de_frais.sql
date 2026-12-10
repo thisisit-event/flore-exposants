@@ -8,7 +8,8 @@
 -- Droits : rubrique « compta » de l'onglet Accès. Lecture pour lire, écriture pour modifier. anon : rien.
 -- RÈGLE ABSOLUE : aucune colonne IBAN. L'IBAN du demandeur reste dans son navigateur et n'apparaît que sur le PDF
 -- généré sur son appareil pour la signature. Un texte qui ressemble à un IBAN français (FR + 25 caractères,
--- d'un bloc ou par groupes) est refusé dans tous les champs, listes JSON comprises (contrainte CHECK).
+-- d'un bloc ou par groupes) est refusé dans tous les champs, listes JSON comprises (contrainte CHECK). Seule une forme
+-- masquée est gardée (iban_masque : pays, clé et 4 derniers caractères), pour l'archive et l'aperçu.
 -- Une note signée (ou plus loin) ne change plus de contenu ; elle peut repasser en brouillon (dates d'étape effacées),
 -- sauf une note payée ou archivée : seul l'admin complet la rouvre. Une note importée (PDF déjà signé) reste modifiable.
 -- Aucune donnée ici (dépôt public) : la ligne de réglages est créée vide, les notes sont importées hors dépôt.
@@ -40,6 +41,8 @@ create table public.notes_de_frais (
   demandeur_adresse    text check (char_length(demandeur_adresse) <= 400),
   demandeur_email      text check (char_length(demandeur_email) <= 200),
   validateur           text check (char_length(validateur) <= 200),        -- nom et fonction (ex. trésorière)
+  iban_masque          text check (iban_masque ~ '^[A-Z]{2}[0-9]{2} •••• [0-9A-Z]{4}$'),
+                       -- seulement le pays, la clé et les 4 derniers caractères (ex. « FR76 •••• 0000 ») : jamais l'IBAN
   periode              text check (char_length(periode) <= 200),
   explication          text check (char_length(explication) <= 8000),
   lignes               jsonb not null default '[]'::jsonb
@@ -74,7 +77,7 @@ create table public.notes_de_frais (
   maj_par              text,
   constraint notes_de_frais_parts check (part_flore + part_asso = total_ttc),
   constraint notes_de_frais_sans_iban check (not droits.ndf_iban_present(concat_ws(' ',
-    numero, demandeur_nom, demandeur_fonction, demandeur_adresse, demandeur_email, validateur, periode, explication,
+    numero, demandeur_nom, demandeur_fonction, demandeur_adresse, demandeur_email, validateur, iban_masque, periode, explication,
     lignes::text, trajets::text, reference_virement, pdf_chemin, justificatifs::text, note)))
 );
 create index notes_de_frais_etablie on public.notes_de_frais (etablie_le desc);
@@ -148,11 +151,11 @@ begin
       -- Contenu figé après la signature (note créée ici) : il faut la rouvrir en brouillon
       elsif old.statut in ('signee', 'validee', 'payee', 'archivee') and old.origine = 'creee' and not v_admin
             and (new.numero, new.etablie_le, new.demandeur_nom, new.demandeur_fonction, new.demandeur_adresse,
-                 new.demandeur_email, new.validateur, new.periode, new.explication, new.lignes, new.trajets,
+                 new.demandeur_email, new.validateur, new.iban_masque, new.periode, new.explication, new.lignes, new.trajets,
                  new.ik_cv, new.ik_electrique, new.tva, new.total_ttc, new.part_flore, new.part_asso, new.origine)
                 is distinct from
                 (old.numero, old.etablie_le, old.demandeur_nom, old.demandeur_fonction, old.demandeur_adresse,
-                 old.demandeur_email, old.validateur, old.periode, old.explication, old.lignes, old.trajets,
+                 old.demandeur_email, old.validateur, old.iban_masque, old.periode, old.explication, old.lignes, old.trajets,
                  old.ik_cv, old.ik_electrique, old.tva, old.total_ttc, old.part_flore, old.part_asso, old.origine) then
         raise exception 'Note signée : son contenu ne change plus. Repassez-la en brouillon pour la corriger.' using errcode = '42501';
       end if;

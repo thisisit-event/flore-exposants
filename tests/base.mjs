@@ -714,7 +714,7 @@ console.log('\nCompta : notes de frais');
   const [bk] = await q(`select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'compta'`);
   vrai(bk && bk.public === false && Number(bk.file_size_limit) === 10485760 && bk.allowed_mime_types.length === 3, 'fichiers : bucket compta privé, 10 Mo, PDF JPEG PNG');
   vrai((await q(`select count(*)::int n from pg_policies where (tablename like 'notes_de_frais%' or policyname like 'flore_compta%') and not (roles = '{authenticated}')`))[0].n === 0, 'règles : toutes réservées aux comptes connectés');
-  vrai((await q(`select count(*)::int n from information_schema.columns where table_schema = 'public' and table_name like 'notes_de_frais%' and column_name ilike '%iban%'`))[0].n === 0, 'aucune colonne IBAN');
+  vrai((await q(`select count(*)::int n from information_schema.columns where table_schema = 'public' and table_name like 'notes_de_frais%' and column_name ilike '%iban%' and column_name <> 'iban_masque'`))[0].n === 0, 'aucune colonne IBAN (seulement iban_masque, contrôlée)');
   vrai((await q(`select count(*)::int n from public.notes_de_frais_reglages`))[0].n === 1, 'réglages : une ligne vide créée par la migration');
 
   // Numérotation
@@ -735,6 +735,9 @@ console.log('\nCompta : notes de frais');
   vrai(!!(await erreur(W, () => ins(W, ['NDF-2026-010', JSON.stringify([{ motif: 'rib ' + IBAN_GROUPES.toLowerCase(), ttc: 0 }]), 0, 0, 0, null]))), 'IBAN par groupes de 4, en minuscules, dans une ligne : refusé');
   vrai(!!(await erreur(W, () => q(`update public.notes_de_frais_reglages set demandeur_adresse = $1`, [IBAN]))), 'IBAN refusé dans les réglages');
   vrai(!(await erreur(W, () => ins(W, ['NDF-2026-010', '[]', 0, 0, 0, 'IBAN : FR76 •••• •••• 0000, référence DS0000000000000000000000000']))), 'IBAN masqué et référence ordinaire acceptés');
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set iban_masque = 'FR76 •••• 0000' where numero = 'NDF-2026-010'`))), 'IBAN masqué (pays, clé, 4 derniers caractères) accepté');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set iban_masque = $1 where numero = 'NDF-2026-010'`, [IBAN]))), 'colonne iban_masque : un IBAN complet est refusé');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set iban_masque = 'FR76 •••• 00000000' where numero = 'NDF-2026-010'`))), 'colonne iban_masque : plus de 4 caractères refusés');
 
   // Justificatifs et fichiers
   const chemin = `ndf/${n1.id}/j1.pdf`;
