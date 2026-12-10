@@ -420,7 +420,7 @@
     var d1 = p.date_paiement_emplacement || '2027-01-01', d2 = p.date_options_figees || '2027-03-15', d3 = p.date_fiche_figee || '2027-03-31';
     var liste = [
       { cle: 'paiement', jour: d1, titre: 'Paiement de l\'emplacement', quand: 'À partir du ' + jourLong(d1, true), passee: auj >= d1,
-        texte: prix(p.prix_ticket_ht || 99) + ' HT, sur devis, par virement. C\'est ce paiement qui confirme votre place.' },
+        texte: prix(p.prix_ticket_ht || 99) + ' HT, sur facture, par virement. C\'est ce paiement qui confirme votre place.' },
       { cle: 'options', jour: d2, titre: 'Options et stand définitif', quand: jourLong(d2, true), passee: auj > d2,
         texte: 'Vos options et votre stand sont figés ce jour-là. La facture des options suit.' },
       { cle: 'fiche', jour: d3, titre: 'Dernier jour pour votre fiche', quand: jourLong(d3, true), passee: auj > d3,
@@ -909,9 +909,9 @@
 
     var phrase;
     if (S === PLACE.confirmee) phrase = 'Votre emplacement est réglé' + (e.place_confirmee_le ? ' depuis le ' + dateLongue(e.place_confirmee_le) : '') + ' : votre place est confirmée.';
-    else if (e.facture_ticket === 'envoyee') phrase = 'Votre devis vous a été envoyé par e-mail : son règlement par virement confirme votre place.';
-    else if (D.auj >= (p.date_paiement_emplacement || '2027-01-01')) phrase = 'Le paiement de l\'emplacement est ouvert : votre devis arrive par e-mail, son règlement par virement confirme votre place.';
-    else phrase = 'Votre place est confirmée par le paiement de l\'emplacement (' + prix(p.prix_ticket_ht || 99) + ' HT), à partir du ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + ', sur devis, par virement.';
+    else if (e.facture_ticket === 'envoyee') phrase = 'Votre facture vous a été envoyée par e-mail : son règlement par virement confirme votre place.';
+    else if (D.auj >= (p.date_paiement_emplacement || '2027-01-01')) phrase = 'Le paiement de l\'emplacement est ouvert : votre facture arrive par e-mail, son règlement par virement confirme votre place.';
+    else phrase = 'Votre place est confirmée par le paiement de l\'emplacement (' + prix(p.prix_ticket_ht || 99) + ' HT), à partir du ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + ', sur facture, par virement.';
     var suite = figee ? 'Votre fiche est figée depuis le ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' : pour toute modification, écrivez-nous dans Mes messages.'
       : (b.complet ? 'Toutes les informations obligatoires sont là. ' : 'Il manque ' + pluriel(b.nbManque, 'information') + ' obligatoire' + (b.nbManque > 1 ? 's' : '') + '. ')
         + 'Votre dossier s\'enregistre au fur et à mesure, il n\'y a rien à envoyer : complétez-le dans l\'ordre que vous voulez jusqu\'au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' inclus.';
@@ -991,6 +991,7 @@
               h('li', { text: 'aucune contamination croisée ;' }),
               h('li', { text: 'le respect de votre engagement sans gluten et/ou sans lactose ;' }),
               h('li', { text: 'la sécurité, sur votre stand comme dans le hall.' })),
+            h('p', { class: 'discret', text: 'Ce paiement vaut réservation ferme : il n\'est pas remboursable, sauf annulation du festival. FLORE confirme votre participation après vérification de votre dossier. Si votre dossier ne respecte pas la charte FLORE au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' (produits, documents), FLORE peut refuser votre stand : l\'emplacement vous est alors remboursé en totalité sous 30 jours.' }),
             h('p', { class: 'discret' }, 'Vous signez les CGV et la charte en ligne, dans ', h('a', { href: '#/engagements', text: 'Mes engagements' }), '.'))),
         bloc(3, 'Vous montrez que tout est en règle',
           h('p', { text: 'Dans votre dossier, vous montrez que vous respectez ces règles, avec les justificatifs demandés. Si un point manque, on cherche une solution ensemble.' }))),
@@ -1202,15 +1203,16 @@
       return etatF === 'payee' ? pastille('ok', 'Payée') : etatF === 'envoyee' ? pastille('alerte', 'À régler') : pastille('neutre', 'À venir');
     };
     var txtEmpl = e.facture_ticket === 'payee' ? 'Réglée' + (e.place_confirmee_le ? ' le ' + dateLongue(e.place_confirmee_le) : '') + ' : votre place est confirmée.'
-      : e.facture_ticket === 'envoyee' ? 'Devis envoyé par e-mail : son règlement par virement confirme votre place.'
-      : prix(p.prix_ticket_ht || 99) + ' HT, sur devis, par virement, à partir du ' + d1 + '. Ce paiement confirme votre place.';
+      : e.facture_ticket === 'envoyee' ? 'Facture envoyée par e-mail : son règlement par virement confirme votre place.'
+      : prix(p.prix_ticket_ht || 99) + ' HT, sur facture, par virement, à partir du ' + d1 + '. Ce paiement confirme votre place.';
     var txtOpt = e.facture_options === 'payee' ? 'Réglée.' : e.facture_options === 'envoyee' ? 'Envoyée par e-mail, selon vos options.'
       : f.options_figees ? 'En préparation, selon vos options figées le ' + d2 + '.' : 'Envoyée juste après le ' + d2 + ', selon vos options.';
     return h('div', { class: 'pile', style: 'gap:12px' },
       h('div', { class: 'actions', style: 'justify-content:space-between' },
         h('span', null, h('b', { text: 'Emplacement' }), h('br'), h('span', { class: 'discret', text: txtEmpl })), fact(e.facture_ticket)),
       h('div', { class: 'actions', style: 'justify-content:space-between' },
-        h('span', null, h('b', { text: 'Options' }), h('br'), h('span', { class: 'discret', text: txtOpt })), fact(e.facture_options)));
+        h('span', null, h('b', { text: 'Options' }), h('br'), h('span', { class: 'discret', text: txtOpt })), fact(e.facture_options)),
+      h('p', { class: 'discret', text: 'L\'emplacement et les options ne sont pas remboursables, sauf annulation du festival ou refus de votre stand par FLORE (dossier non conforme à la charte) : l\'emplacement vous est alors remboursé en totalité sous 30 jours.' }));
   }
 
   // ================================================================== Mon stand : schéma, options en boutique, panier
@@ -1357,7 +1359,7 @@
         h('div', { class: 'panier-total' }, h('span', { text: 'Total estimé' }), h('b', { text: totalTxt })),
         plus,
         h('p', { class: 'discret', text: 'Soit ' + euros(P.ht * (1 + tva)) + ' TTC (TVA ' + Math.round(tva * 100) + NBSP + '%)' + (P.aConfirmer ? ', hors options à prix à confirmer.' : '.') }),
-        h('p', { class: 'panier-note', text: 'Une estimation, pas une commande : rien n\'est payé ici. L\'emplacement se règle sur devis, les options sont facturées après le ' + dOpt + '.' }));
+        h('p', { class: 'panier-note', text: 'Une estimation, pas une commande : rien n\'est payé ici. L\'emplacement se règle sur facture, les options sont facturées après le ' + dOpt + '.' }));
       remplacer(panierBarre,
         h('summary', null, h('span', { class: 'panier-resume' }, h('span', { text: 'Panier · ' + pluriel(P.articles, 'article') }), h('b', { text: totalTxt + (P.aConfirmer ? ' + à confirmer' : '') })),
           h('span', { class: 'panier-voir', text: 'Détail' })),
