@@ -1,0 +1,187 @@
+// FLORE 2027 · Espace exposant · « Mes messages » et questions de FLORE à côté du champ concerné
+// (décision de Morgan du 10/12/2026 : un fil unique des échanges ; migration exposants_echanges).
+// - page() : la rubrique Mes messages (#/demandes) : ce que FLORE demande, écrire à FLORE, le fil des messages
+//   (messages de l'exposant, réponses de FLORE, message de l'équipe), du plus récent au plus ancien.
+// - placer(app, page) : après chaque affichage d'une étape, pose chaque question de FLORE visant un champ précis
+//   (relances.champ) juste sous ce champ ; un champ introuvable garde sa question en haut de l'étape.
+// Branché sur app.js par window.FLORE_ESPACE (etat, afficher, toast, formulaire) : aucune autre dépendance.
+window.FLORE_ECHANGES = (function () {
+  'use strict';
+  var api = window.FLORE_API;
+  var E = function () { return window.FLORE_ESPACE; };
+
+  function h(tag, attrs) {
+    var el = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      var v = attrs[k];
+      if (v === null || v === undefined || v === false) return;
+      if (k === 'class') el.className = v;
+      else if (k === 'text') el.textContent = v;
+      else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
+      else if (k === 'value') el.value = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    });
+    for (var i = 2; i < arguments.length; i++) ajouter(el, arguments[i]);
+    return el;
+  }
+  function ajouter(el, c) {
+    if (c === null || c === undefined || c === false) return;
+    if (Array.isArray(c)) { c.forEach(function (x) { ajouter(el, x); }); return; }
+    el.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
+  }
+  var dateH = function (iso) { return iso ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(iso)).replace(':', 'h') : ''; };
+  var dateC = function (iso) { return iso ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).format(new Date(iso)) : ''; };
+  function carte(titre, contenu, classe) {
+    return h('section', { class: 'carte' + (classe ? ' ' + classe : '') }, titre ? h('h2', { text: titre }) : null, contenu);
+  }
+
+  // Étape de l'espace où vit chaque section de demande (relances.section)
+  var PAGE_DE = { coordonnees: 'coordonnees', stand: 'stand', options: 'stand', produits: 'produits', communication: 'communication',
+    documents: 'documents', logistique: 'logistique', general: 'engagements' };
+  var TITRE_PAGE = { coordonnees: 'Mon profil', stand: 'Mon stand', produits: 'Mes produits', communication: 'Ma communication',
+    documents: 'Mes documents', logistique: 'Ma logistique', engagements: 'Mes engagements' };
+  // Champ visé (relances.champ, écrit par le Dashboard) : le début du libellé ou du titre affiché dans l'étape
+  var LIBELLES = {
+    responsable: 'Prénom et nom du responsable', telephone: 'Téléphone', email: 'E-mail de contact', raison_sociale: 'Raison sociale',
+    statut_juridique: 'Statut juridique', siret: 'SIRET', adresse_facturation: 'Adresse de facturation', ville: 'Code postal et ville',
+    nom_affiche: 'Nom affiché', texte_court: 'Texte court', 'doc:logo': 'Logo', 'doc:photo': 'Photo', autorisation_visuels: 'Autorisation',
+    produits: 'Vos produits', atelier_partage: 'Votre atelier', declaration_honneur: 'Déclaration sur l\'honneur',
+    'doc:assurance': 'Assurance responsabilité civile', 'doc:kbis': 'Justificatif d\'existence', 'doc:hygiene': 'Attestation d\'hygiène',
+    equipe: 'Votre équipe sur place', vehicules: 'Vos véhicules', arrivee: 'Votre créneau de montage', tel_jour_j: 'Téléphone joignable le jour J',
+    cgv_acceptees: 'Conditions générales de vente'
+  };
+  function libelleChamp(champ) {
+    if (!champ) return '';
+    if (LIBELLES[champ]) return LIBELLES[champ];
+    if (/^produit:/.test(champ)) return LIBELLES.produits;
+    var m = /^q:(.+)$/.exec(champ);
+    if (m) {
+      var f = E() && E().formulaire ? E().formulaire() : [];
+      var q = (f || []).find(function (x) { return x.id === m[1]; });
+      return q ? q.libelle : '';
+    }
+    return '';
+  }
+  var norm = function (t) { return String(t || '').replace(/\s*\*\s*/g, ' ').replace(/\(obligatoire\)/g, '').replace(/[’]/g, '\'').replace(/\s+/g, ' ').trim().toLowerCase(); };
+
+  function questions() {
+    var f = E() && E().etat.fiche;
+    return f ? (f.relances || []).filter(function (r) { return r.message; }) : [];
+  }
+  function bulle(r, apercu) {
+    var page = PAGE_DE[r.section] || 'engagements';
+    return h('aside', { class: 'question-flore', 'data-question': r.id },
+      h('span', { class: 'question-flore-tete', text: apercu ? 'Question envoyée à l\'exposant' : 'Question de FLORE' }),
+      h('p', { class: 'texte-libre', text: r.message }),
+      h('span', { class: 'discret', text: (apercu ? '' : 'Complétez ce champ puis enregistrez : la question sera close. ') + 'Envoyée le ' + dateC(r.le) + '.' }),
+      apercu ? null : h('button', { type: 'button', class: 'bouton-lien', text: 'Répondre par un message', onclick: function () { repondreA(r, page); } }));
+  }
+  function repondreA(r, page) {
+    brouillon = 'À propos de votre question' + (libelleChamp(r.champ) ? ' sur « ' + libelleChamp(r.champ) + ' »' : '') + ' :\n';
+    location.hash = '#/demandes';
+  }
+
+  // ------------------------------------------------------------------ Questions posées à côté du champ
+  var cible = null;   // champ à montrer après un clic sur « Compléter »
+  function trouver(app, texte) {
+    var t = norm(texte);
+    if (!t) return null;
+    var els = app.querySelectorAll('label, h2, h3, legend, .case > span');
+    for (var i = 0; i < els.length; i++) {
+      var x = norm(els[i].textContent);
+      if (x && (x === t || x.indexOf(t) === 0)) return els[i];
+    }
+    return null;
+  }
+  function placer(app, page) {
+    if (!app || !E() || !E().etat.fiche) return;
+    var apercu = !!E().etat.apercu || !!E().etat.equipe;
+    var Q = questions().filter(function (r) { return r.champ && (PAGE_DE[r.section] || 'engagements') === page; });
+    if (!Q.length) return;
+    var restent = [];
+    Q.forEach(function (r) {
+      var el = trouver(app, libelleChamp(r.champ));
+      if (!el) { restent.push(r); return; }
+      var hote = el.closest('.champ') || el.closest('label.case') || null;
+      var b = bulle(r, apercu);
+      if (hote) hote.insertAdjacentElement('afterend', b);
+      else el.insertAdjacentElement('afterend', b);
+    });
+    if (restent.length) {
+      var tete = app.querySelector('.titre-page');
+      var bloc = h('div', { class: 'pile', style: 'gap:10px' }, restent.map(function (r) { return bulle(r, apercu); }));
+      if (tete) tete.insertAdjacentElement('afterend', bloc); else app.insertBefore(bloc, app.firstChild);
+    }
+    if (cible) {
+      var c = app.querySelector('[data-question="' + cible + '"]');
+      cible = null;
+      if (c) setTimeout(function () { c.scrollIntoView({ block: 'center' }); c.classList.add('question-flore-vue'); }, 60);
+    }
+  }
+
+  // ------------------------------------------------------------------ Rubrique « Mes messages »
+  var brouillon = '';
+  function page() {
+    var S = E(), f = S.etat.fiche, apercu = !!S.etat.apercu;
+    var Q = questions();
+    if (S.etat.reponseA) {
+      brouillon = 'En réponse à votre message' + (S.etat.reponseA !== true ? ' du ' + dateC(S.etat.reponseA) : '') + ' :\n';
+      S.etat.reponseA = null;
+    }
+    var zone = h('textarea', { id: 'ech-texte', rows: 5, maxlength: 5000, placeholder: 'Votre question ou votre message' });
+    zone.value = brouillon;
+    zone.addEventListener('input', function () { brouillon = zone.value; });
+    if (brouillon) setTimeout(function () { zone.focus(); zone.setSelectionRange(zone.value.length, zone.value.length); }, 60);
+    var msg = h('div', { 'aria-live': 'polite' });
+    var bouton = h('button', { type: 'button', class: 'bouton bouton-principal', text: 'Envoyer mon message' });
+    bouton.addEventListener('click', async function () {
+      var t = zone.value.trim();
+      msg.textContent = '';
+      if (!t) { ajouter(msg, h('div', { class: 'message message-alerte', text: 'Écrivez votre message avant de l\'envoyer.' })); return; }
+      bouton.disabled = true; bouton.textContent = 'Envoi…';
+      try {
+        var r = await api.demande(t);
+        brouillon = ''; S.etat.fiche = r.fiche; S.afficher(true); S.toast('Message envoyé à FLORE');
+      } catch (e) {
+        ajouter(msg, h('div', { class: 'message message-erreur', role: 'alert', text: (e && e.message) || 'Envoi impossible pour le moment.' }));
+        bouton.disabled = false; bouton.textContent = 'Envoyer mon message';
+      }
+    });
+
+    // Le fil : messages de l'exposant avec la réponse de FLORE, et le message de l'équipe
+    var fil = (f.demandes || []).map(function (d) { return { le: d.cree_le, d: d }; });
+    if (f.exposant.message_flore) fil.push({ le: f.exposant.message_flore_le, m: f.exposant.message_flore });
+    fil.sort(function (a, b) { return String(b.le || '').localeCompare(String(a.le || '')); });
+    var items = fil.map(function (x) {
+      if (x.m) {
+        return h('article', { class: 'fil-item fil-flore' },
+          h('div', { class: 'fil-tete' }, h('b', { text: 'Message de l\'équipe FLORE' }), h('span', { class: 'discret', text: dateH(x.le) })),
+          h('p', { class: 'texte-libre', text: x.m }));
+      }
+      var d = x.d, repondu = d.statut === 'repondue' && d.reponse;
+      return h('article', { class: 'fil-item' },
+        h('div', { class: 'fil-tete' }, h('b', { text: apercu ? 'Message de l\'exposant' : 'Votre message' }), h('span', { class: 'discret', text: dateH(d.cree_le) }),
+          h('span', { class: 'pastille ' + (repondu ? 'pastille-ok' : 'pastille-attente'), text: repondu ? 'Répondu' : 'En attente de réponse' })),
+        h('p', { class: 'texte-libre', text: d.texte }),
+        d.reponse ? h('div', { class: 'demande-reponse' }, h('b', { text: 'Réponse de FLORE' + (d.repondu_le ? ', le ' + dateH(d.repondu_le) : '') }), d.reponse) : null);
+    });
+
+    return h('div', { class: 'pile' },
+      h('div', { class: 'titre-page' }, h('span', { class: 'surtitre', text: 'Toujours ouvert' }), h('h1', { text: 'Mes messages' }),
+        h('p', { text: 'Une question, une modification ? Écrivez-nous ici : la réponse de FLORE s\'affiche sur cette page.' })),
+      Q.length ? carte('FLORE vous demande', h('ul', { class: 'fil-questions' }, Q.map(function (r) {
+        var pg = PAGE_DE[r.section] || 'engagements', lib = libelleChamp(r.champ);
+        return h('li', null,
+          h('p', { class: 'texte-libre', text: r.message }),
+          h('span', { class: 'discret', text: TITRE_PAGE[pg] + (lib ? ' · ' + lib : '') + ' · ' + dateC(r.le) }),
+          apercu ? null : h('a', { href: '#/' + pg, class: 'bouton bouton-secondaire', text: 'Compléter', onclick: function () { cible = r.id; } }));
+      }))) : null,
+      apercu ? null : carte('Écrire à FLORE', [
+        h('div', { class: 'champ' }, h('label', { for: 'ech-texte', class: 'sr', text: 'Votre message' }), zone),
+        h('div', { class: 'actions' }, bouton), msg]),
+      carte('Vos échanges', items.length ? h('div', { class: 'pile fil', style: 'gap:14px' }, items)
+        : h('p', { class: 'discret', text: apercu ? 'Aucun message pour le moment.' : 'Vous n\'avez pas encore écrit à FLORE.' })));
+  }
+
+  return { page: page, placer: placer, libelleChamp: libelleChamp };
+})();
