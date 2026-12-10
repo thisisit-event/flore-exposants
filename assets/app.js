@@ -41,15 +41,31 @@
     return el;
   }
   var euros = function (n) { return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(Number(n) || 0); };
+  // Montant rond sans décimales (99 €), sinon au centime
+  var prix = function (n) { n = Number(n) || 0; return Number.isInteger(n) ? new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n) : euros(n); };
   var dateLongue = function (iso) { return new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).format(new Date(iso)); };
+  // Date du jour (AAAA-MM-JJ) en toutes lettres : « 31 mars », « 1er avril » ; avec l'année si demandé
+  var jourLong = function (j, annee) {
+    if (!j) return '';
+    var d = new Date(String(j).slice(0, 10) + 'T12:00:00Z');
+    var t = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: annee ? 'numeric' : undefined, timeZone: 'UTC' }).format(d);
+    return t.replace(/^1 /, '1er ');
+  };
+  // Jour de Paris (AAAA-MM-JJ) d'un instant
+  var jourParis = function (d) { return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Paris' }).format(d); };
   var dateCourte = function (iso) {
     return new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(iso));
   };
   var pluriel = function (n, mot) { return n + ' ' + mot + (n > 1 ? 's' : ''); };
   var copie = function (o) { return JSON.parse(JSON.stringify(o)); };
-  // Lecture seule : fiche verrouillée, ou vue FLORE (l'équipe regarde l'espace d'un exposant)
-  // L'équipe qui peut modifier cet exposant remplit sa fiche (même après le verrouillage) ; sinon la vue FLORE est en lecture
-  var lecture = function () { return !!(etat.fiche && !etat.equipe && (etat.apercu || etat.fiche.verrouille)); };
+  // Lecture seule : fiche figée (après la date 3), page Mon stand après la date 2, ou vue FLORE en lecture.
+  // L'équipe qui peut modifier cet exposant remplit sa fiche à toute date ; sinon la vue FLORE est en lecture
+  var lecture = function () {
+    if (!etat.fiche || etat.equipe) return false;
+    if (etat.apercu || etat.fiche.fiche_figee || etat.fiche.verrouille) return true;
+    return !!etat.fiche.options_figees && pageCourante() === 'stand';
+  };
+  var QG = 'https://admin.flore-festival.fr/#/exposants';
   function enreg(section, donnees) { return etat.equipe ? api.enregistrerPour(APERCU, section, donnees) : api.enregistrer(section, donnees); }
   async function rechargerApercu() { var f = await api.lireApercu(APERCU); if (f) { etat.fiche = f; afficher(true); } }
   var NBSP = ' ';
@@ -337,12 +353,29 @@
   var ETAPES = PAGES.filter(function (p) { return p.num; });
   // Section des demandes de FLORE (table relances) pour chaque page
   var SECTION_RELANCE = { coordonnees: 'coordonnees', stand: 'stand', produits: 'produits', communication: 'communication', documents: 'documents', logistique: 'logistique', engagements: 'general' };
-  var STATUTS = {
-    incomplet: { titre: 'Dossier incomplet', classe: 'incomplet' },
-    envoye: { titre: 'Dossier envoyé, en attente de validation', classe: 'envoye' },
-    a_corriger: { titre: 'Corrections demandées par FLORE', classe: 'corriger' },
-    valide: { titre: 'Dossier validé par FLORE', classe: 'valide' }
+  // Plus d'envoi ni de validation du dossier : c'est le paiement de l'emplacement qui confirme la place
+  var PLACE = {
+    confirmee: { titre: 'Place confirmée', classe: 'confirmee' },
+    a_confirmer: { titre: 'Place à confirmer', classe: 'a-confirmer' }
   };
+  function placeDe(f) { return (f.place_confirmee || f.exposant.facture_ticket === 'payee') ? PLACE.confirmee : PLACE.a_confirmer; }
+
+  // Les trois dates de l'édition, avec la prochaine échéance
+  function lesDates(f) {
+    var p = f.parametres;
+    var auj = f.maintenant ? jourParis(new Date(f.maintenant)) : jourParis(new Date());
+    var d1 = p.date_paiement_emplacement || '2027-01-01', d2 = p.date_options_figees || '2027-03-15', d3 = p.date_fiche_figee || '2027-03-31';
+    var liste = [
+      { cle: 'paiement', jour: d1, titre: 'Paiement de l\'emplacement', quand: 'À partir du ' + jourLong(d1, true), passee: auj >= d1,
+        texte: prix(p.prix_ticket_ht || 99) + ' HT, sur devis, par virement. C\'est ce paiement qui confirme votre place.' },
+      { cle: 'options', jour: d2, titre: 'Options et stand définitif', quand: jourLong(d2, true), passee: auj > d2,
+        texte: 'Vos options et votre stand sont figés ce jour-là. La facture des options suit.' },
+      { cle: 'fiche', jour: d3, titre: 'Dernier jour pour votre fiche', quand: jourLong(d3, true), passee: auj > d3,
+        texte: 'Vous modifiez votre fiche jusqu\'à ce jour inclus. Ensuite, elle passe en lecture seule : écrivez-nous dans Mes demandes pour tout changement.' }
+    ];
+    var prochaine = liste.find(function (x) { return !x.passee; }) || null;
+    return { liste: liste, prochaine: prochaine, auj: auj };
+  }
 
   // L'attestation d'hygiène dépend de ce que l'exposant propose : cuisine sur place, dégustation ou fait maison
   function hygieneRequise(f) {
@@ -441,10 +474,38 @@
   }
 
   function bandeauVerrou() {
-    if (!(etat.fiche && etat.fiche.verrouille)) return null;
-    return h('div', { class: 'bandeau-verrou', role: 'status' },
-      'Votre fiche est verrouillée depuis le ' + dateLongue(etat.fiche.parametres.date_verrouillage) + '. Pour toute modification, ',
-      h('a', { href: '#/demandes', style: 'color:inherit', text: 'faites une demande' }), '.');
+    var f = etat.fiche;
+    if (!f) return null;
+    var p = f.parametres;
+    if (f.fiche_figee || f.verrouille) {
+      return h('div', { class: 'bandeau-verrou', role: 'status' },
+        'Votre fiche est figée depuis le ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' : pour toute modification, ',
+        h('a', { href: '#/demandes', style: 'color:inherit', text: 'écrivez-nous' }), '.');
+    }
+    if (f.options_figees && pageCourante() === 'stand') {
+      return h('div', { class: 'bandeau-verrou', role: 'status' },
+        'Vos options et votre stand sont figés depuis le ' + jourLong(p.date_options_figees || '2027-03-15') + ' : pour tout changement, ',
+        h('a', { href: '#/demandes', style: 'color:inherit', text: 'écrivez-nous' }), '.');
+    }
+    return null;
+  }
+
+  // Les trois dates, la prochaine échéance mise en avant
+  function carteDates(f) {
+    var D = lesDates(f), e = f.exposant;
+    var etatPaiement = e.facture_ticket === 'payee' ? pastille('ok', 'Payée')
+      : e.facture_ticket === 'envoyee' ? pastille('alerte', 'Devis à régler') : null;
+    return carte('Vos dates', h('ol', { class: 'dates' }, D.liste.map(function (x) {
+      var prochaine = D.prochaine && D.prochaine.cle === x.cle;
+      var fait = x.cle === 'paiement' ? e.facture_ticket === 'payee' : x.passee;
+      return h('li', { class: 'date' + (prochaine ? ' date-prochaine' : '') + (fait ? ' date-faite' : '') },
+        h('div', { class: 'date-tete' },
+          h('span', { class: 'date-quand', text: x.quand }),
+          prochaine ? h('span', { class: 'date-marque', text: 'Prochaine échéance' }) : null,
+          x.cle === 'paiement' ? etatPaiement : x.passee ? pastille('neutre', 'Passée') : null),
+        h('b', { text: x.titre }),
+        h('span', { class: 'discret', text: x.texte }));
+    })));
   }
 
   // Annonce pour tous les exposants, en haut de chaque page
@@ -774,36 +835,32 @@
   function pageAccueil() {
     var f = etat.fiche, e = f.exposant, b = bilan(f);
     var prenom = ((e.responsable || '').trim().split(/\s+/)[0]) || '';
-    var limite = dateLongue(f.parametres.date_verrouillage);
+    var p = f.parametres;
     var esp = ESPACES[e.espace];
-    var st = e.statut_dossier || 'incomplet';
-    var S = STATUTS[st] || STATUTS.incomplet;
+    var S = placeDe(f), D = lesDates(f);
+    var figee = !!(f.fiche_figee || f.verrouille);
 
-    var phrase, action = null;
-    if (st === 'valide') phrase = 'Validé' + (e.dossier_valide_le ? ' le ' + dateLongue(e.dossier_valide_le) : '') + '. Vous pouvez encore le modifier jusqu\'au ' + limite + ' : il repassera alors en validation.';
-    else if (st === 'envoye') phrase = 'Envoyé' + (e.dossier_envoye_le ? ' le ' + dateLongue(e.dossier_envoye_le) : '') + '. FLORE le relit et vous répond ici.';
-    else if (st === 'a_corriger') phrase = 'FLORE vous demande quelques corrections. Faites-les, puis renvoyez votre dossier.';
-    else phrase = b.complet ? 'Toutes les informations obligatoires sont là. Envoyez votre dossier à FLORE pour validation.'
-      : 'Il manque ' + pluriel(b.nbManque, 'information') + ' obligatoire' + (b.nbManque > 1 ? 's' : '') + '. Vous pouvez remplir les étapes dans l\'ordre que vous voulez, avant le ' + limite + '.';
-    if ((st === 'incomplet' || st === 'a_corriger') && !lecture() && !etat.equipe) {
-      action = h('button', { type: 'button', class: 'bouton bouton-principal', disabled: !b.complet, text: st === 'a_corriger' ? 'Renvoyer mon dossier' : 'Envoyer mon dossier à FLORE', onclick: async function (ev) {
-        ev.target.disabled = true;
-        try { var r = await enreg('envoyer', {}); etat.fiche = r.fiche; afficher(false); toast('Dossier envoyé'); }
-        catch (x) { ev.target.disabled = false; toast(messageErreur(x)); }
-      } });
-    }
+    var phrase;
+    if (S === PLACE.confirmee) phrase = 'Votre emplacement est réglé' + (e.place_confirmee_le ? ' depuis le ' + dateLongue(e.place_confirmee_le) : '') + ' : votre place est confirmée.';
+    else if (e.facture_ticket === 'envoyee') phrase = 'Votre devis vous a été envoyé par e-mail : son règlement par virement confirme votre place.';
+    else if (D.auj >= (p.date_paiement_emplacement || '2027-01-01')) phrase = 'Le paiement de l\'emplacement est ouvert : votre devis arrive par e-mail, son règlement par virement confirme votre place.';
+    else phrase = 'Votre place est confirmée par le paiement de l\'emplacement (' + prix(p.prix_ticket_ht || 99) + ' HT), à partir du ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + ', sur devis, par virement.';
+    var suite = figee ? 'Votre fiche est figée depuis le ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' : pour toute modification, écrivez-nous dans Mes demandes.'
+      : (b.complet ? 'Toutes les informations obligatoires sont là. ' : 'Il manque ' + pluriel(b.nbManque, 'information') + ' obligatoire' + (b.nbManque > 1 ? 's' : '') + '. ')
+        + 'Votre dossier s\'enregistre au fur et à mesure, il n\'y a rien à envoyer : complétez-le dans l\'ordre que vous voulez jusqu\'au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' inclus.';
 
     var statut = h('section', { class: 'statut statut-' + S.classe, 'aria-labelledby': 't-statut' },
       h('div', { class: 'statut-tete' },
-        h('span', { class: 'statut-sur', text: 'Votre dossier FLORE ' + (f.parametres.edition || 2027) }),
+        h('span', { class: 'statut-sur', text: 'Votre place à FLORE ' + (p.edition || 2027) }),
         h('h2', { id: 't-statut', text: S.titre })),
       h('p', { text: phrase }),
+      D.prochaine ? h('p', { class: 'statut-echeance' }, h('span', { text: 'Prochaine échéance' }), h('b', { text: D.prochaine.quand + ' · ' + D.prochaine.titre })) : null,
+      h('p', { text: suite }),
       h('div', { class: 'jauge-dossier' },
         h('div', { class: 'jauge-dossier-barre', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': b.pourcent, 'aria-label': 'Avancement du dossier' },
           h('span', { style: 'width:' + b.pourcent + '%' })),
         h('b', { class: 'jauge-dossier-chiffre', text: b.pourcent + '\u202f%' })),
-      h('p', { class: 'statut-detail', text: b.etapesFaites + ' étape' + (b.etapesFaites > 1 ? 's' : '') + ' complète' + (b.etapesFaites > 1 ? 's' : '') + ' sur ' + b.etapesTotal }),
-      action ? h('div', { class: 'actions' }, action, b.complet ? null : h('span', { class: 'discret', text: 'Le bouton s\'active quand tout est complet.' })) : null);
+      h('p', { class: 'statut-detail', text: b.etapesFaites + ' étape' + (b.etapesFaites > 1 ? 's' : '') + ' complète' + (b.etapesFaites > 1 ? 's' : '') + ' sur ' + b.etapesTotal }));
 
     var rel = (f.relances || []);
     var demandesFlore = rel.length ? carte('FLORE vous demande', h('ul', { class: 'reste' }, rel.map(function (r) {
@@ -827,11 +884,9 @@
       bandeauVerrou(),
       statut,
       demandesFlore,
+      carteDates(f),
       carte('Les étapes de votre dossier', [h('p', { class: 'discret', text: 'Chaque étape s\'ouvre directement : aucune n\'attend la précédente.' }), grille]),
-      carte('Paiement', h('div', { class: 'actions', style: 'justify-content:space-between' },
-        h('span', null, h('b', { text: 'Réservation de l\'emplacement' }), h('br'),
-          h('span', { class: 'discret', text: e.facture_ticket === 'payee' ? 'Réglée : votre place est confirmée.' : e.facture_ticket === 'envoyee' ? 'Facture envoyée par e-mail : son règlement confirme votre place.' : 'Facture envoyée après validation de votre dossier.' })),
-        e.facture_ticket === 'payee' ? pastille('ok', 'Payée') : e.facture_ticket === 'envoyee' ? pastille('alerte', 'À régler') : pastille('neutre', 'À venir'))),
+      carte('Paiement', blocFactures(f)),
       carte('Votre stand', h('div', { class: 'resume-stand' },
         h('div', null, h('b', { text: esp ? esp.nom : 'Espace à confirmer' }), h('span', { text: esp ? esp.lieu : 'Confirmé par FLORE' })),
         h('div', null, h('b', { text: e.numero_emplacement ? 'Emplacement ' + e.numero_emplacement : 'Emplacement à venir' }), h('span', { text: e.numero_emplacement ? 'Attribué par FLORE' : 'Attribué par FLORE avant le festival' })),
@@ -898,7 +953,7 @@
   }
 
   // ================================================================== Visuels d'annonce (équipe FLORE)
-  // Post 3:4 (1080 × 1440) et story (1080 × 1920), à partir de la fiche validée : nom, texte court, logo, espace.
+  // Post 3:4 (1080 × 1440) et story (1080 × 1920), à partir de la fiche : nom, texte court, logo, espace.
   function chargerImage(src) {
     return new Promise(function (ok, ko) {
       var i = new Image(); i.crossOrigin = 'anonymous';
@@ -916,14 +971,14 @@
     var W = 1080, H = format === 'story' ? 1920 : 1440;
     var c = document.createElement('canvas'); c.width = W; c.height = H;
     var x = c.getContext('2d');
-    try { await Promise.all([document.fonts.load('800 80px Telegraf'), document.fonts.load('400 40px "Plex Sans"')]); } catch (err) { /* polices de secours */ }
+    try { await Promise.all([document.fonts.load('700 80px Inter'), document.fonts.load('400 40px Inter')]); } catch (err) { /* polices de secours */ }
     x.fillStyle = '#0E1E3D'; x.fillRect(0, 0, W, H);
     // Grain léger
     var g = x.getImageData(0, 0, W, H), d = g.data;
     for (var i = 0; i < d.length; i += 4) { var n = (Math.random() - 0.5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
     x.putImageData(g, 0, 0);
     var marge = 90, y = format === 'story' ? 220 : 120;
-    x.fillStyle = '#DAEF52'; x.font = '800 38px Telegraf, sans-serif'; x.textBaseline = 'top';
+    x.fillStyle = '#DAEF52'; x.font = '700 38px Inter, sans-serif'; x.textBaseline = 'top';
     x.fillText('EXPOSANT ' + (etat.fiche.parametres.edition || 2027), marge, y);
     y += 90;
     // Carte du logo
@@ -938,20 +993,20 @@
       } catch (err) { /* logo indisponible */ }
     }
     y += cote + 70;
-    x.fillStyle = '#FFFFFF'; x.font = '800 84px Telegraf, sans-serif';
+    x.fillStyle = '#FFFFFF'; x.font = '700 84px Inter, sans-serif';
     lignesTexte(x, e.nom_affiche || 'Nom du stand', W - 2 * marge, 2).forEach(function (l) { x.fillText(l, marge, y); y += 94; });
     y += 16;
-    x.fillStyle = '#C9D6E8'; x.font = '400 38px "Plex Sans", sans-serif';
+    x.fillStyle = '#C9D6E8'; x.font = '400 38px Inter, sans-serif';
     lignesTexte(x, e.texte_court || '', W - 2 * marge, format === 'story' ? 5 : 3).forEach(function (l) { x.fillText(l, marge, y); y += 52; });
     var esp = ESPACES[e.espace];
     var bas = H - (format === 'story' ? 300 : 190);
     if (esp) {
-      x.font = '800 32px Telegraf, sans-serif';
+      x.font = '700 32px Inter, sans-serif';
       var t = esp.nom.toUpperCase(), lw = x.measureText(t).width + 48;
       x.fillStyle = '#DAEF52'; x.beginPath(); x.roundRect ? x.roundRect(marge, bas - 80, lw, 58, 29) : x.rect(marge, bas - 80, lw, 58); x.fill();
       x.fillStyle = '#0E1E3D'; x.fillText(t, marge + 24, bas - 68);
     }
-    x.fillStyle = '#FFFFFF'; x.font = '400 34px "Plex Sans", sans-serif';
+    x.fillStyle = '#FFFFFF'; x.font = '400 34px Inter, sans-serif';
     x.fillText('Samedi 17 avril 2027 · Ainterexpo, Bourg-en-Bresse', marge, bas + 10);
     try {
       var logoFlore = await chargerImage((window.FLORE_CONFIG && window.FLORE_CONFIG.base ? window.FLORE_CONFIG.base : 'https://exposants.flore-festival.fr/') + 'assets/logo-flore-blanc.png');
@@ -992,23 +1047,48 @@
   // ================================================================== Bandeau de l'équipe (vue FLORE)
   function bandeauEquipe() {
     var f = etat.fiche, e = f.exposant, b = bilan(f);
-    var st = e.statut_dossier || 'incomplet';
+    var pub = f.publication || { active: !!e.fiche_site_active, le: e.fiche_publique_le || null, modifiee: false };
     var zone = h('div', { class: 'equipe-barre' });
-    var changer = async function (champs, texte) {
-      try { await api.majExposant(APERCU, champs); await rechargerApercu(); toast(texte); }
-      catch (err) { toast(messageErreur(err)); }
+    var lancer = async function (action, texte) {
+      try { await action(APERCU); await rechargerApercu(); toast(texte); }
+      catch (err) { toast(messageErreur(err)); await rechargerApercu(); }
     };
-    var inter = h('label', { class: 'interrupteur' + (st !== 'valide' ? ' inactif' : '') },
-      h('input', { type: 'checkbox', checked: !!e.fiche_site_active, disabled: !etat.equipe || st !== 'valide', onchange: function (ev) {
-        changer({ fiche_site_active: ev.target.checked }, ev.target.checked ? 'Fiche activée pour le site' : 'Fiche retirée du site');
+    // La fiche publique est un instantané : il ne change que par « Mettre à jour la fiche publique »
+    var inter = h('label', { class: 'interrupteur' + (!etat.equipe ? ' inactif' : '') },
+      h('input', { type: 'checkbox', checked: !!pub.active, disabled: !etat.equipe, onchange: function (ev) {
+        if (ev.target.checked) lancer(api.publierFiche, 'Fiche publiée pour le site');
+        else lancer(api.retirerFiche, 'Fiche retirée du site');
       } }), h('span', { class: 'interrupteur-rail', 'aria-hidden': 'true' }), h('span', { text: 'Fiche sur le site FLORE' }));
+    var etatPub = pub.active
+      ? (pub.modifiee ? h('span', { class: 'pastille pastille-alerte', text: 'Modifiée depuis la publication' })
+        : h('span', { class: 'discret', text: pub.le ? 'Publiée le ' + dateLongue(pub.le) : 'Publiée' }))
+      : null;
+    var maj = etat.equipe && pub.active && pub.modifiee
+      ? h('button', { type: 'button', class: 'bouton bouton-principal', text: 'Mettre à jour la fiche publique', onclick: function () { lancer(api.publierFiche, 'Fiche publique mise à jour'); } })
+      : null;
     remplacer(zone,
-      h('span', { class: 'equipe-statut' }, h('b', { text: (STATUTS[st] || STATUTS.incomplet).titre }), ' · ' + b.pourcent + ' %, ' + pluriel(b.nbManque, 'information') + ' manquante' + (b.nbManque > 1 ? 's' : '')),
-      etat.equipe ? h('span', { class: 'actions' },
-        st !== 'valide' ? h('button', { type: 'button', class: 'bouton bouton-principal', text: 'Valider le dossier', onclick: function () { changer({ statut_dossier: 'valide' }, 'Dossier validé'); } }) : null,
-        st !== 'a_corriger' ? h('button', { type: 'button', class: 'bouton bouton-secondaire', text: 'Demander des corrections', onclick: function () { changer({ statut_dossier: 'a_corriger' }, 'Corrections demandées'); } }) : null,
-        inter) : null);
+      h('span', { class: 'equipe-statut' }, h('b', { text: placeDe(f).titre }), ' · ' + b.pourcent + '\u202f%, ' + pluriel(b.nbManque, 'information') + ' manquante' + (b.nbManque > 1 ? 's' : '')),
+      h('span', { class: 'actions' }, inter, etatPub, maj));
     return zone;
+  }
+
+  // État des deux factures : l'emplacement (confirme la place) et les options (après la date 2)
+  function blocFactures(f) {
+    var e = f.exposant, p = f.parametres;
+    var d1 = jourLong(p.date_paiement_emplacement || '2027-01-01', true), d2 = jourLong(p.date_options_figees || '2027-03-15');
+    var fact = function (etatF) {
+      return etatF === 'payee' ? pastille('ok', 'Payée') : etatF === 'envoyee' ? pastille('alerte', 'À régler') : pastille('neutre', 'À venir');
+    };
+    var txtEmpl = e.facture_ticket === 'payee' ? 'Réglée' + (e.place_confirmee_le ? ' le ' + dateLongue(e.place_confirmee_le) : '') + ' : votre place est confirmée.'
+      : e.facture_ticket === 'envoyee' ? 'Devis envoyé par e-mail : son règlement par virement confirme votre place.'
+      : prix(p.prix_ticket_ht || 99) + ' HT, sur devis, par virement, à partir du ' + d1 + '. Ce paiement confirme votre place.';
+    var txtOpt = e.facture_options === 'payee' ? 'Réglée.' : e.facture_options === 'envoyee' ? 'Envoyée par e-mail, selon vos options.'
+      : f.options_figees ? 'En préparation, selon vos options figées le ' + d2 + '.' : 'Envoyée juste après le ' + d2 + ', selon vos options.';
+    return h('div', { class: 'pile', style: 'gap:12px' },
+      h('div', { class: 'actions', style: 'justify-content:space-between' },
+        h('span', null, h('b', { text: 'Emplacement' }), h('br'), h('span', { class: 'discret', text: txtEmpl })), fact(e.facture_ticket)),
+      h('div', { class: 'actions', style: 'justify-content:space-between' },
+        h('span', null, h('b', { text: 'Options' }), h('br'), h('span', { class: 'discret', text: txtOpt })), fact(e.facture_options)));
   }
 
   function prixOption(c) { return c.prix_ht === null || c.prix_ht === undefined ? 'sur devis' : euros(c.prix_ht) + ' HT ' + UNITES[c.unite]; }
@@ -1078,10 +1158,8 @@
       return h('div', { class: 'pile', style: 'gap:6px' }, h('h3', { text: CATEGORIES[k] }), contenu);
     });
 
-    var fact = function (etatF, avant) {
-      return etatF === 'payee' ? pastille('ok', 'Payée') : etatF === 'envoyee' ? pastille('alerte', 'À régler') : pastille('neutre', avant);
-    };
     total();
+    var figes = !!f.options_figees;
 
     return h('div', { class: 'pile' },
       entetePage('Étape 2 · ' + (esp ? esp.nom : 'Espace à confirmer'), 'Mon stand et mes options'),
@@ -1101,10 +1179,9 @@
         : h('div', { class: 'message message-info', text: 'Les options (électricité, eau, froid, mobilier) seront bientôt proposées ici.' })),
       carte('Vos souhaits', blocQuestions('stand', 'souhaits', m, s)),
       carte('Total estimé', [zoneTotal,
-        h('p', { class: 'discret', text: 'Les options sont facturées après le ' + dateLongue(p.date_verrouillage) + '. Vous pouvez les modifier jusque-là.' })]),
-      carte('Mes factures', h('div', { class: 'pile', style: 'gap:12px' },
-        h('div', { class: 'actions', style: 'justify-content:space-between' }, h('span', null, h('b', { text: 'Réservation' }), h('br'), h('span', { class: 'discret', text: e.facture_ticket === 'payee' ? 'Votre place est confirmée.' : 'Envoyée en janvier 2027. Son règlement confirme votre place.' })), fact(e.facture_ticket, 'À venir')),
-        h('div', { class: 'actions', style: 'justify-content:space-between' }, h('span', null, h('b', { text: 'Options' }), h('br'), h('span', { class: 'discret', text: 'Envoyée après le ' + dateLongue(p.date_verrouillage) + ', selon vos options.' })), fact(e.facture_options, 'À venir')))),
+        h('p', { class: 'discret', text: figes ? 'Vos options et votre stand sont figés depuis le ' + jourLong(p.date_options_figees || '2027-03-15') + '. La facture des options suit.'
+          : 'Vos options et votre stand définitif sont figés le ' + jourLong(p.date_options_figees || '2027-03-15') + '. Vous pouvez les modifier jusque-là ; la facture des options suit.' })]),
+      carte('Mes factures', blocFactures(f)),
       barreEnregistrer('Enregistrer mon stand', function () {
         var liste = Object.keys(m.options).filter(function (k) { return m.options[k] > 0 && cat.some(function (c) { return c.code === k; }); })
           .map(function (k) { return { code: k, quantite: m.options[k] }; });
@@ -1166,7 +1243,7 @@
     var c = function (k, o) { return champ(Object.assign({ valeur: m[k], surSaisie: function (v) { m[k] = v; s.sauver(); majApercu(); } }, o)); };
     majApercu();
     return h('div', { class: 'pile' },
-      entetePage('Étape 4 · Site et réseaux FLORE', 'Ma communication', 'Ces informations présentent votre stand sur le site de FLORE et dans le post collaboratif Instagram et Facebook. Votre fiche passe en ligne une fois validée par FLORE.'),
+      entetePage('Étape 4 · Site et réseaux FLORE', 'Ma communication', 'Ces informations présentent votre stand sur le site de FLORE et dans le post collaboratif Instagram et Facebook. FLORE relit votre fiche avant de la mettre en ligne.'),
       bandeauVerrou(),
       enteteSection('communication'),
       avisBrouillon('communication', s),
@@ -1411,7 +1488,7 @@
     });
     var liste = f.demandes || [];
     return h('div', { class: 'pile' },
-      entetePage('Toujours ouvert', 'Mes demandes', 'Une question, une modification après le ' + dateLongue(f.parametres.date_verrouillage) + ' ? Écrivez-nous ici, nous vous répondons sur cette page.'),
+      entetePage('Toujours ouvert', 'Mes demandes', 'Une question, une modification après le ' + jourLong(f.parametres.date_fiche_figee || '2027-03-31') + ' ? Écrivez-nous ici, nous vous répondons sur cette page.'),
       etat.apercu ? null : carte('Poser une question ou faire une demande', [
         h('div', { class: 'champ' }, h('label', { for: id, class: 'sr', text: 'Votre demande' }), zone),
         h('div', { class: 'actions' }, bouton), msg]),
@@ -1475,13 +1552,13 @@
         puce, h('span', { class: 'lat-titre', text: p.court || p.titre }), reste,
         x ? h('span', { class: 'sr', text: x.fait ? ' (complet)' : x.sans ? '' : ' (' + x.manque.length + ' à compléter)' }) : null);
     };
-    var st = (etat.fiche.exposant.statut_dossier || 'incomplet');
+    var place = placeDe(etat.fiche);
     remplacer(zone,
       lien(PAGES[0]),
       h('div', { class: 'lat-groupe' }, h('span', { text: 'Dossier ' + (etat.fiche.parametres.edition || 2027) }), h('span', { class: 'lat-pourcent', text: b.pourcent + '\u202f%' })),
       h('div', { class: 'lat-jauge', 'aria-hidden': 'true' }, h('span', { style: 'width:' + b.pourcent + '%' })),
       PAGES.filter(function (p) { return p.groupe === 'dossier'; }).map(lien),
-      h('div', { class: 'lat-statut lat-statut-' + (STATUTS[st] || STATUTS.incomplet).classe, text: (STATUTS[st] || STATUTS.incomplet).titre }),
+      h('div', { class: 'lat-statut lat-statut-' + place.classe, text: place.titre }),
       h('div', { class: 'lat-groupe' }, h('span', { text: 'Ressources' })),
       PAGES.filter(function (p) { return p.groupe === 'aide'; }).map(lien));
     var nom = document.getElementById('lat-nom');
@@ -1604,8 +1681,8 @@
     etat.fiche = null; majOnglets(); montrerSortie(true);
     remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:16px' },
       admin
-        ? [h('h1', { text: 'Adresse d\'administration' }), h('p', { text: 'Cette adresse donne accès à l\'administration de l\'espace exposant.' }),
-           h('a', { class: 'bouton bouton-principal', href: 'admin/', text: 'Ouvrir l\'administration' })]
+        ? [h('h1', { text: 'Adresse d\'administration' }), h('p', { text: 'Cette adresse donne accès à l\'administration de l\'espace exposant, dans le Dashboard FLORE.' }),
+           h('a', { class: 'bouton bouton-principal', href: QG, text: 'Ouvrir le Dashboard FLORE' })]
         : [h('h1', { text: 'Adresse non reconnue' }), h('p', null, 'Cette adresse n\'est pas reconnue. Écrivez-nous à ', h('a', { href: 'mailto:' + C.contact, text: C.contact }), '.')],
       h('button', { type: 'button', class: 'bouton-lien', text: 'Se déconnecter', onclick: function () { api.deconnexion().then(function () { ecranConnexion(); }); } }))));
   }
@@ -1659,7 +1736,7 @@
           : ' · Vous voyez cet espace exactement comme l\'exposant, en lecture seule.'), document.body.firstChild);
       if (!s0) {
         remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:12px' },
-          h('h1', { text: 'Vue FLORE' }), h('p', null, 'Connectez-vous d\'abord à ', h('a', { href: 'admin/', text: 'l\'administration' }), '.'))));
+          h('h1', { text: 'Vue FLORE' }), h('p', null, 'Connectez-vous d\'abord au ', h('a', { href: QG, text: 'Dashboard FLORE' }), '.'))));
         return;
       }
       await chargerFiche();

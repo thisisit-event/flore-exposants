@@ -5,41 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="light">
-<meta name="theme-color" content="#FAF8F3">
 <title>Administration · Espace exposant FLORE</title>
 <link rel="icon" type="image/png" href="../assets/favicon-32x32.png">
-<link rel="preload" href="../assets/fonts/telegraf-regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="../assets/fonts/telegraf-ultrabold.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="../assets/admin.css?v=20261211a">
+<!-- L'administration des exposants vit dans le Dashboard FLORE : cette adresse y renvoie (l'ancrage de l'URL est gardé). -->
+<meta http-equiv="refresh" content="0; url=https://admin.flore-festival.fr/#/exposants">
+<script>location.replace('https://admin.flore-festival.fr/' + (/^#\/exposants/.test(location.hash) ? location.hash : '#/exposants'));</script>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #F5F1E8; color: #12263D; font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  main { max-width: 420px; padding: 24px; text-align: center; }
+  a { color: #15395B; font-weight: 600; }
+</style>
 </head>
 <body>
-<div class="cadre">
-  <aside class="laterale" id="laterale" aria-label="Menu de l'administration">
-    <div class="lat-tete">
-      <a href="#/accueil"><img class="logo" src="../assets/logo-flore-noir.png" alt="FLORE" width="74" height="32"></a>
-      <span class="jm" id="jm"></span>
-    </div>
-    <nav class="lat-nav" id="onglets" aria-label="Sections de l'administration"></nav>
-    <div class="lat-pied cache" id="barre">
-      <span class="moi" id="moi"></span>
-      <a class="btn sec petit" href="../" target="_blank" rel="noopener">Espace exposant</a>
-      <button type="button" class="btn sec petit" id="sortie">Se déconnecter</button>
-    </div>
-  </aside>
-  <div class="principal">
-    <header class="mobile-tete">
-      <button type="button" class="btn sec petit" id="menu" aria-controls="laterale" aria-expanded="false">Menu</button>
-      <img src="../assets/logo-flore-noir.png" alt="FLORE" width="60" height="26">
-    </header>
-    <main id="vue"><div class="chargement">Chargement…</div></main>
-  </div>
-</div>
-<div class="voile-menu" id="voile-menu"></div>
-<script src="../assets/config.js?v=20261210"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.min.js"></script>
-<script src="../assets/api.js?v=20261211s"></script>
-<script src="../assets/fichiers.js?v=20261210c"></script>
-<script src="../assets/markdown.js?v=20261210b"></script>
-<script src="../assets/admin.js?v=20261210f"></script>
+<main>
+  <h1 style="font-size:22px;margin:0 0 8px">L'administration a déménagé</h1>
+  <p>Les exposants se gèrent désormais dans le Dashboard FLORE.</p>
+  <p><a href="https://admin.flore-festival.fr/#/exposants">Ouvrir le Dashboard FLORE</a></p>
+</main>
 </body>
 </html>

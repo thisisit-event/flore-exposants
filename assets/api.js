@@ -77,7 +77,7 @@
       demande: function (texte) { return rpc('espace_demande', { p_texte: texte }); },
       estAdmin: function () { return rpc('est_admin'); },
       lireApercu: function (id) { return rpc('admin_espace_lire', { p_exposant_id: id }); },
-      // L'équipe, depuis la vue FLORE : remplir au nom de l'exposant, demander une information, valider
+      // L'équipe, depuis la vue FLORE : remplir au nom de l'exposant, demander une information, publier la fiche
       peutModifier: function (id) { return rpc('peut_modifier_exposant', { p_exposant_id: id }); },
       enregistrerPour: function (id, section, donnees) { return rpc('admin_enregistrer', { p_exposant_id: id, p_section: section, p_donnees: donnees }); },
       relancer: async function (id, section, message) {
@@ -94,6 +94,9 @@
         if (r.error) throw r.error;
         if (!r.data || !r.data.length) throw new Error('Vous n\'avez pas le droit de modifier cet exposant.');
       },
+      // Fiche sur le site : instantané pris par la base (publier ou mettre à jour), ou retrait
+      publierFiche: function (id) { return rpc('fiche_publique_publier', { p_exposant_id: id }); },
+      retirerFiche: function (id) { return rpc('fiche_publique_retirer', { p_exposant_id: id }); },
       urlRessource: async function (chemin) {
         var r = await client.storage.from('ressources').createSignedUrl(chemin, 1800);
         if (r.error) throw r.error;
@@ -117,7 +120,7 @@
             var msg = 'L\'envoi a échoué. Réessayez.';
             if (xhr.status === 413 || /size|large/i.test(xhr.responseText)) msg = 'Ce fichier dépasse 10 Mo. Envoyez une version plus légère ou une photo de chaque page.';
             else if (/mime|type/i.test(xhr.responseText)) msg = 'Format non accepté. Envoyez un PDF ou une photo (JPG, PNG ou HEIC).';
-            else if (xhr.status === 403 || xhr.status === 400) msg = 'Envoi refusé. Si votre fiche est verrouillée, faites une demande.';
+            else if (xhr.status === 403 || xhr.status === 400) msg = 'Envoi refusé. Si votre fiche est figée, écrivez-nous dans Mes demandes.';
             ko(new Error(msg));
           };
           xhr.onerror = function () { ko(new Error('Connexion interrompue. Vérifiez votre réseau et réessayez.')); };
@@ -142,10 +145,19 @@
     var connecte = /[?&]apercu=/.test(location.search);
     var equipeDemo = /[?&]equipe\b/.test(location.search);
     var id = '00000000-0000-4000-8000-000000000001';
+    // ?date=AAAA-MM-JJ simule le jour (par exemple après le 31 mars) ; ?verrou fige la fiche ; ?paye confirme la place
+    var jourSimule = (location.search.match(/[?&]date=(\d{4}-\d{2}-\d{2})/) || [])[1] || null;
+    var DATES = { date_paiement_emplacement: '2027-01-01', date_options_figees: '2027-03-15', date_fiche_figee: '2027-03-31' };
+    var auj = jourSimule || new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Paris' }).format(new Date());
+    var figee = /verrou/.test(location.search) || auj > DATES.date_fiche_figee;
+    var paye = /[?&]paye\b/.test(location.search);
     var fiche = {
-      verrouille: /verrou/.test(location.search),
-      maintenant: new Date().toISOString(),
+      verrouille: figee, fiche_figee: figee, options_figees: figee || auj > DATES.date_options_figees,
+      place_confirmee: paye,
+      publication: { active: false, le: null, modifiee: false },
+      maintenant: jourSimule ? jourSimule + 'T12:00:00+01:00' : new Date().toISOString(),
       parametres: {
+        date_paiement_emplacement: DATES.date_paiement_emplacement, date_options_figees: DATES.date_options_figees, date_fiche_figee: DATES.date_fiche_figee,
         date_verrouillage: '2027-03-15T22:59:00Z', prix_ticket_ht: 99, tva: 0.2, panneau_inclus: true, cgv_url: null, edition: 2027, formulaire: [],
         annonce: 'Le plan des halls sera disponible ici début février.', annonce_le: '2026-12-09T09:00:00Z',
         texte_infos_pratiques: 'Samedi 17 avril 2027, de 11h à 22h, à Ainterexpo, Bourg-en-Bresse.\nInstallation le vendredi 16 avril de 14h à 18h, ou le samedi 17 avril de 7h à 9h.\nContrôle des stands le samedi entre 9h et 11h, avant l\'ouverture au public.'
@@ -153,9 +165,10 @@
       exposant: {
         id: id, slug: 'demo', emails_acces: ['demo@exemple.fr'], nom_affiche: 'Biscuiterie Démo', responsable: 'Camille Durand',
         raison_sociale: '', statut_juridique: '', siret: '', tva_intra: '', email: 'demo@exemple.fr', telephone: '', adresse_facturation: '', ville: '',
-        espace: 'boutique', numero_emplacement: null, facture_ticket: 'envoyee', facture_options: 'a_faire',
+        espace: 'boutique', numero_emplacement: null, facture_ticket: paye ? 'payee' : (auj >= DATES.date_paiement_emplacement ? 'envoyee' : 'a_faire'), facture_options: 'a_faire',
+        place_confirmee_le: paye ? '2027-01-12T10:00:00Z' : null, fiche_site_active: false, fiche_publique_le: null,
         texte_court: '', texte_long: '', instagram: '', site: '', facebook: '', tiktok: '', contact_public_tel: '', contact_public_email: '', autorisation_visuels: false,
-        statut_dossier: 'incomplet', dossier: {}, fiche_site_active: false,
+        dossier: {},
         equipe: [], vehicules: [], materiel_apporte: '', arrivee: null, heure_arrivee_precise: '', tel_jour_j: '',
         atelier_partage: null, analyse_ou_certification: false, declaration_honneur: false, declaration_le: null, cgv_acceptees: false,
         message_flore: 'Bienvenue à FLORE ! Pensez à envoyer votre logo avant fin janvier pour l\'annonce sur Instagram.', message_flore_le: '2026-12-09T10:00:00Z'
@@ -179,7 +192,20 @@
     var attendre = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     var uuid = function () { return 'x' + Math.random().toString(36).slice(2) + Date.now().toString(36); };
 
-    function verrou() { if (fiche.verrouille) throw new Error('Votre fiche est verrouillée. Pour toute modification, faites une demande.'); }
+    function verrou() { if (fiche.fiche_figee) throw new Error('Votre fiche est figée depuis le 31 mars : pour toute modification, écrivez-nous dans Mes demandes.'); }
+    function verrouStand(section, d) {
+      if (fiche.options_figees && (section === 'options' || (section === 'dossier' && d.section === 'stand'))) {
+        throw new Error('Vos options et votre stand sont figés depuis le 15 mars : pour tout changement, écrivez-nous dans Mes demandes.');
+      }
+    }
+    // Contenu public de la fiche, comparé à l'instantané publié
+    function contenuPublic() {
+      var e = fiche.exposant;
+      return JSON.stringify([e.nom_affiche, e.espace, e.ville, e.texte_court, e.texte_long, e.instagram, e.facebook, e.tiktok, e.site, e.contact_public_tel, e.contact_public_email,
+        e.autorisation_visuels ? fiche.documents.filter(function (x) { return (x.type === 'logo' || x.type === 'photo') && x.etat !== 'a_refaire'; }).map(function (x) { return x.id; }) : []]);
+    }
+    var instantane = null;
+    function majPublication() { fiche.publication.modifiee = !!(fiche.publication.active && instantane !== null && instantane !== contenuPublic()); }
 
     return {
       demo: true,
@@ -208,21 +234,28 @@
       enregistrerPour: function (id, section, d) { return this.enregistrer(section, d, true); },
       relancer: async function (id, section, message) { fiche.relances.unshift({ id: uuid(), section: section, message: message, le: new Date().toISOString() }); },
       journalPour: async function () { return [{ qui: 'exposant', section: 'identite', details: {}, le: '2026-12-09T18:00:00Z' }]; },
-      majExposant: async function (id, champs) {
-        if (champs.fiche_site_active && fiche.exposant.statut_dossier !== 'valide') throw new Error('Validez le dossier avant de mettre la fiche en ligne.');
-        Object.assign(fiche.exposant, champs);
-        if (champs.statut_dossier === 'valide') fiche.exposant.dossier_valide_le = new Date().toISOString();
+      majExposant: async function (id, champs) { Object.assign(fiche.exposant, champs); majPublication(); },
+      publierFiche: async function () {
+        await attendre(200);
+        if (!(fiche.exposant.nom_affiche || '').trim()) throw new Error('Ajoutez le nom affiché avant de publier la fiche.');
+        instantane = contenuPublic();
+        fiche.exposant.fiche_site_active = true; fiche.exposant.fiche_publique_le = new Date().toISOString();
+        fiche.publication = { active: true, le: fiche.exposant.fiche_publique_le, modifiee: false };
+      },
+      retirerFiche: async function () {
+        await attendre(200);
+        fiche.exposant.fiche_site_active = false; fiche.publication.active = false; fiche.publication.modifiee = false;
       },
       urlRessource: async function () {
         return URL.createObjectURL(new Blob(['<!doctype html><meta charset="utf-8"><body style="font:16px system-ui;padding:24px"><h1>Dossier exposant FLORE 2027</h1><p>Mode démonstration : le vrai dossier s\'affiche ici, page par page, sans téléchargement.</p></body>'], { type: 'text/html' }));
       },
       enregistrer: async function (section, d, equipe) {
-        await attendre(350); if (!equipe) verrou();
+        await attendre(350);
+        if (section === 'envoyer') throw new Error('Votre dossier s\'enregistre au fur et à mesure : il n\'y a rien à envoyer.');
+        if (!equipe) { verrou(); verrouStand(section, d); }
         var e = fiche.exposant, retour = {};
         if (section === 'dossier') {
           Object.keys(d.reponses || {}).forEach(function (k) { var v = d.reponses[k]; if (v === null || v === '') delete e.dossier[k]; else e.dossier[k] = v; });
-        } else if (section === 'envoyer') {
-          if (e.statut_dossier === 'incomplet' || e.statut_dossier === 'a_corriger') { e.statut_dossier = 'envoye'; e.dossier_envoye_le = new Date().toISOString(); }
         } else if (section === 'identite' || section === 'communication' || section === 'logistique') {
           Object.keys(d).forEach(function (k) { e[k] = d[k]; });
         } else if (section === 'options') {
@@ -244,8 +277,8 @@
           var i = fiche.documents.findIndex(function (x) { return x.id === d.id; });
           retour.chemin = fiche.documents[i].chemin; fiche.documents.splice(i, 1);
         }
+        majPublication();
         if (!equipe) {
-          if (section !== 'envoyer' && e.statut_dossier === 'valide') e.statut_dossier = 'envoye';
           var sec = { identite: 'coordonnees', document_ajouter: 'documents', document_supprimer: 'documents', options: 'options', dossier: d.section }[section] || section;
           fiche.relances = fiche.relances.filter(function (r) { return r.section !== sec; });
         }

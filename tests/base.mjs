@@ -53,6 +53,10 @@ async function comme(email, fn) {           // exécute fn en tant que compte co
 }
 async function erreur(email, fn) { try { await comme(email, fn); return null; } catch (e) { return e.message; } }
 
+// Dates de l'espace (migration dossier_sans_envoi) : tout figé (paiement, options, fiche passés) ou tout ouvert
+const FIGER = `update public.parametres set date_paiement_emplacement = (now() at time zone 'Europe/Paris')::date - 30, date_options_figees = (now() at time zone 'Europe/Paris')::date - 10, date_fiche_figee = (now() at time zone 'Europe/Paris')::date - 1`;
+const OUVRIR = `update public.parametres set date_paiement_emplacement = (now() at time zone 'Europe/Paris')::date + 10, date_options_figees = (now() at time zone 'Europe/Paris')::date + 20, date_fiche_figee = (now() at time zone 'Europe/Paris')::date + 30`;
+
 // --- Données de test (fictives) ---
 await db.exec(`
   -- Membres du QG : écriture sur les exposants, seulement le plan, aucun accès
@@ -190,9 +194,9 @@ vrai(jr.some(j => j.qui === 'claude' && j.section === 'documents'), 'journal : m
 vrai(!jr.some(j => j.qui === 'exposant' && j.action === 'ajout'), 'journal : pas de doublon ligne à ligne pour l\'exposant');
 
 console.log('\n10. Verrouillage');
-await q(`update public.parametres set date_verrouillage = now() - interval '1 day'`);
+await q(FIGER);
 m = await erreur('a@test.fr', () => q(`select public.espace_enregistrer('communication', $1)`, [{ texte_court: 'après' }]));
-vrai(m && m.includes('verrouillée'), 'après verrouillage : modification refusée');
+vrai(m && m.includes('figée'), 'après la date de fiche figée : modification refusée');
 vrai((await erreur('a@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('exposants', $1)`, [`${A.id}/photo/p.jpg`]))) !== null, 'après verrouillage : envoi de fichier refusé');
 vrai((await erreur('a@test.fr', () => q(`select public.espace_demande('Une question après le 15 mars')`))) === null, 'après verrouillage : les demandes passent toujours');
 r = await comme('a@test.fr', () => q(`select public.espace_lire() f`));
@@ -215,7 +219,7 @@ vrai((await erreur('a@test.fr', () => q(`select public.espace_lire()`))) === nul
 
 
 console.log('\n13. Annonce et message personnel');
-await q(`update public.parametres set date_verrouillage = now() + interval '30 days'`);
+await q(OUVRIR);
 await q(`insert into public.exposants (slug, emails_acces, nom_affiche, acces_ouvert) values ('test-b2', array['b@test.fr'], 'Stand B2', true)`);
 await comme('admin@test.fr', () => q(`update public.parametres set annonce = '  Le plan du hall est en ligne.  '`));
 await comme('admin@test.fr', () => q(`update public.exposants set message_flore = 'Votre emplacement est confirmé.' where slug = 'test-a'`));
@@ -239,7 +243,7 @@ vrai(jm.some(j => j.section === 'parametres' && j.qui === 'admin@test.fr' && j.d
 vrai(jm.some(j => j.section === 'exposants' && j.qui === 'admin@test.fr' && j.details.message_flore), 'journal : modification du message');
 await q(`update public.exposants set message_flore = 'Message écrit par Claude' where slug='test-a'`);
 vrai((await q(`select message_flore_par from public.exposants where slug='test-a'`))[0].message_flore_par === 'claude', 'auteur « claude » en SQL direct');
-await q(`update public.parametres set date_verrouillage = now() - interval '1 day'`);
+await q(FIGER);
 fa = (await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f;
 vrai(fa.verrouille && fa.parametres.annonce && fa.exposant.message_flore, 'annonce et message visibles après le verrouillage');
 await comme('admin@test.fr', () => q(`update public.parametres set annonce = '   '`));
@@ -248,7 +252,7 @@ vrai(pa.annonce === null && pa.annonce_le === null, 'effacer l\'annonce la vide 
 
 
 console.log('\n14. Structures, accès, relances, capacités');
-await q(`update public.parametres set date_verrouillage = now() + interval '30 days'`);
+await q(OUVRIR);
 await q(`insert into public.exposants (slug, nom_affiche, email, telephone) values ('prospect-p', 'Prospect P', 'p@test.fr', '0600000000')`);
 const [pp] = await q(`select acces_ouvert, etape, emails_acces from public.exposants where slug='prospect-p'`);
 vrai(pp.acces_ouvert === false && pp.etape === 'prospect' && pp.emails_acces.length === 0, 'un simple contact : sans adresse de connexion, accès fermé, étape prospect');
@@ -795,11 +799,122 @@ vrai(l16.maj_par === 'parte@test.fr', 'lien BP : auteur de la modification noté
 vrai(Number((await q(`select pu_ht from public.budget_lignes where code = 'L10'`))[0].pu_ht) === 99, 'lien BP : les autres lignes ne bougent pas');
 
 
+// --- Compta : notes de frais (rubrique compta, bucket compta, jamais d'IBAN) ---
+console.log('\nCompta : notes de frais');
+{
+  await db.exec(`
+    insert into public.membres (email, nom) values ('ndf-lit@test.fr', 'Compta lecture'), ('ndf-ecrit@test.fr', 'Compta écriture');
+    insert into public.acces (email, rubrique, niveau) values ('ndf-lit@test.fr', 'compta', 'lecture'), ('ndf-ecrit@test.fr', 'compta', 'ecriture');
+  `);
+  // IBAN fictif à la clé juste (calculé ici, aucun vrai compte)
+  const num = s => s.split('').map(c => /[0-9]/.test(c) ? c : String(c.charCodeAt(0) - 55)).join('');
+  const IBAN = 'FR' + String(98n - (BigInt(num('00000000000000000000000' + 'FR00')) % 97n)).padStart(2, '0') + '00000000000000000000000';
+  const IBAN_GROUPES = IBAN.replace(/(.{4})/g, '$1 ').trim();
+  const W = 'ndf-ecrit@test.fr', R = 'ndf-lit@test.fr';
+  const ins = (who, champs) => comme(who, () => q(`insert into public.notes_de_frais (numero, lignes, total_ttc, part_flore, part_asso, explication)
+    values ($1, $2, $3, $4, $5, $6) returning id, statut, maj_par`, champs));
+
+  // anon : rien
+  for (const t of ['notes_de_frais', 'notes_de_frais_reglages']) {
+    vrai((await q(`select has_table_privilege('anon', 'public.${t}', 'select') a, has_table_privilege('anon', 'public.${t}', 'insert') b`)).every(r => !r.a && !r.b), `anon : aucun droit sur ${t}`);
+    vrai(!!(await erreur(null, () => q(`select * from public.${t}`))), `anon : lecture de ${t} refusée`);
+  }
+  for (const f of ['public.prochain_numero_ndf(int)', 'droits.ndf_iban_present(text)', 'droits.ndf_avant()', 'droits.ndf_journal()'])
+    vrai((await q(`select has_function_privilege('anon', '${f}', 'execute') p`))[0].p === false, `anon n'a pas le droit d'exécuter ${f}`);
+  vrai(!!(await erreur(null, () => q(`select public.prochain_numero_ndf(2026)`))), 'anon : numérotation refusée');
+  const [bk] = await q(`select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'compta'`);
+  vrai(bk && bk.public === false && Number(bk.file_size_limit) === 10485760 && bk.allowed_mime_types.length === 3, 'fichiers : bucket compta privé, 10 Mo, PDF JPEG PNG');
+  vrai((await q(`select count(*)::int n from pg_policies where (tablename like 'notes_de_frais%' or policyname like 'flore_compta%') and not (roles = '{authenticated}')`))[0].n === 0, 'règles : toutes réservées aux comptes connectés');
+  vrai((await q(`select count(*)::int n from information_schema.columns where table_schema = 'public' and table_name like 'notes_de_frais%' and column_name ilike '%iban%' and column_name <> 'iban_masque'`))[0].n === 0, 'aucune colonne IBAN (seulement iban_masque, contrôlée)');
+  vrai((await q(`select count(*)::int n from public.notes_de_frais_reglages`))[0].n === 1, 'réglages : une ligne vide créée par la migration');
+
+  // Numérotation
+  vrai((await comme(W, () => q(`select public.prochain_numero_ndf(2026) n`)))[0].n === 'NDF-2026-001', 'numérotation : première note de l\'année NDF-2026-001');
+  const n1 = (await ins(W, ['ndf-2026-001 ', '[{"date":"2026-11-02","four":"Fournisseur exemple","motif":"Exemple","projet":"FLORE","cat":"Autre","ttc":10}]', 10, 10, 0, 'Explication exemple']))[0];
+  vrai(n1 && n1.statut === 'brouillon' && n1.maj_par === W, 'écriture : brouillon créé, auteur noté');
+  vrai((await q(`select numero from public.notes_de_frais where id = $1`, [n1.id]))[0].numero === 'NDF-2026-001', 'numéro normalisé en majuscules');
+  vrai((await comme(W, () => q(`select public.prochain_numero_ndf(2026) n`)))[0].n === 'NDF-2026-002', 'numérotation : numéro suivant');
+  await ins(W, ['NDF-2026-007', '[]', 0, 0, 0, null]);
+  vrai((await comme(W, () => q(`select public.prochain_numero_ndf(2026) n`)))[0].n === 'NDF-2026-008', 'numérotation : après le plus grand numéro de l\'année');
+  vrai((await comme(W, () => q(`select public.prochain_numero_ndf(2027) n`)))[0].n === 'NDF-2027-001', 'numérotation : chaque année repart à 001');
+  vrai(!!(await erreur(W, () => ins(W, ['NDF-2026-001', '[]', 0, 0, 0, null]))), 'numéro unique');
+  vrai(!!(await erreur(W, () => ins(W, ['NOTE-1', '[]', 0, 0, 0, null]))), 'numéro hors format refusé');
+  vrai(!!(await erreur(W, () => ins(W, ['NDF-2026-009', '[]', 10, 3, 3, null]))), 'parts FLORE + association différentes du total : refusé');
+
+  // Jamais d'IBAN
+  vrai(!!(await erreur(W, () => ins(W, ['NDF-2026-010', '[]', 0, 0, 0, 'Virement sur ' + IBAN]))), 'IBAN refusé dans l\'explication');
+  vrai(!!(await erreur(W, () => ins(W, ['NDF-2026-010', JSON.stringify([{ motif: 'rib ' + IBAN_GROUPES.toLowerCase(), ttc: 0 }]), 0, 0, 0, null]))), 'IBAN par groupes de 4, en minuscules, dans une ligne : refusé');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais_reglages set demandeur_adresse = $1`, [IBAN]))), 'IBAN refusé dans les réglages');
+  vrai(!(await erreur(W, () => ins(W, ['NDF-2026-010', '[]', 0, 0, 0, 'IBAN : FR76 •••• •••• 0000, référence DS0000000000000000000000000']))), 'IBAN masqué et référence ordinaire acceptés');
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set iban_masque = 'FR76 •••• 0000' where numero = 'NDF-2026-010'`))), 'IBAN masqué (pays, clé, 4 derniers caractères) accepté');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set iban_masque = $1 where numero = 'NDF-2026-010'`, [IBAN]))), 'colonne iban_masque : un IBAN complet est refusé');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set iban_masque = 'FR76 •••• 00000000' where numero = 'NDF-2026-010'`))), 'colonne iban_masque : plus de 4 caractères refusés');
+
+  // Justificatifs et fichiers
+  const chemin = `ndf/${n1.id}/j1.pdf`;
+  await comme(W, () => q(`insert into storage.objects (bucket_id, name) values ('compta', $1)`, [chemin]));
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set justificatifs = $1, pdf_chemin = $2 where id = $3`, [JSON.stringify([{ code: 'J1', titre: 'Facture exemple', chemin, type_mime: 'application/pdf' }]), `ndf/${n1.id}/note.pdf`, n1.id]))), 'justificatif J1 enregistré');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set justificatifs = $1 where id = $2`, [JSON.stringify([{ code: 'J2', titre: 'x', chemin, type_mime: 'application/pdf' }]), n1.id]))), 'justificatifs : J1, J2… dans l\'ordre');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set justificatifs = $1 where id = $2`, [JSON.stringify([{ code: 'J1', titre: 'x', chemin: 'ndf/00000000-0000-4000-8000-000000000000/x.pdf', type_mime: 'application/pdf' }]), n1.id]))), 'justificatifs : fichier d\'une autre note refusé');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set justificatifs = $1 where id = $2`, [JSON.stringify([{ code: 'J1', titre: 'x', chemin, type_mime: 'text/html' }]), n1.id]))), 'justificatifs : type de fichier refusé');
+  vrai(!!(await erreur(W, () => q(`insert into storage.objects (bucket_id, name) values ('compta', 'pirate/x.pdf')`))), 'fichiers : dossier inconnu refusé');
+
+  // Étapes
+  await comme(W, () => q(`update public.notes_de_frais set statut = 'signee' where id = $1`, [n1.id]));
+  let st = (await q(`select statut, signe_le from public.notes_de_frais where id = $1`, [n1.id]))[0];
+  vrai(st.statut === 'signee' && st.signe_le !== null, 'étape signée : date de signature posée');
+  { const e = await erreur(W, () => q(`update public.notes_de_frais set total_ttc = 20, part_flore = 20 where id = $1`, [n1.id])); vrai(!!e && e.includes('signée'), 'note signée : montants figés'); }
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set note = 'Vu', pennylane_exporte_le = now() where id = $1`, [n1.id]))), 'note signée : note interne et export Pennylane restent modifiables');
+  await comme(W, () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [n1.id]));
+  st = (await q(`select statut, signe_le from public.notes_de_frais where id = $1`, [n1.id]))[0];
+  vrai(st.statut === 'brouillon' && st.signe_le === null, 'retour en brouillon : dates d\'étape effacées');
+  await comme(W, () => q(`update public.notes_de_frais set statut = 'payee', reference_virement = ' NDF-2026-001 ' where id = $1`, [n1.id]));
+  st = (await q(`select signe_le, valide_le, paye_le, reference_virement from public.notes_de_frais where id = $1`, [n1.id]))[0];
+  vrai(st.signe_le && st.valide_le && st.paye_le && st.reference_virement === 'NDF-2026-001', 'étape payée : dates posées, référence nettoyée');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [n1.id]))), 'note payée : pas de retour en brouillon sans l\'admin');
+  vrai((await comme(W, () => q(`delete from public.notes_de_frais where id = $1 returning id`, [n1.id]))).length === 0, 'note payée : non supprimable en écriture compta');
+  const imp = (await comme(W, () => q(`insert into public.notes_de_frais (numero, origine, statut, paye_le, total_ttc, part_flore, part_asso) values ('NDF-2025-004', 'importee', 'payee', '2025-12-01', 5, 0, 5) returning id`)))[0];
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set total_ttc = 6, part_asso = 6 where id = $1`, [imp.id]))), 'note importée : montants encore corrigeables');
+  vrai(!(await erreur('admin@test.fr', () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [n1.id]))), 'admin : rouvre une note payée');
+
+  // Lecture seule
+  vrai((await comme(R, () => q(`select numero from public.notes_de_frais`))).length >= 3, 'lecture seule : lit le registre');
+  vrai((await comme(R, () => q(`select name from storage.objects where bucket_id = 'compta'`))).length === 1, 'lecture seule : voit les justificatifs');
+  vrai(!!(await erreur(R, () => q(`select public.prochain_numero_ndf(2026)`))), 'lecture seule : numérotation refusée');
+  vrai(!!(await erreur(R, () => ins(R, ['NDF-2026-020', '[]', 0, 0, 0, null]))), 'lecture seule : création refusée');
+  vrai((await comme(R, () => q(`update public.notes_de_frais set statut = 'payee' returning id`))).length === 0, 'lecture seule : aucune note modifiable');
+  vrai((await comme(R, () => q(`update public.notes_de_frais_reglages set validateur = 'Pirate' returning id`))).length === 0, 'lecture seule : réglages non modifiables');
+  vrai((await comme(R, () => q(`delete from public.notes_de_frais returning id`))).length === 0, 'lecture seule : aucune note supprimable');
+  vrai(!!(await erreur(R, () => q(`insert into storage.objects (bucket_id, name) values ('compta', $1)`, [`ndf/${n1.id}/pirate.pdf`]))), 'lecture seule : envoi de fichier refusé');
+  vrai((await comme(R, () => q(`delete from storage.objects where bucket_id = 'compta' returning id`))).length === 0, 'lecture seule : suppression de fichier refusée');
+
+  // Sans la rubrique : rien
+  for (const who of ['vide@test.fr', 'equipe@test.fr', 'plan@test.fr']) {
+    const rien = (await comme(who, () => q(`select id from public.notes_de_frais`))).length === 0
+      && (await comme(who, () => q(`select id from public.notes_de_frais_reglages`))).length === 0
+      && (await comme(who, () => q(`select name from storage.objects where bucket_id = 'compta'`))).length === 0
+      && !!(await erreur(who, () => q(`select public.prochain_numero_ndf(2026)`)))
+      && !!(await erreur(who, () => ins(who, ['NDF-2026-030', '[]', 0, 0, 0, null])));
+    vrai(rien, `sans la rubrique compta (${who}) : aucune ligne, aucun fichier, aucun numéro`);
+  }
+
+  // Brouillon supprimable, journal sans montants ni lignes, lu par l'admin seul
+  const n7 = (await q(`select id from public.notes_de_frais where numero = 'NDF-2026-007'`))[0];
+  vrai((await comme(W, () => q(`delete from public.notes_de_frais where id = $1 returning id`, [n7.id]))).length === 1, 'brouillon supprimable en écriture compta');
+  const jr = await q(`select details from public.journal where section = 'notes_de_frais'`);
+  vrai(jr.length >= 5 && jr.every(j => !('lignes' in j.details) && !('total_ttc' in j.details) && !JSON.stringify(j.details).includes('Fournisseur exemple')), 'journal : numéro, étape et champs modifiés, jamais les montants ni les lignes');
+  vrai((await comme(W, () => q(`select id from public.journal where section = 'notes_de_frais'`))).length === 0, 'journal des notes : lu par l\'admin complet seulement');
+  vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'notes_de_frais'`))[0].n === 1, 'temps réel : notes_de_frais publié');
+
+  // Contrôle anonyme global (scripts/verifier-anon.sql) : aucune ligne
+  const anonRestes = await q(fs.readFileSync(new URL('../scripts/verifier-anon.sql', import.meta.url), 'utf8'));
+  vrai(anonRestes.length === 0, 'verifier-anon.sql : aucune ligne (' + anonRestes.map(r => r.objet).join(', ') + ')');
+}
+
 // --- Dossier v2 : formulaire de l'édition, statut, saisie par l'équipe, demandes par section, fiche publique ---
 console.log('\nDossier v2');
 const [v2B] = await q(`select id from public.exposants where slug = 'test-b2'`);
-await db.exec(`update public.parametres set date_verrouillage = now() + interval '30 days',
-  formulaire = '[{"id":"degustation","section":"produits","type":"oui_non"},{"id":"appareils","section":"options","type":"appareils"},{"id":"souhait","section":"stand","type":"texte"}]'`);
+await db.exec(OUVRIR + `, formulaire = '[{"id":"degustation","section":"produits","type":"oui_non"},{"id":"appareils","section":"options","type":"appareils"},{"id":"souhait","section":"stand","type":"texte"}]'`);
 const v2lireA = async () => (await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f;
 vrai(!!(await erreur('a@test.fr', () => q(`select public.espace_enregistrer('dossier', '{"reponses":{"statut_dossier":"valide"}}')`))), 'dossier : une question inconnue est refusée (pas de champ interne)');
 await comme('a@test.fr', () => q(`select public.espace_enregistrer('dossier', $1)`, [JSON.stringify({ section: 'options', reponses: { degustation: true, appareils: [{ nom: 'Plancha', w: 2500, n: 1 }], souhait: '  près de l\'entrée  ' } })]));
@@ -816,23 +931,9 @@ vrai((await q(`select option_code from public.exposant_options where exposant_id
 await comme('a@test.fr', () => q(`select public.espace_enregistrer('produits', $1)`, [JSON.stringify({ produits: [{ nom: 'Cookie', composition: 'farine de riz, sucre, ŒUFS', prix_public: '3.5', format_mini: true, sans_lactose: true }] })]));
 const v2pc = await q(`select composition, prix_public, format_mini from public.produits where exposant_id = $1`, [A.id]);
 vrai(v2pc.length === 1 && v2pc[0].composition === 'farine de riz, sucre, ŒUFS' && Number(v2pc[0].prix_public) === 3.5 && v2pc[0].format_mini, 'produits : composition, prix public et format mini');
-// Statut : envoi, validation, modification après validation
-vrai(v2fa.exposant.statut_dossier === 'incomplet', 'statut : incomplet au départ');
-await comme('a@test.fr', () => q(`select public.espace_enregistrer('envoyer', '{}')`));
-vrai((await v2lireA()).exposant.statut_dossier === 'envoye', 'statut : l\'exposant envoie son dossier');
-vrai(!!(await erreur('a@test.fr', () => q(`update public.exposants set statut_dossier = 'valide' returning id`).then(r => { if (!r.length) throw new Error('refus'); }))), 'statut : l\'exposant ne se valide pas lui-même');
-await comme('equipe@test.fr', () => q(`update public.exposants set statut_dossier = 'valide' where id = $1`, [A.id]));
-let v2st = (await q(`select statut_dossier, dossier_valide_par from public.exposants where id = $1`, [A.id]))[0];
-vrai(v2st.statut_dossier === 'valide' && v2st.dossier_valide_par === 'equipe@test.fr', 'statut : validé par l\'équipe, auteur noté');
-vrai(!('dossier_valide_par' in (await v2lireA()).exposant), 'statut : l\'auteur de la validation n\'est pas montré à l\'exposant');
-// Fiche publique
-vrai(!!(await erreur('equipe@test.fr', () => q(`update public.exposants set fiche_site_active = true where id = $1`, [v2B.id]))), 'fiche publique : refusée sans dossier validé');
-await comme('equipe@test.fr', () => q(`update public.exposants set fiche_site_active = true, texte_court = 'Biscuits' where id = $1`, [A.id]));
-vrai((await q(`select fiche_site_par from public.exposants where id = $1`, [A.id]))[0].fiche_site_par === 'equipe@test.fr', 'fiche publique : interrupteur activé par l\'équipe, auteur noté');
-vrai(!!(await erreur(null, () => q(`select id from public.exposants`))), 'fiche publique : anon toujours sans accès aux tables');
-await comme('a@test.fr', () => q(`select public.espace_enregistrer('communication', '{"tiktok":"@a"}')`));
-v2st = (await q(`select statut_dossier, fiche_site_active from public.exposants where id = $1`, [A.id]))[0];
-vrai(v2st.statut_dossier === 'envoye' && v2st.fiche_site_active, 'statut : une modification après validation repasse « envoyé », la fiche reste en ligne');
+// Plus d'envoi ni de validation (migration dossier_sans_envoi) : les anciens statuts ne sont plus transmis
+vrai(!('statut_dossier' in v2fa.exposant) && v2fa.place_confirmee === false, 'statut : plus de statut d\'envoi dans la fiche, place à confirmer');
+vrai(!!(await erreur('a@test.fr', () => q(`select public.espace_enregistrer('envoyer', '{}')`))), 'statut : la section « envoyer » n\'existe plus');
 // Demandes de FLORE par section
 await comme('equipe@test.fr', () => q(`insert into public.relances (exposant_id, motif, section, message) values ($1, 'autre', 'produits', 'Ajoutez la composition du cookie.')`, [A.id]));
 vrai((await v2lireA()).relances.length === 1 && (await v2lireA()).relances[0].section === 'produits', 'demandes : l\'exposant voit la demande de sa section');
@@ -845,13 +946,13 @@ const v2jq = await q(`select qui from public.journal where exposant_id = $1 and 
 vrai(v2jq[0].qui === 'equipe@test.fr' && (await q(`select tel_jour_j from public.exposants where id = $1`, [A.id]))[0].tel_jour_j === '0600000000', 'équipe : remplit le dossier, son e-mail est dans le journal');
 vrai(!!(await erreur('plan@test.fr', () => q(`select public.admin_enregistrer($1, 'logistique', '{}')`, [A.id]))), 'équipe : refusé sans écriture sur les exposants');
 vrai(!!(await erreur('a@test.fr', () => q(`select public.admin_enregistrer($1, 'logistique', '{}')`, [v2B.id]))), 'équipe : un exposant ne remplit pas la fiche d\'un autre');
-vrai(!!(await erreur('equipe@test.fr', () => q(`select public.admin_enregistrer($1, 'envoyer', '{}')`, [A.id]))), 'équipe : l\'envoi reste à l\'exposant');
+vrai(!!(await erreur('equipe@test.fr', () => q(`select public.admin_enregistrer($1, 'envoyer', '{}')`, [A.id]))), 'équipe : plus d\'envoi non plus');
 vrai(!!(await erreur(null, () => q(`select public.admin_enregistrer($1, 'logistique', '{}')`, [A.id]))), 'équipe : anon refusé');
-await db.exec(`update public.parametres set date_verrouillage = now() - interval '1 day'`);
+await db.exec(FIGER);
 vrai(!!(await erreur('a@test.fr', () => q(`select public.espace_enregistrer('logistique', '{"tel_jour_j":"1"}')`))), 'verrouillage : l\'exposant ne modifie plus');
 await comme('equipe@test.fr', () => q(`select public.admin_enregistrer($1, 'logistique', '{"tel_jour_j":"0611111111"}')`, [A.id]));
 vrai((await q(`select tel_jour_j from public.exposants where id = $1`, [A.id]))[0].tel_jour_j === '0611111111', 'verrouillage : l\'équipe peut encore compléter');
-await db.exec(`update public.parametres set date_verrouillage = now() + interval '30 days'`);
+await db.exec(OUVRIR);
 // Ressources
 await db.exec(`insert into public.ressources (titre, chemin, visible_exposant) values ('Dossier exposant', 'dossier.pdf', true), ('Brouillon', 'brouillon.pdf', false)`);
 const v2rs = (await v2lireA()).ressources;
@@ -973,6 +1074,149 @@ console.log('\nAssociation : identité, documents, démarches (rubrique associat
   await comme('asso-ecrit@test.fr', () => q(`delete from storage.objects where bucket_id = 'association' and name = 'statuts/exemple.pdf'`));
   vrai((await comme('asso-ecrit@test.fr', () => q(`delete from public.association_docs where id = $1 returning id`, [doc]))).length === 1, 'écriture : document et fichier supprimés');
 }
+
+console.log('\nRIB de l\'association (admins complets seulement)');
+{
+  const ibanF = (pays, bban) => {
+    const num = s => s.split('').map(c => /[0-9]/.test(c) ? c : String(c.charCodeAt(0) - 55)).join('');
+    return pays + String(98n - (BigInt(num(bban + pays + '00')) % 97n)).padStart(2, '0') + bban;
+  };
+  const IB = ibanF('FR', '00000000000000000000001');
+  const groupes = IB.replace(/(.{4})/g, '$1 ').trim().toLowerCase();
+  vrai((await q(`select has_table_privilege('anon', 'public.association_rib', 'select') a`))[0].a === false, 'RIB : anon n\'a aucun droit');
+  vrai(!!(await erreur(null, () => q(`select * from public.association_rib`))), 'RIB : lecture anon refusée');
+  const id = (await comme('admin@test.fr', () => q(`insert into public.association_rib (libelle, banque, iban, bic, principal) values ('Compte principal', 'Banque Exemple', $1, 'abcdfr22', true) returning id`, [groupes])))[0].id;
+  const [r] = await comme('admin@test.fr', () => q(`select iban, bic, maj_par from public.association_rib where id = $1`, [id]));
+  vrai(r.iban === IB && r.bic === 'ABCDFR22' && r.maj_par === 'admin@test.fr', 'RIB : l\'admin complet enregistre, IBAN et BIC normalisés, auteur noté');
+  vrai(!!(await erreur('admin@test.fr', () => q(`insert into public.association_rib (libelle, banque, iban) values ('X', 'Y', $1)`, [IB.slice(0, -1) + (IB.endsWith('1') ? '2' : '1')]))), 'RIB : clé de contrôle fausse refusée');
+  vrai(!!(await erreur('admin@test.fr', () => q(`insert into public.association_rib (libelle, banque, iban) values ('X', 'Y', 'pas un iban')`))), 'RIB : format invalide refusé');
+  vrai(!!(await erreur('admin@test.fr', () => q(`insert into public.association_rib (libelle, banque, iban, principal) values ('X', 'Y', $1, true)`, [IB]))), 'RIB : un seul compte principal actif');
+  for (const who of ['comite@test.fr', 'asso-ecrit@test.fr', 'asso-lit@test.fr', 'vide@test.fr']) {
+    vrai((await comme(who, () => q(`select * from public.association_rib`))).length === 0, `RIB : ${who} ne lit rien`);
+    vrai(!!(await erreur(who, () => q(`insert into public.association_rib (libelle, banque, iban) values ('X', 'Y', $1)`, [IB]))), `RIB : ${who} ne peut rien ajouter`);
+    vrai((await comme(who, () => q(`update public.association_rib set libelle = 'Pirate' returning id`))).length === 0, `RIB : ${who} ne peut rien modifier`);
+  }
+  vrai((await q(`select count(*)::int n from public.journal where coalesce(details::text, '') like $1`, ['%' + IB + '%']))[0].n === 0, 'RIB : l\'IBAN n\'apparaît jamais dans le journal');
+  vrai((await comme('admin@test.fr', () => q(`delete from public.association_rib where id = $1 returning id`, [id]))).length === 1, 'RIB : l\'admin complet supprime');
+}
+
+// --- Dossier sans envoi (décision du 10/12/2026) : trois dates, place confirmée par le paiement, fiche publique en instantané ---
+console.log('\nDossier sans envoi');
+const J = `(now() at time zone 'Europe/Paris')::date`;
+const dates = (p, o, f) => db.exec(`update public.parametres set date_paiement_emplacement = ${J} + ${p}, date_options_figees = ${J} + ${o}, date_fiche_figee = ${J} + ${f}`);
+const defauts = await q(`select column_name c, column_default d from information_schema.columns where table_name = 'parametres' and column_name like 'date_%'`);
+const defaut = (c) => (defauts.find(x => x.c === c) || {}).d || '';
+vrai(defaut('date_paiement_emplacement').includes('2027-01-01') && defaut('date_options_figees').includes('2027-03-15') && defaut('date_fiche_figee').includes('2027-03-31'), 'dates par défaut : 1er janvier, 15 mars, 31 mars 2027');
+await dates(5, 10, 20);
+const [dvr] = await q(`select to_char(date_verrouillage at time zone 'Europe/Paris', 'YYYY-MM-DD HH24:MI') v, to_char(date_options_figees, 'YYYY-MM-DD') o from public.parametres`);
+vrai(dvr.v === dvr.o + ' 23:59', 'l\'ancienne date de verrouillage suit les options figées (23h59, Paris)');
+vrai(!!(await erreur('admin@test.fr', () => q(`update public.parametres set date_fiche_figee = date_options_figees - 1`))), 'dates dans le désordre : refusées');
+vrai(!!(await erreur('equipe@test.fr', () => q(`update public.parametres set date_fiche_figee = date_fiche_figee + 1 returning id`).then(r => { if (!r.length) throw new Error('refus'); }))), 'dates : réglables par l\'admin seulement');
+await comme('admin@test.fr', () => q(`update public.parametres set date_fiche_figee = date_fiche_figee + 1`));
+vrai(true, 'dates : l\'admin les règle');
+for (const f of ['public.fiche_publique_publier(uuid)', 'public.fiche_publique_retirer(uuid)', 'public.fiches_publiques_modifiees()']) {
+  vrai((await q(`select has_function_privilege('anon', '${f}', 'execute') p`))[0].p === false, `anon n'a pas le droit d'exécuter ${f}`);
+}
+for (const f of ['prive.contenu_public(uuid)', 'prive.options_figees()', 'prive.dossier_enregistrer(uuid, text, jsonb, boolean)']) {
+  vrai((await q(`select has_function_privilege('authenticated', '${f}', 'execute') p`))[0].p === false, `fonction interne ${f} fermée aux comptes connectés`);
+}
+const anonOuvert = await q(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')`);
+vrai(anonOuvert.length === 0, 'aucune fonction publique exécutable par anon' + (anonOuvert.length ? ' (' + anonOuvert.map(x => x.proname).join(', ') + ')' : ''));
+
+// Fiche lue par l'exposant : dates, rien de figé, place à confirmer
+let sf = (await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f;
+vrai(sf.parametres.date_paiement_emplacement && sf.parametres.date_options_figees && sf.parametres.date_fiche_figee, 'fiche : les trois dates transmises à l\'espace');
+vrai(sf.options_figees === false && sf.fiche_figee === false && sf.verrouille === false, 'fiche : rien de figé avant les dates');
+vrai(!('statut_dossier' in sf.exposant) && !('dossier_envoye_le' in sf.exposant) && !('fiche_publique_par' in sf.exposant), 'fiche : colonnes obsolètes et auteurs non transmis');
+const stAvant = (await q(`select statut_dossier s from public.exposants where id = $1`, [A.id]))[0].s;
+await comme('a@test.fr', () => q(`select public.espace_enregistrer('communication', '{"texte_court":"Biscuits sans gluten"}')`));
+vrai((await q(`select statut_dossier s from public.exposants where id = $1`, [A.id]))[0].s === stAvant, 'enregistrer ne change plus aucun statut');
+
+// Place confirmée = paiement de l'emplacement reçu
+await comme('equipe@test.fr', () => q(`update public.exposants set facture_ticket = 'payee' where id = $1`, [A.id]));
+sf = (await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f;
+vrai(sf.place_confirmee === true && !!sf.exposant.place_confirmee_le, 'paiement reçu : place confirmée, datée');
+await comme('equipe@test.fr', () => q(`update public.exposants set facture_ticket = 'envoyee' where id = $1`, [A.id]));
+vrai((await q(`select place_confirmee_le d from public.exposants where id = $1`, [A.id]))[0].d === null, 'paiement annulé : la date de confirmation s\'efface');
+vrai((await comme('a@test.fr', () => db.query(`update public.exposants set facture_ticket = 'payee' where id = $1`, [A.id]))).affectedRows === 0, 'l\'exposant ne confirme pas sa place lui-même');
+
+// Après la date 2 : options et stand figés pour l'exposant, le reste ouvert ; l'équipe n'est pas limitée
+await dates(-20, -1, 10);
+sf = (await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f;
+vrai(sf.options_figees === true && sf.fiche_figee === false, 'date 2 passée : options figées, fiche encore ouverte');
+m = await erreur('a@test.fr', () => q(`select public.espace_enregistrer('options', '{"options":[]}')`));
+vrai(m && m.includes('figés depuis le'), 'date 2 passée : l\'exposant ne change plus ses options');
+m = await erreur('a@test.fr', () => q(`select public.espace_enregistrer('dossier', $1)`, [JSON.stringify({ section: 'stand', reponses: { souhait: 'au fond' } })]));
+vrai(m && m.includes('figés depuis le'), 'date 2 passée : les questions du stand sont figées aussi');
+vrai((await erreur('a@test.fr', () => q(`select public.espace_enregistrer('dossier', $1)`, [JSON.stringify({ section: 'produits', reponses: { degustation: false } })]))) === null, 'date 2 passée : les autres réponses restent modifiables');
+vrai((await erreur('a@test.fr', () => q(`select public.espace_enregistrer('logistique', '{"tel_jour_j":"0622222222"}')`))) === null, 'date 2 passée : véhicule, équipe, montage restent modifiables');
+vrai((await erreur('equipe@test.fr', () => q(`select public.admin_enregistrer($1, 'options', '{"options":[{"code":"table","quantite":1}]}')`, [A.id]))) === null, 'date 2 passée : l\'équipe change encore les options');
+
+// Après la date 3 : fiche en lecture seule pour l'exposant, messages ouverts, équipe libre
+await dates(-30, -10, -1);
+sf = (await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f;
+vrai(sf.fiche_figee === true && sf.verrouille === true, 'date 3 passée : la fiche est figée');
+m = await erreur('a@test.fr', () => q(`select public.espace_enregistrer('logistique', '{"tel_jour_j":"1"}')`));
+vrai(m && /figée depuis le \d+/.test(m) && m.includes('Mes demandes'), 'date 3 passée : modification refusée avec un message clair');
+vrai(!!(await erreur('a@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('exposants', $1)`, [`${A.id}/photo/apres.jpg`]))), 'date 3 passée : envoi de fichier refusé');
+vrai((await erreur('a@test.fr', () => q(`select public.espace_demande('Je dois changer de véhicule.')`))) === null, 'date 3 passée : la boîte Messages reste ouverte');
+vrai((await erreur('equipe@test.fr', () => q(`select public.admin_enregistrer($1, 'logistique', '{"tel_jour_j":"0633333333"}')`, [A.id]))) === null, 'date 3 passée : le comité en écriture modifie encore');
+vrai((await erreur('comite@test.fr', () => q(`select public.admin_enregistrer($1, 'logistique', '{}')`, [A.id]))) !== null, 'date 3 passée : le comité en lecture seule ne modifie rien');
+await dates(10, 20, 30);
+
+// Fiche publique : instantané pris par FLORE, mis à jour seulement à la publication suivante
+vrai(!!(await erreur('equipe@test.fr', () => q(`update public.exposants set fiche_site_active = true where id = $1`, [A.id]))), 'publication : l\'interrupteur ne se change plus en direct');
+vrai(!!(await erreur('equipe@test.fr', () => q(`update public.exposants set fiche_publique = '{"nom":"Pirate"}' where id = $1`, [A.id]))), 'publication : l\'instantané ne s\'écrit pas en direct');
+vrai(!!(await erreur('a@test.fr', () => q(`select public.fiche_publique_publier($1)`, [A.id]))), 'publication : refusée à l\'exposant');
+vrai(!!(await erreur('comite@test.fr', () => q(`select public.fiche_publique_publier($1)`, [A.id]))), 'publication : refusée en lecture seule');
+vrai(!!(await erreur(null, () => q(`select public.fiche_publique_publier($1)`, [A.id]))), 'publication : refusée à anon');
+await comme('a@test.fr', () => q(`select public.espace_enregistrer('communication', '{"nom_affiche":"Biscuits A","texte_court":"Version 1","autorisation_visuels":true}')`));
+await comme('equipe@test.fr', () => q(`select public.fiche_publique_publier($1)`, [A.id]));
+let pub = (await q(`select fiche_site_active a, fiche_publique f, fiche_publique_par par, fiche_site_par sp from public.exposants where id = $1`, [A.id]))[0];
+vrai(pub.a && pub.f.nom === 'Biscuits A' && pub.f.texte_court === 'Version 1' && pub.par === 'equipe@test.fr' && pub.sp === 'equipe@test.fr', 'publication : instantané du contenu public, auteur noté');
+vrai(!('siret' in pub.f) && !('emails_acces' in pub.f) && !('note_interne' in pub.f) && !('telephone_prive' in pub.f), 'publication : seulement les champs publics');
+vrai(JSON.stringify(await comme('equipe@test.fr', () => q(`select public.fiches_publiques_modifiees() m`)).then(r => r[0].m)) === '[]', 'publication : à jour juste après');
+await comme('a@test.fr', () => q(`select public.espace_enregistrer('communication', '{"texte_court":"Version 2"}')`));
+vrai((await q(`select fiche_publique ->> 'texte_court' t from public.exposants where id = $1`, [A.id]))[0].t === 'Version 1', 'publication : la modification de l\'exposant n\'entre pas dans la fiche publique');
+vrai((await comme('equipe@test.fr', () => q(`select public.fiches_publiques_modifiees() m`)))[0].m.includes(A.id), 'publication : la fiche est signalée « modifiée depuis la publication »');
+vrai((await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f.publication.modifiee === true, 'publication : l\'espace sait aussi que la fiche attend une mise à jour');
+vrai(!!(await erreur('plan@test.fr', () => q(`select public.fiches_publiques_modifiees()`))), 'publication : la liste des fiches modifiées est réservée à l\'équipe exposants');
+await comme('equipe@test.fr', () => q(`select public.fiche_publique_publier($1)`, [A.id]));
+vrai((await q(`select fiche_publique ->> 'texte_court' t from public.exposants where id = $1`, [A.id]))[0].t === 'Version 2', 'publication : « Mettre à jour la fiche publique » reprend la dernière version');
+await comme('equipe@test.fr', () => q(`select public.fiche_publique_retirer($1)`, [A.id]));
+pub = (await q(`select fiche_site_active a, fiche_publique f from public.exposants where id = $1`, [A.id]))[0];
+vrai(pub.a === false && pub.f.texte_court === 'Version 2', 'publication : retirer la fiche garde l\'instantané, hors ligne');
+await q(`insert into public.exposants (slug, emails_acces) values ('sans-nom', '{}')`);
+const sansNom = (await q(`select id from public.exposants where slug = 'sans-nom'`))[0].id;
+m = await erreur('equipe@test.fr', () => q(`select public.fiche_publique_publier($1)`, [sansNom]));
+vrai(m && m.includes('nom affiché'), 'publication : impossible sans nom affiché');
+vrai(!!(await erreur(null, () => q(`select fiche_publique from public.exposants`))), 'publication : anon toujours sans accès aux fiches');
+
+// Messages : pas de clôture sans réponse écrite
+await comme('a@test.fr', () => q(`select public.espace_demande('Puis-je changer de créneau ?')`));
+const [msgA] = await q(`select id from public.demandes where exposant_id = $1 and texte like 'Puis-je changer%'`, [A.id]);
+m = await erreur('equipe@test.fr', () => q(`update public.demandes set statut = 'repondue' where id = $1`, [msgA.id]));
+vrai(m && m.includes('Écrivez une réponse'), 'messages : « traité » sans réponse refusé');
+vrai((await erreur('equipe@test.fr', () => q(`update public.demandes set statut = 'en_cours' where id = $1`, [msgA.id]))) === null, 'messages : « en cours » sans réponse accepté');
+await comme('equipe@test.fr', () => q(`update public.demandes set reponse = 'Oui, samedi 7h.' where id = $1`, [msgA.id]));
+vrai((await q(`select statut from public.demandes where id = $1`, [msgA.id]))[0].statut === 'repondue', 'messages : répondre clôt le message');
+vrai(!!(await erreur('equipe@test.fr', () => q(`update public.demandes set reponse = '  ' where id = $1`, [msgA.id]))), 'messages : impossible d\'effacer la réponse d\'un message clos');
+await comme('equipe@test.fr', () => q(`update public.demandes set statut = 'recue' where id = $1`, [msgA.id]));
+vrai((await erreur('equipe@test.fr', () => q(`update public.demandes set statut = 'repondue' where id = $1`, [msgA.id]))) === null, 'messages : rouvert avec sa réponse, il se clôt de nouveau');
+
+// Admins complets : jamais zéro, changements au journal
+vrai(!!(await erreur('admin@test.fr', () => q(`delete from public.admins where email = 'admin@test.fr'`))), 'admins : le dernier admin complet ne se retire pas');
+vrai(!!(await erreur('admin@test.fr', () => q(`update public.admins set role = 'comite' where email = 'admin@test.fr'`))), 'admins : le dernier admin complet ne se rétrograde pas');
+vrai(!!(await erreur('equipe@test.fr', () => q(`insert into public.admins (email, nom, role) values ('pirate@test.fr', 'Pirate', 'admin')`))), 'admins : un membre en écriture n\'ajoute pas d\'admin');
+await comme('admin@test.fr', () => q(`insert into public.admins (email, nom, role) values ('admin2@test.fr', 'Admin 2', 'admin')`));
+vrai(await comme('admin2@test.fr', () => q(`select public.est_admin_complet() e`)).then(r => r[0].e), 'admins : le nouvel admin complet a tous les droits');
+await comme('admin2@test.fr', () => q(`delete from public.admins where email = 'admin2@test.fr'`));
+vrai((await q(`select count(*)::int n from public.admins where role = 'admin'`))[0].n === 1, 'admins : un admin se retire quand il en reste un autre');
+vrai((await q(`select string_agg(action || ':' || qui, ',' order by id) a from public.journal where section = 'admins' and details ->> 'email' = 'admin2@test.fr'`))[0].a === 'ajout:admin@test.fr,suppression:admin2@test.fr', 'admins : ajout et retrait notés dans le journal');
+vrai((await comme('equipe@test.fr', () => q(`select id from public.journal where section = 'admins'`))).length === 0, 'admins : journal réservé à l\'admin complet');
+
+const verifAnon = await q(fs.readFileSync(new URL('../scripts/verifier-anon.sql', import.meta.url), 'utf8'));
+vrai(verifAnon.length === 0, 'scripts/verifier-anon.sql : aucune ligne' + (verifAnon.length ? ' (' + verifAnon.map(x => x.type + ' ' + x.objet).join(' ; ') + ')' : ''));
 
 console.log(`\nRésultat : ${ok} OK, ${ko} échec(s)`);
 process.exit(ko ? 1 : 0);

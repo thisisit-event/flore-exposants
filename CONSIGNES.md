@@ -50,7 +50,7 @@ Conséquences :
 - **Facturation en deux fois (dans Pennylane)** :
   - facture 1 en janvier 2027 : le ticket. Payée, elle confirme la place ;
   - facture 2 après la date de verrouillage : les options figées.
-- **Date de verrouillage : 15 mars 2027, 23h59 (heure de Paris)**, modifiable dans `parametres`. Avant : l'exposant modifie tout. Après : lecture seule, **sauf les demandes**.
+- **Trois dates (décision de Morgan du 10/12/2026, réglables dans `parametres`)** : paiement de l'emplacement (99 € HT, sur devis, par virement) **à partir du 1er janvier 2027**, c'est ce paiement qui confirme la place ; **options et stand définitif figés le 15 mars 2027**, facture d'options juste après ; **fiche modifiable par l'exposant jusqu'au 31 mars 2027 inclus**, ensuite lecture seule pour lui, **sauf les demandes** (FLORE et le comité en écriture modifient toujours). Pas d'envoi ni de validation du dossier : il se remplit au fur et à mesure.
 - **Espaces** : `jardin` (Jardin des Saveurs, hall A, on mange sur place, 100 % sans gluten et sans lactose), `boutique` (Boutique Flore, hall B, vente à emporter, sans gluten et/ou sans lactose), `foodtruck` (100 % sans gluten et sans lactose), `cocon` (espace bien-être, interventions).
 - **Remboursement** (texte des CGV, aucune logique dans l'outil) : faute de l'exposant (fausse déclaration, pièces non fournies, manquement le jour J), aucun remboursement. Refus par FLORE sans faute de l'exposant : ticket remboursé, hors options déjà engagées.
 
@@ -176,7 +176,7 @@ Français, vouvoiement, ton chaleureux et simple. **Aucun emoji, aucun tiret lon
 7. **Mes demandes** : bouton « Poser une question ou faire une demande », liste avec statut et réponse. Toujours ouvert, même après le verrouillage.
 8. **Infos pratiques** : règles (section 9), horaires, CGV (lien), contact par e-mail. **Aucun numéro de téléphone de FLORE affiché.**
 
-Après la date de verrouillage : bandeau « Votre fiche est verrouillée depuis le 15 mars. Pour toute modification, faites une demande. » Tous les champs passent en lecture seule.
+Après le 15 mars : la page Mon stand (options et questions du stand) passe en lecture seule. Après le 31 mars : bandeau « Votre fiche est figée depuis le 31 mars : pour toute modification, écrivez-nous ». Tous les champs passent en lecture seule.
 
 **Envoi de fichiers** :
 - Formats acceptés : PDF, JPG, PNG, HEIC (photos d'iPhone). 10 Mo maximum par fichier.
@@ -222,6 +222,8 @@ Ne jamais écrire que tout le festival est « 100 % sans gluten et sans lactose 
 ---
 
 ## 10. L'administration (`/admin/`)
+
+> Depuis le 10/12/2026, l'administration des exposants vit dans le Dashboard FLORE (https://admin.flore-festival.fr/#/exposants) : `/admin/` n'est plus qu'une page de renvoi. Ce qui suit décrit l'ancienne administration, gardée pour mémoire. Plus d'envoi ni de validation du dossier : la place est confirmée par le paiement de l'emplacement.
 
 Priorité plus basse que l'espace exposant : la gestion courante se fait surtout depuis claude.ai. L'administration sert à Morgan et au comité pour consulter et agir vite.
 
