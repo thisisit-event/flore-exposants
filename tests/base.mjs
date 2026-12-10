@@ -482,5 +482,100 @@ await q(`delete from public.membres where email = 'schar@test.fr'`);
 vrai((await q(`select count(*)::int n from public.acces where email = 'schar@test.fr'`))[0].n === 0, 'suppression d\'un membre : ses accès sont retirés');
 vrai((await q(`select count(*)::int n from public.journal where details->>'email' = 'schar@test.fr'`))[0].n > 3, 'suppression d\'un membre : l\'historique reste');
 
+console.log('\n19. QG : outils et documents des outils');
+// Membres pour les outils (fictifs) : écriture sur le plan, artistes sans contrats, technique seule, activation ciblée
+await db.exec(`
+  insert into public.membres (email, nom) values ('planw@test.fr', 'Plan écriture'), ('art@test.fr', 'Artistes'), ('tech@test.fr', 'Technique'), ('lib@test.fr', 'Activation ciblée');
+  insert into public.acces (email, rubrique, cible, niveau) values
+    ('planw@test.fr', 'plan', null, 'ecriture'), ('art@test.fr', 'artistes', null, 'ecriture'),
+    ('tech@test.fr', 'technique', null, 'lecture'), ('lib@test.fr', 'activations', 'liberlo', 'lecture');
+`);
+// Les outils sont créés par l'admin (comme le fera l'import)
+await comme('admin@test.fr', () => db.exec(`
+  insert into public.outils (id, titre, onglet, rubrique, cible, aussi, ordre, html) values
+    ('implantcad', 'Plan coté', 'plan', 'plan', null, '{}', 1, '<html>plan</html>'),
+    ('scene', 'Scène', 'plan', 'plan', null, '{technique}', 2, '<html>scene</html>'),
+    ('artistes', 'Artistes', 'artistes', 'artistes', null, '{technique}', 1, '<html>artistes</html>'),
+    ('artistes-budget', 'Budget artistes', 'artistes', 'artistes_contrats', null, '{}', 9, ''),
+    ('technique-rider', 'Rider technique', 'technique', 'technique', null, '{}', 9, ''),
+    ('liberlo', 'Activation A', 'activations', 'activations', 'liberlo', '{}', 1, '<html>a</html>'),
+    ('matin-leger', 'Activation B', 'activations', 'activations', 'matin-leger', '{}', 2, '<html>b</html>');
+  insert into public.outils_docs (outil, chemin, doc_id, donnees) values
+    ('implantcad', 'projects', 'p1', '{"nom": "Plan H"}'), ('implantcad', '_fichiers', 'site/global.json', '{"type": "application/json", "texte": "{}"}'),
+    ('scene', '_local', 'flore-sceno-P7', '{"v": 1}'),
+    ('artistes', 'donnees', 'artistes', '{"ARTISTS": []}'), ('artistes-budget', 'donnees', 'budget', '{"ENVELOPE": 1}'),
+    ('technique-rider', 'donnees', 'rider', '{"TECH_INFO": []}'),
+    ('liberlo', '_local', 'x', '{}'), ('matin-leger', '_local', 'y', '{}');
+`));
+const outilsDe = async (email) => (await comme(email, () => q(`select id from public.outils order by id`))).map(r => r.id).join(',');
+const docsDe = async (email) => (await comme(email, () => q(`select outil || '/' || chemin || '/' || doc_id d from public.outils_docs order by 1`))).map(r => r.d).join(',');
+
+// Anon : rien
+vrai((await q(`select has_table_privilege('anon', 'public.outils', 'select') a, has_table_privilege('anon', 'public.outils_docs', 'select') b`)).every(r => !r.a && !r.b), 'anon : aucun droit sur outils et outils_docs');
+for (const f of ['droits.outils_permis(text)', 'droits.outils_lisibles()', 'droits.peut_outil(text, text)', 'public.peut_outil(text, text)', 'droits.outils_journal()', 'droits.outils_docs_avant()']) {
+  vrai((await q(`select has_function_privilege('anon', '${f}', 'execute') p`))[0].p === false, `anon n'a pas le droit d'exécuter ${f}`);
+}
+vrai((await erreur(null, () => q(`select * from public.outils_docs`))) !== null, 'anon : lecture des documents refusée');
+
+// Ce que chacun voit
+vrai(await outilsDe('admin@test.fr') === 'artistes,artistes-budget,implantcad,liberlo,matin-leger,scene,technique-rider', 'admin : tous les outils');
+vrai(await outilsDe('plan@test.fr') === 'implantcad,scene', 'plan en lecture : les outils du plan');
+vrai(await docsDe('plan@test.fr') === 'implantcad/_fichiers/site/global.json,implantcad/projects/p1,scene/_local/flore-sceno-P7', 'plan en lecture : les documents du plan, fichiers compris');
+vrai(await outilsDe('art@test.fr') === 'artistes', 'artistes sans contrats : pas l\'outil budget');
+vrai(await docsDe('art@test.fr') === 'artistes/donnees/artistes', 'artistes sans contrats : jamais le document du budget');
+vrai((await comme('art@test.fr', () => q(`select * from public.outils_docs where outil = 'artistes-budget'`))).length === 0, 'artistes sans contrats : même en le demandant directement');
+vrai((await comme('art@test.fr', () => q(`select public.peut_outil('artistes-budget', 'lecture') p`)))[0].p === false, 'peut_outil : budget refusé sans artistes_contrats');
+vrai(await outilsDe('tech@test.fr') === 'artistes,scene,technique-rider', 'technique : le rider, et le code d\'artistes et de la scène (aussi)');
+vrai(await docsDe('tech@test.fr') === 'technique-rider/donnees/rider', 'technique : « aussi » ouvre le code, jamais les données des autres outils');
+vrai(await outilsDe('lib@test.fr') === 'liberlo', 'activation ciblée : seulement son outil');
+vrai(await docsDe('lib@test.fr') === 'liberlo/_local/x', 'activation ciblée : seulement ses documents');
+vrai(await outilsDe('vide@test.fr') === '' && await docsDe('vide@test.fr') === '', 'sans accès : rien');
+vrai(await outilsDe('comite@test.fr') === '' && await docsDe('comite@test.fr') === '', 'exposants en lecture : aucun outil');
+vrai((await comme('admin@test.fr', () => q(`select page from public.outils where id in ('artistes', 'artistes-budget') order by id`))).map(r => r.page).join() === 'true,false', 'page : faux pour un outil de données seules');
+
+// Écritures
+vrai((await erreur('plan@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id) values ('implantcad', 'projects', 'p2')`))) !== null, 'plan en lecture : ajout refusé');
+vrai((await comme('plan@test.fr', () => q(`update public.outils_docs set donnees = '{"x":1}' where outil = 'implantcad' returning id`))).length === 0, 'plan en lecture : modification sans effet');
+vrai((await comme('plan@test.fr', () => q(`delete from public.outils_docs where outil = 'implantcad' returning id`))).length === 0, 'plan en lecture : suppression sans effet');
+vrai((await comme('plan@test.fr', () => q(`select public.peut_outil('implantcad', 'ecriture') e, public.peut_outil('implantcad') l`)))[0].e === false, 'peut_outil : lecture seule');
+await comme('planw@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id, donnees) values ('implantcad', 'projects', 'p2', '{"nom": "v1"}')`));
+let [d2] = await q(`select version, maj_par, cree_le from public.outils_docs where outil = 'implantcad' and doc_id = 'p2'`);
+vrai(d2.version === 1 && d2.maj_par === 'planw@test.fr', 'plan en écriture : ajout, version 1, auteur noté');
+await comme('planw@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id, donnees) values ('implantcad', 'projects', 'p2', '{"nom": "v2"}')
+  on conflict (outil, chemin, doc_id) do update set donnees = excluded.donnees`));
+let [d3] = await q(`select version, donnees, cree_le from public.outils_docs where outil = 'implantcad' and doc_id = 'p2'`);
+vrai(d3.version === 2 && d3.donnees.nom === 'v2' && +d3.cree_le === +d2.cree_le, 'écriture par dessus (set) : version 2, date de création gardée');
+vrai((await erreur('planw@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id) values ('implantcad', '_fichiers', 'bg/x.png')`))) !== null, 'fichiers protégés : ajout réservé à l\'admin');
+vrai((await comme('planw@test.fr', () => q(`update public.outils_docs set donnees = '{}' where chemin = '_fichiers' returning id`))).length === 0, 'fichiers protégés : modification réservée à l\'admin');
+vrai((await erreur('planw@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id) values ('artistes', 'donnees', 'x')`))) !== null, 'plan en écriture : rien sur un autre outil');
+vrai((await erreur('planw@test.fr', () => q(`update public.outils_docs set doc_id = 'p3' where outil = 'implantcad' and doc_id = 'p2'`))) !== null, 'un document ne change pas d\'adresse');
+vrai((await erreur('planw@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id) values ('implantcad', 'projects', 'p1')`))) !== null, 'unicité (outil, chemin, doc_id)');
+vrai((await erreur('planw@test.fr', () => q(`insert into public.outils (id, titre, onglet, rubrique) values ('intrus', 'x', 'plan', 'plan')`))) !== null, 'seul l\'admin crée un outil');
+vrai((await comme('planw@test.fr', () => q(`update public.outils set html = 'pirate' where id = 'implantcad' returning id`))).length === 0, 'seul l\'admin modifie la page d\'un outil');
+vrai((await erreur('art@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id) values ('artistes-budget', 'donnees', 'x')`))) !== null, 'artistes sans contrats : écriture du budget refusée');
+vrai((await erreur('tech@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id) values ('artistes', 'donnees', 'x')`))) !== null, 'technique : « aussi » ne donne aucune écriture');
+await comme('planw@test.fr', () => q(`delete from public.outils_docs where outil = 'implantcad' and doc_id = 'p2'`));
+vrai((await q(`select count(*)::int n from public.outils_docs where doc_id = 'p2'`))[0].n === 0, 'plan en écriture : suppression');
+
+// Journal
+const jo = await q(`select qui, action, details from public.journal where section = 'outils_docs' and details->>'doc_id' = 'p2' order by id`);
+vrai(jo.map(j => j.action).join() === 'ajout,modification,suppression' && jo.every(j => j.qui === 'planw@test.fr'), 'journal : ajout, modification, suppression, avec l\'auteur');
+vrai(jo.every(j => !('donnees' in j.details) && j.details.outil === 'implantcad' && j.details.chemin === 'projects'), 'journal : outil, chemin, document, sans le contenu');
+await comme('admin@test.fr', () => q(`update public.outils set html = '<html>plan v2</html>' where id = 'implantcad'`));
+const [jh] = await q(`select qui, details from public.journal where section = 'outils' and action = 'modification' order by id desc limit 1`);
+vrai(jh.qui === 'admin@test.fr' && jh.details.outil === 'implantcad' && JSON.stringify(jh.details.champs) === '["html"]' && !JSON.stringify(jh.details).includes('plan v2'), 'journal : changement de page noté sans recopier le HTML');
+vrai((await comme('equipe@test.fr', () => q(`select * from public.journal where section in ('outils', 'outils_docs')`))).length === 0, 'journal des outils : invisible pour qui voit seulement les exposants');
+vrai((await comme('equipe@test.fr', () => q(`select * from public.journal where section = 'exposants'`))).length > 0, 'journal des exposants : toujours visible pour l\'équipe');
+vrai((await comme('admin@test.fr', () => q(`select * from public.journal where section in ('outils', 'outils_docs')`))).length > 0, 'journal des outils : visible pour l\'admin');
+
+// Désactivation, suppression d'un outil, temps réel
+await q(`update public.membres set actif = false where email = 'plan@test.fr'`);
+vrai(await outilsDe('plan@test.fr') === '' && await docsDe('plan@test.fr') === '', 'membre désactivé : plus aucun outil ni document');
+await q(`update public.membres set actif = true where email = 'plan@test.fr'`);
+await comme('admin@test.fr', () => q(`delete from public.outils where id = 'matin-leger'`));
+vrai((await q(`select count(*)::int n from public.outils_docs where outil = 'matin-leger'`))[0].n === 0, 'suppression d\'un outil : ses documents partent');
+vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'outils_docs'`))[0].n === 1, 'temps réel : outils_docs publié');
+vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'outils'`))[0].n === 0, 'temps réel : la table outils (pages) n\'est pas diffusée');
+
 console.log(`\nRésultat : ${ok} OK, ${ko} échec(s)`);
 process.exit(ko ? 1 : 0);
