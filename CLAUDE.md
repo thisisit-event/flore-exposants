@@ -17,3 +17,10 @@ Pour l'espace exposant, lire et suivre CONSIGNES.md (fait foi).
 - Jamais « 100 % » : « entièrement sans gluten et sans lactose » seulement pour le Jardin des Saveurs et les food trucks. « Sans lactose », jamais « sans lait ». « Demande d'inscription », jamais « candidature ».
 - Jamais de clé `service_role`, de mot de passe ou de donnée d'exposant dans le dépôt (public). Le hook `.githooks/pre-commit` bloque les clés secrètes ; activer avec `git config core.hooksPath .githooks`.
 - Avant de livrer un changement de base : `cd tests && npm install && npm test` (PGlite, 88 contrôles, sans droits automatiques comme le projet réel), puis `./scripts/assembler-installation.sh`. Le projet Supabase n'expose pas automatiquement les nouvelles tables : chaque migration donne ses GRANT à `authenticated`, rien à `anon`.
+
+## Connexion à Supabase (depuis le 10/12/2026)
+- Projet `flore-exposants`, ref `pgynroiarvigymgteoch`, accessible par le connecteur **claude.ai Supabase** (compte Supabase de Morgan, connexion OAuth). Aucune clé secrète dans le dépôt ni dans la conversation. Ce connecteur voit tout le compte : ne toucher qu'au projet `pgynroiarvigymgteoch`.
+- **Toute modification de structure passe par une nouvelle migration** dans `supabase/migrations/`, testée d'abord (`cd tests && npm test`), puis appliquée avec l'outil `apply_migration` du connecteur. Jamais de `execute_sql` pour changer la structure.
+- `apply_migration` enregistre la version à l'heure de l'application : relire la version avec `list_migrations`, puis renommer le fichier local pour qu'il porte exactement ce numéro (comme les 5 premières), régénérer `installation.sql`, committer.
+- Claude dans claude.ai est aussi connecté à cette base et ne modifie que les **données** (exposants, réponses, messages…), jamais la structure.
+- Après une migration : vérifier en anonyme (tout doit être refusé) et, si besoin, avec une session de test (code reçu par Morgan sur contact@, exposants fictifs en `contact+…@flore-festival.fr`, supprimés ensuite).
