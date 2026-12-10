@@ -9,6 +9,9 @@
 --   artistes_liste()                  nom, statut, scène, passage et balances de chaque artiste (lus dans
 --                                      artistes.horaires), sans les notes ni les données libres : c'est ce que
 --                                      voient la logistique et la technique, qui ne lisent plus la table artistes.
+--   artistes (colonnes ajoutées)      contrat_etat (à envoyer, envoyé, signé), paiement_piece (facture ou GUSO),
+--                                      sans_objet (pièces dont l'artiste n'a pas besoin) : la colonne « Ce qui manque »
+--   artistes_couts (colonnes ajoutées) catégorie « charges », echeance et paye_le (paiement du cachet et des frais)
 --   artistes_docs + bucket « artistes »  les documents d'un artiste : contrats, factures et devis (confidentiels,
 --                                      rubrique artistes_contrats) rangés sous <artiste_id>/contrats/ ; rider,
 --                                      feuille de route, visuels sous <artiste_id>/docs/ (rubrique artistes ;
@@ -58,6 +61,21 @@ $$;
 -- ===========================================================================
 -- 2. Tables
 -- ===========================================================================
+-- Suivi de chaque artiste (ce qui manque) : rubrique artistes. Aucun montant : les montants restent dans artistes_couts.
+alter table public.artistes
+  add column contrat_etat   text not null default 'a_envoyer' check (contrat_etat in ('a_envoyer', 'envoye', 'signe', 'sans_objet')),
+  add column paiement_piece text not null default 'a_recevoir' check (paiement_piece in ('a_recevoir', 'facture_recue', 'guso_declare', 'sans_objet')),
+  add column sans_objet     text[] not null default '{}'
+             check (sans_objet <@ array['rider', 'contrat', 'facture', 'hebergement', 'transport', 'bio_photo']::text[]);
+
+-- L'argent des artistes : charges (GUSO…), échéance et date de paiement de chaque ligne
+alter table public.artistes_couts drop constraint if exists artistes_couts_categorie_check;
+alter table public.artistes_couts add constraint artistes_couts_categorie_check
+  check (categorie in ('cachet', 'charges', 'hebergement', 'transport', 'repas', 'technique', 'partage', 'reserve', 'autre'));
+alter table public.artistes_couts
+  add column echeance date,
+  add column paye_le  date;
+
 create table public.artistes_logistique (
   artiste_id          uuid primary key references public.artistes (id) on delete cascade,
   arrivee_date        date,
@@ -75,7 +93,10 @@ create table public.artistes_logistique (
   hebergement         text check (char_length(hebergement) <= 800),
   contact_nom         text check (char_length(contact_nom) <= 160),      -- contact sur place
   contact_tel         text check (char_length(contact_tel) <= 40),
-  accompagnants       int not null default 0 check (accompagnants between 0 and 50),
+  accompagnants       int not null default 0 check (accompagnants between 0 and 50),   -- nombre annoncé
+  accompagnants_liste jsonb not null default '[]'::jsonb                             -- [{ nom, role, zone }] : futures accréditations
+                      check (jsonb_typeof(accompagnants_liste) = 'array' and jsonb_array_length(accompagnants_liste) <= 50),
+                      -- zone d'accès de l'accréditation : loges, backstage ou scene (export vers Invitations à venir)
   besoins_tech        text check (char_length(besoins_tech) <= 1200),    -- résumé ; le détail est dans le rider (Technique)
   notes               text check (char_length(notes) <= 4000),
   arrive_le           timestamptz,                                         -- pointage du jour J
@@ -90,12 +111,12 @@ create table public.artistes_docs (
   id          uuid primary key default gen_random_uuid(),
   artiste_id  uuid not null references public.artistes (id) on delete cascade,
   categorie   text not null default 'autre'
-              check (categorie in ('contrat', 'facture', 'devis', 'rider', 'feuille_de_route', 'visuel', 'autre')),
+              check (categorie in ('contrat', 'facture', 'devis', 'rider', 'feuille_de_route', 'bio', 'photo', 'visuel', 'autre')),
   titre       text not null check (char_length(btrim(titre)) between 1 and 200),
   date_doc    date,
   chemin      text unique check (chemin ~ '^[0-9a-f-]{36}/(contrats|docs)/[A-Za-z0-9._-]{1,160}$'),
               -- objet du bucket « artistes » : <artiste_id>/contrats/<fichier> (contrat, facture, devis)
-              -- ou <artiste_id>/docs/<fichier> (le reste) ; vide : document attendu, pas encore de fichier
+              -- ou <artiste_id>/docs/<fichier> (rider, feuille de route, bio, photo, visuel, autre) ; vide : document attendu, pas encore de fichier
   type_mime   text check (type_mime in ('application/pdf', 'image/png', 'image/jpeg')),
   note        text check (char_length(note) <= 2000),
   ordre       int not null default 0,
@@ -137,7 +158,16 @@ begin
   if tg_op = 'UPDATE' and new.artiste_id <> old.artiste_id then
     raise exception 'La logistique d''un artiste ne change pas d''artiste.' using errcode = '42501';
   end if;
-  v_textes := concat_ws(' ', new.arrivee_moyen, new.arrivee_lieu, new.depart_moyen, new.depart_lieu, new.loge, new.repas,
+  -- Accompagnants nommés : nom (obligatoire), rôle, zone d'accès ; rien d'autre
+  if exists (select 1 from jsonb_array_elements(new.accompagnants_liste) e
+              where jsonb_typeof(e) <> 'object'
+                 or exists (select 1 from jsonb_object_keys(e) k where k not in ('nom', 'role', 'zone'))
+                 or char_length(btrim(coalesce(e ->> 'nom', ''))) not between 1 and 160
+                 or char_length(coalesce(e ->> 'role', '')) > 120
+                 or coalesce(e ->> 'zone', 'loges') not in ('loges', 'backstage', 'scene')) then
+    raise exception 'Accompagnant : un nom, un rôle et une zone (loges, backstage ou scène).' using errcode = '22023';
+  end if;
+  v_textes := concat_ws(' ', new.accompagnants_liste::text, new.arrivee_moyen, new.arrivee_lieu, new.depart_moyen, new.depart_lieu, new.loge, new.repas,
                         new.regimes, new.allergies, new.hebergement, new.contact_nom, new.contact_tel, new.besoins_tech, new.notes);
   -- Un montant (« 250 € », « 1 000 euros », « 2 k€ », « € 90 », « 300 EUR ») n'a rien à faire ici : la personne
   -- chargée des artistes ne doit jamais voir un montant. Il va dans le budget des artistes (artistes_couts).

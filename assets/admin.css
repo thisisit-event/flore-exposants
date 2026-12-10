@@ -3,41 +3,37 @@
    Bleu marine FLORE pour la structure ; le lime seulement pour signaler une action ou une alerte, jamais en grand aplat.
    Trois tailles de texte : 20 px (titre de page), 14 px (texte, titres de bloc), 12 px (étiquettes, en-têtes de tableau). */
 
-@font-face { font-family: 'Telegraf'; src: url('fonts/telegraf-ultrabold.woff2') format('woff2'); font-weight: 800; font-display: swap; }
-@font-face { font-family: 'Telegraf'; src: url('fonts/telegraf-regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Plex Sans'; src: url('fonts/plex-sans-regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Plex Sans'; src: url('fonts/plex-sans-medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
-@font-face { font-family: 'Plex Sans'; src: url('fonts/plex-sans-semibold.woff2') format('woff2'); font-weight: 600 800; font-display: swap; }
-@font-face { font-family: 'Plex Mono'; src: url('fonts/plex-mono-regular.woff2') format('woff2'); font-weight: 400 800; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('fonts/InterVariable.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('fonts/InterVariable-Italic.woff2') format('woff2'); font-weight: 100 900; font-style: italic; font-display: swap; }
 
 :root {
   color-scheme: light;
-  /* Surfaces */
-  --bg: #F4F4F1; --carte: #FFFFFF; --zone: #F8F8F6;
-  /* Texte */
-  --texte: #14181D; --doux: #5A636D; --pale: #8B939B;
-  /* Structure */
-  --marine: #163657; --marine-fonce: #0E2440; --marine-voile: #E8EDF3;
-  --trait: #E1E1DB; --trait-fort: #C8C8C0;
-  /* Signal (action ou alerte) */
-  --lime: #D9ED4D; --lime-fonce: #C3D83A; --lime-voile: #F3F8D2;
-  /* États */
-  --vert: #1D8553; --orange: #C2650F; --rouge: #C4362C; --gris: #8B939B;
-  --vert-bg: #EAF4EE; --orange-bg: #FBF0E4; --rouge-bg: #FBEAE8; --gris-bg: #EFEFEB;
+  /* Surfaces : fond chaud, cartes blanches */
+  --bg: #F5F1E8; --carte: #FFFFFF; --zone: #FAF7F1;
+  /* Texte (encre FLORE) */
+  --texte: #12263D; --doux: #4E5F72; --pale: #7D8B99;
+  /* Structure : encre et nuit du site FLORE */
+  --marine: #15395B; --marine-fonce: #0E1E3D; --marine-voile: #E4EFF8; --nuit: #0E1E3D; --ciel: #2E7FB8; --ciel-voile: #E3F1FA;
+  --trait: #E3DDD0; --trait-fort: #C9C1B1;
+  /* Signal (action principale) : le soleil FLORE */
+  --lime: #DAEF52; --lime-fonce: #B9CE33; --lime-voile: #F5FAD6;
+  /* États, lisibles (contraste AA sur blanc) */
+  --vert: #23793F; --orange: #B4531C; --rouge: #C0392E; --gris: #7D8B99; --bleu: #1F6A9C;
+  --vert-bg: #E6F3E6; --orange-bg: #FFEFE4; --rouge-bg: #FCE8E5; --gris-bg: #EEEBE4; --bleu-bg: #E3F1FA;
   /* Espaces du festival */
   --jardin: #3E9A4D; --boutique: #C24D8E; --foodtruck: #E07A1F; --cocon: #7D57C1; --nd: #8A9AAB;
   --ombre: 0 8px 28px rgba(14, 36, 64, .16);
   --r: 6px; --r-p: 4px;
   --t1: 20px; --t2: 14px; --t3: 12px;
-  --police: 'Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --police-titre: 'Telegraf', 'Plex Sans', system-ui, sans-serif;
-  --police-chiffres: 'Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --police: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --police-titre: 'Inter', system-ui, -apple-system, sans-serif;
+  --police-chiffres: 'Inter', system-ui, -apple-system, sans-serif;
   --haut: 32px;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--texte); font: 400 var(--t2)/1.45 var(--police); -webkit-font-smoothing: antialiased; }
-h1, h2, h3 { margin: 0; font-family: var(--police-titre); font-weight: 800; line-height: 1.2; letter-spacing: .005em; text-wrap: balance; }
+body { margin: 0; background: var(--bg); color: var(--texte); font: 400 var(--t2)/1.45 var(--police); letter-spacing: -.006em; -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { margin: 0; font-family: var(--police-titre); font-weight: 700; line-height: 1.2; letter-spacing: -.018em; text-wrap: balance; }
 h1 { font-size: var(--t1); }
 h2, h3 { font-size: var(--t2); }
 b, strong { font-weight: 600; }
@@ -47,7 +43,7 @@ a { color: var(--marine); text-underline-offset: 2px; }
 ::selection { background: var(--lime); color: var(--texte); }
 .cache { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.chiffre, td.num, span.num, .mono { font-family: var(--police-chiffres); font-size: .93em; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.chiffre, td.num, span.num, .mono { font-family: var(--police-chiffres); font-size: 1em; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 
 /* ---------- Barre latérale ---------- */
 .cadre { min-height: 100vh; }
@@ -117,7 +113,7 @@ body:not(.connecte) .laterale, body:not(.connecte) .mobile-tete { display: none 
 .kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .cpt, .cap, .kpi { background: var(--carte); border: 0; border-right: 1px solid var(--trait); border-radius: 0; padding: 9px 14px 10px; text-align: left; min-width: 0; }
 .compteurs > :last-child, .capacites > :last-child, .kpis > :last-child { border-right: 0; }
-.cpt b, .kpi b { display: block; font: 400 var(--t1)/1.15 var(--police-chiffres); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--texte); }
+.cpt b, .kpi b { display: block; font: 600 var(--t1)/1.15 var(--police-chiffres); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--texte); }
 .cpt span, .kpi span { font-size: var(--t3); color: var(--doux); }
 .cpt:hover { background: var(--zone); }
 .cpt.on { background: var(--marine-voile); box-shadow: inset 0 -2px 0 var(--marine); }

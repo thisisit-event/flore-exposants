@@ -1,14 +1,10 @@
 /* FLORE 2027 · Espace exposant · Système « régie » aux couleurs FLORE (le même que le Dashboard)
    Contraste fort, bordures de 1 px, coins de 4 à 6 px, pas d'ombres. Bleu marine FLORE pour la structure,
-   lime seulement pour une action ou une alerte. Telegraf pour les titres, IBM Plex Sans pour le texte, Plex Mono pour les chiffres.
+   lime seulement pour une action ou une alerte. Inter partout (comme le Dashboard) : titres en 700, chiffres alignés (tabular-nums).
    Trois tailles : 22 px (titre de page), 16 px (texte et champs : pas de zoom sur iPhone), 13 px (étiquettes). */
 
-@font-face { font-family: 'Telegraf'; src: url('fonts/telegraf-ultrabold.woff2') format('woff2'); font-weight: 800; font-display: swap; }
-@font-face { font-family: 'Telegraf'; src: url('fonts/telegraf-regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Plex Sans'; src: url('fonts/plex-sans-regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Plex Sans'; src: url('fonts/plex-sans-medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
-@font-face { font-family: 'Plex Sans'; src: url('fonts/plex-sans-semibold.woff2') format('woff2'); font-weight: 600 800; font-display: swap; }
-@font-face { font-family: 'Plex Mono'; src: url('fonts/plex-mono-regular.woff2') format('woff2'); font-weight: 400 800; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('fonts/InterVariable.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('fonts/InterVariable-Italic.woff2') format('woff2'); font-weight: 100 900; font-style: italic; font-display: swap; }
 
 :root {
   color-scheme: light;
@@ -26,17 +22,17 @@
   --rayon: 6px; --rayon-petit: 4px;
   --t1: 22px; --t2: 16px; --t3: 13px;
   --ombre: 0 8px 28px rgba(14, 36, 64, .16);
-  --police: 'Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --police-titre: 'Telegraf', 'Plex Sans', system-ui, sans-serif;
-  --police-chiffres: 'Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --police: 'Inter', system-ui, -apple-system, sans-serif;
+  --police-titre: 'Inter', system-ui, -apple-system, sans-serif;
+  --police-chiffres: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--fond); color: var(--encre); font: 400 var(--t2)/1.5 var(--police); -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--fond); color: var(--encre); font: 400 var(--t2)/1.5 var(--police); letter-spacing: -.006em; -webkit-font-smoothing: antialiased; }
 img { max-width: 100%; display: block; }
 a { color: var(--marine); text-underline-offset: 3px; }
-h1, h2, h3 { font-family: var(--police-titre); font-weight: 800; line-height: 1.2; margin: 0; letter-spacing: .005em; text-wrap: balance; }
+h1, h2, h3 { font-family: var(--police-titre); font-weight: 700; line-height: 1.2; margin: 0; letter-spacing: -.018em; text-wrap: balance; }
 h1 { font-size: var(--t1); }
 h2, h3 { font-size: var(--t2); }
 b, strong { font-weight: 600; }
@@ -62,7 +58,7 @@ main:focus, main:focus-visible { outline: none; }
 .lat-marque { display: flex; flex-direction: column; gap: 4px; color: inherit; text-decoration: none; padding: 0 8px 10px; }
 .lat-marque img { width: 84px; height: auto; filter: invert(1); }
 .lat-marque span { font-size: var(--t3); font-weight: 500; color: var(--nuit-texte); }
-.lat-nom { padding: 12px 8px 14px; font-family: var(--police-titre); font-weight: 800; font-size: 17px; line-height: 1.25; border-top: 1px solid var(--nuit-trait); margin-bottom: 4px; overflow-wrap: anywhere; }
+.lat-nom { padding: 12px 8px 14px; font-family: var(--police-titre); font-weight: 700; font-size: 17px; line-height: 1.25; border-top: 1px solid var(--nuit-trait); margin-bottom: 4px; overflow-wrap: anywhere; }
 .lat-nom:empty { display: none; }
 .lat-nav { display: flex; flex-direction: column; gap: 3px; }
 .lat-lien { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 10px; border-radius: var(--rayon); color: #fff; text-decoration: none; font-weight: 500; font-size: 15px; }
@@ -82,13 +78,11 @@ main:focus, main:focus-visible { outline: none; }
 .lat-titre { flex: 1; min-width: 0; }
 .lat-reste { flex: none; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--alerte); color: #fff; font: 600 12px/22px var(--police-chiffres); text-align: center; }
 .lat-groupe { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 10px 4px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--nuit-texte); }
-.lat-pourcent { font-family: var(--police-titre); font-weight: 800; white-space: nowrap; color: var(--soleil); letter-spacing: 0; }
+.lat-pourcent { font-family: var(--police-titre); font-weight: 700; white-space: nowrap; color: var(--soleil); letter-spacing: 0; }
 .lat-jauge { height: 4px; margin: 2px 10px 8px; border-radius: 2px; background: rgba(255, 255, 255, .15); overflow: hidden; }
 .lat-jauge span { display: block; height: 100%; background: var(--soleil); border-radius: 2px; }
 .lat-statut { margin: 8px 10px 2px; padding: 6px 10px; border-radius: var(--rayon-petit); font-size: 13px; font-weight: 600; background: rgba(255, 255, 255, .08); color: #fff; border-left: 3px solid var(--alerte); }
-.lat-statut-envoye { border-left-color: var(--ciel); }
-.lat-statut-valide { border-left-color: var(--soleil); }
-.lat-statut-corriger { border-left-color: var(--erreur); }
+.lat-statut-confirmee { border-left-color: var(--soleil); }
 .voile-menu { display: none; }
 
 /* Ordinateur : barre latérale fixe à gauche */
@@ -255,7 +249,7 @@ details.repli[open] summary { margin-bottom: 8px; }
 .apercu { border-radius: var(--rayon); overflow: hidden; background: linear-gradient(160deg, var(--ciel) 0%, var(--ciel-fonce) 100%); color: #fff; padding: 16px; display: flex; gap: 14px; align-items: center; }
 .apercu-logo { width: 76px; height: 76px; border-radius: var(--rayon-petit); background: #fff; flex: none; display: grid; place-items: center; overflow: hidden; color: var(--encre-douce); font-size: var(--t3); text-align: center; padding: 6px; }
 .apercu-logo img { width: 100%; height: 100%; object-fit: contain; }
-.apercu b { font: 800 var(--t2) var(--police-titre); display: block; }
+.apercu b { font: 700 var(--t2) var(--police-titre); display: block; }
 .apercu p { font-size: 15px; opacity: .95; margin-top: 4px; }
 .apercu .apercu-espace { font-size: var(--t3); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--soleil); }
 
@@ -311,7 +305,7 @@ table.tableau { width: 100%; border-collapse: collapse; font-size: 15px; }
 .pastille-rouge { background: var(--erreur-fond); color: var(--erreur); border-color: var(--erreur-trait); }
 .chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; border: 1px solid var(--ligne); border-radius: var(--rayon); overflow: hidden; background: var(--blanc); }
 .chiffre { padding: 10px 14px; border-right: 1px solid var(--ligne); }
-.chiffre b { display: block; font: 400 var(--t1)/1.15 var(--police-chiffres); }
+.chiffre b { display: block; font: 400 var(--t1)/1.15 var(--police-chiffres); font-variant-numeric: tabular-nums; }
 .chiffre span { font-size: var(--t3); color: var(--encre-douce); }
 .lecture-seule { display: grid; grid-template-columns: minmax(130px, 34%) 1fr; gap: 6px 14px; font-size: 15px; }
 .lecture-seule dt { color: var(--encre-douce); }
@@ -335,9 +329,11 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 
 /* Statut et jauge (accueil) */
 .statut { background: var(--nuit); color: #fff; border-radius: var(--rayon); padding: 22px 20px; display: flex; flex-direction: column; gap: 12px; border-left: 6px solid var(--alerte); }
-.statut-envoye { border-left-color: var(--ciel); }
-.statut-valide { border-left-color: var(--soleil); }
-.statut-corriger { border-left-color: var(--erreur); }
+.statut-a-confirmer { border-left-color: var(--alerte); }
+.statut-confirmee { border-left-color: var(--soleil); }
+.statut-echeance { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 12px; border: 1px solid var(--nuit-trait); border-radius: var(--rayon-petit); }
+.statut-echeance > span { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--soleil); }
+.statut-echeance > b { color: #fff; font-weight: 600; }
 .statut-tete { display: flex; flex-direction: column; gap: 4px; }
 .statut-sur { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--nuit-texte); }
 .statut h2 { font-size: 24px; color: #fff; }
@@ -346,9 +342,20 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .jauge-dossier { display: flex; align-items: center; gap: 14px; }
 .jauge-dossier-barre { flex: 1; height: 12px; border-radius: 6px; background: rgba(255, 255, 255, .14); overflow: hidden; }
 .jauge-dossier-barre > span, .jauge-dossier-barre > div { display: block; height: 100%; background: var(--soleil); border-radius: 6px; transition: width .4s ease; }
-.jauge-dossier-chiffre { font: 800 24px/1 var(--police-titre); white-space: nowrap; color: var(--soleil); min-width: 64px; text-align: right; }
+.jauge-dossier-chiffre { font: 700 24px/1 var(--police-titre); white-space: nowrap; color: var(--soleil); min-width: 64px; text-align: right; }
 .statut .bouton-principal:disabled { opacity: .5; }
 .statut .discret, .statut small { color: var(--nuit-texte); }
+
+/* Les trois dates (accueil) */
+.dates { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.date { display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 1px solid var(--ligne); border-radius: var(--rayon); background: var(--blanc); }
+.date > b { font-family: var(--police-titre); font-weight: 700; font-size: 16px; }
+.date-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.date-quand { font: 600 var(--t3)/1.4 var(--police-chiffres); color: var(--encre-douce); }
+.date-marque { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--nuit); background: var(--soleil); border-radius: 3px; padding: 0 6px; line-height: 20px; }
+.date-prochaine { border: 2px solid var(--nuit); box-shadow: inset 4px 0 0 var(--soleil); }
+.date-prochaine .date-quand { color: var(--nuit); }
+.date-faite { background: var(--zone); }
 
 /* Grille des étapes */
 .etapes-grille { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
@@ -358,7 +365,7 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .etape-tuile.fait .etape-num { background: var(--soleil); color: var(--nuit); }
 .etape-tuile.sans .etape-num { background: var(--zone); color: var(--pale); border: 1px dashed var(--ligne-forte); }
 .etape-corps { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.etape-corps > b, .etape-corps > strong { font-family: var(--police-titre); font-weight: 800; font-size: 16px; }
+.etape-corps > b, .etape-corps > strong { font-family: var(--police-titre); font-weight: 700; font-size: 16px; }
 .etape-etat { font-size: var(--t3); font-weight: 600; color: var(--alerte); }
 .etape-tuile.fait .etape-etat { color: var(--ok); }
 .etape-tuile.sans .etape-etat { color: var(--pale); }
@@ -410,3 +417,6 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 /* Accent FLORE sur les titres de carte */
 .carte > h2:first-child { background: var(--zone); }
 .etiquette { font-weight: 600; margin-bottom: 6px; }
+
+/* Inter : chiffres alignés partout où la police des chiffres sert */
+.lat-num, .lat-reste, .compteur, .code-saisie, .quantite output, .total span, .chiffre, .date-quand, .etape-num, .jauge-dossier-chiffre, .lat-pourcent { font-variant-numeric: tabular-nums; }
