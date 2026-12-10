@@ -978,10 +978,10 @@ console.log('\nArtistes : logistique cloisonnée, documents, liste sans montants
       ('logi-lit@test.fr', 'artistes_logistique', 'lecture'), ('contrats@test.fr', 'artistes_contrats', 'ecriture');
     -- Un artiste fictif dont la fiche contient, comme les vraies, des notes avec des échéances de paiement
     update public.artistes set horaires = '{"arr": "09:10", "bal": ["sam", "10:00", "11:00"], "set": ["20:30", "21:30", "60 min"], "check": "20:05"}',
-      donnees = '{"todo": ["Paiement : 50 % à la confirmation (1 750 € HT)"], "detail": [["Hébergement", "pris en charge jusqu''à 250 €"]]}',
-      note = 'Cachet 3 500 € HT', scene = 'Scène exemple' where slug = 'estl';
+      donnees = '{"todo": ["Paiement : 50 % à la confirmation (1 234 € HT)"], "detail": [["Hébergement", "pris en charge jusqu''à 199 €"]]}',
+      note = 'Cachet 2 468 € HT', scene = 'Scène exemple' where slug = 'estl';
     insert into public.artistes (slug, nom, statut, horaires) values ('exemple-b', 'Artiste B', 'option', '{"bal": ["ven", "18:00", "18:45"], "set": ["19:15", "19:55", "40 min"]}');
-    insert into public.outils_docs (outil, chemin, doc_id, donnees) values ('artistes-budget', 'donnees', 'budget-exemple', '{"BUDGET": {"estl": [["Cachet", 3500]]}, "ENVELOPE": 42000}');
+    insert into public.outils_docs (outil, chemin, doc_id, donnees) values ('artistes-budget', 'donnees', 'budget-exemple', '{"BUDGET": {"estl": [["Cachet", 2468]]}, "ENVELOPE": 12345}');
   `);
   const estl = (await q(`select id from public.artistes where slug = 'estl'`))[0].id;
   const artB = (await q(`select id from public.artistes where slug = 'exemple-b'`))[0].id;
@@ -1014,7 +1014,7 @@ console.log('\nArtistes : logistique cloisonnée, documents, liste sans montants
   vrai(lg.arrivee_lieu === 'Gare exemple' && lg.notes === null && lg.maj_par === 'logi@test.fr', 'logistique : textes nettoyés, auteur noté');
   vrai((await comme('logi@test.fr', () => q(`update public.artistes_logistique set arrive_le = now(), balances_faites_le = now() where artiste_id = $1 returning artiste_id`, [estl]))).length === 1, 'chargé des artistes : coche « arrivé » et « balances faites »');
   vrai((await comme('logi@test.fr', () => q(`update public.artistes_logistique set parti_le = now() where artiste_id = $1 returning parti_le`, [estl])))[0].parti_le !== null, 'chargé des artistes : coche « parti »');
-  for (const [champ, texte] of [['hebergement', 'Hôtel pris en charge jusqu\'à 250 €'], ['notes', 'Remboursement 1 000 euros'], ['repas', 'Forfait 2 k€'], ['notes', 'Avance de 300 EUR'], ['loge', '€ 90 la loge']])
+  for (const [champ, texte] of [['hebergement', 'Hôtel pris en charge jusqu\'à 199 €'], ['notes', 'Remboursement 1 000 euros'], ['repas', 'Forfait 2 k€'], ['notes', 'Avance de 300 EUR'], ['loge', '€ 90 la loge']])
     vrai(!!(await erreur('logi@test.fr', () => q(`update public.artistes_logistique set ${champ} = $2 where artiste_id = $1`, [estl, texte]))), `logistique : montant refusé (« ${texte} »)`);
   vrai((await erreur('logi@test.fr', () => q(`update public.artistes_logistique set notes = 'Arrivée 2 heures avant, Fleur et Europe à la loge 3' where artiste_id = $1`, [estl]))) === null, 'logistique : un texte ordinaire avec des chiffres reste accepté');
   vrai(!!(await erreur('logi@test.fr', () => q(`update public.artistes_logistique set accompagnants = 99 where artiste_id = $1`, [estl]))), 'logistique : nombre d\'accompagnants borné');
@@ -1028,7 +1028,7 @@ console.log('\nArtistes : logistique cloisonnée, documents, liste sans montants
 
   // LE CLOISONNEMENT : un compte qui n'a que artistes_logistique ne lit aucun montant, même par l'API directe.
   // On lit en son nom TOUTES les tables et vues du schéma public qu'il a le droit d'interroger, plus les fonctions
-  // de lecture, et on cherche le moindre montant (3500, 1 750, 42000, 250 €, le symbole €) ou colonne financière.
+  // de lecture, et on cherche le moindre montant (3500, 2 468, 1 234, 12345, 199 €, le symbole €) ou colonne financière.
   const tables = (await q(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind in ('r', 'v', 'm') and has_table_privilege('authenticated', c.oid, 'select') order by 1`)).map(r => r.relname);
   let lu = {}, refus = [];
@@ -1043,7 +1043,7 @@ console.log('\nArtistes : logistique cloisonnée, documents, liste sans montants
   const contenu = JSON.stringify(visibles.map(k => lu[k]));   // ce qui est réellement lu (sans les noms des tables vides)
   vrai(tables.length > 20 && visibles.sort().join() === 'artistes_liste(),artistes_logistique,mes_acces()',
     'chargé des artistes seul : parmi toutes les tables lisibles, ne voit que sa logistique et la liste des artistes (' + visibles.join(', ') + ')');
-  vrai(!/3500|3 500|1 750|1750|42000|250 €|€/.test(texte), 'chargé des artistes seul : aucun montant dans tout ce qu\'il peut lire (tables, vues, fonctions)');
+  vrai(!/3500|3 500|2 468|2468|1 234|1234|12345|199 €|€/.test(texte), 'chargé des artistes seul : aucun montant dans tout ce qu\'il peut lire (tables, vues, fonctions)');
   vrai(!/montant|cachet|budget|todo|donnees|"note"/i.test(contenu), 'chargé des artistes seul : aucune colonne financière, ni notes ni données libres de la fiche');
   vrai((await comme('logi@test.fr', () => q(`select * from public.artistes`))).length === 0, 'chargé des artistes seul : la table artistes (notes de paiement) reste fermée');
   vrai((await comme('logi@test.fr', () => q(`select * from public.artistes_couts`))).length === 0, 'chargé des artistes seul : artistes_couts fermée');
