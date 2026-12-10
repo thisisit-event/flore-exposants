@@ -581,5 +581,36 @@ vrai((await q(`select count(*)::int n from public.outils_docs where outil = 'mat
 vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'outils_docs'`))[0].n === 1, 'temps réel : outils_docs publié');
 vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'outils'`))[0].n === 0, 'temps réel : la table outils (pages) n\'est pas diffusée');
 
+console.log('\n20. QG : emplacements du plan');
+vrai((await q(`select has_table_privilege('anon', 'public.emplacements', 'select') a`))[0].a === false, 'anon : aucun droit sur les emplacements');
+for (const f of ['droits.emplacements_avant()', 'droits.emplacements_relier()']) {
+  vrai((await q(`select has_function_privilege('anon', '${f}', 'execute') p`))[0].p === false, `anon n'a pas le droit d'exécuter ${f}`);
+}
+await comme('admin@test.fr', () => q(`insert into public.emplacements (num, hall, type, largeur, profondeur, surface, phase, eau) values
+  ('B01', 'B', 'exposant', 3, 3, 9, 'P1', true), ('B02', 'B', 'exposant', 3, 2, 6, 'P2', false), ('L01', 'A', 'loge', 2.5, 4, 10, null, false)`));
+vrai((await erreur('admin@test.fr', () => q(`insert into public.emplacements (num, hall, type) values ('b-03', 'B', 'exposant')`))) !== null, 'numéro en minuscules refusé');
+vrai((await erreur('admin@test.fr', () => q(`insert into public.emplacements (num, hall, type) values ('B01', 'B', 'exposant')`))) !== null, 'numéro unique');
+const empl = async (email) => (await comme(email, () => q(`select num from public.emplacements order by num`))).map(r => r.num).join(',');
+vrai(await empl('plan@test.fr') === 'B01,B02,L01', 'plan en lecture : voit les emplacements');
+vrai(await empl('comite@test.fr') === 'B01,B02,L01', 'exposants en lecture : voit les emplacements');
+vrai(await empl('tech@test.fr') === '' && await empl('vide@test.fr') === '' && await empl('art@test.fr') === '', 'technique, artistes, sans accès : rien');
+vrai((await erreur(null, () => q(`select * from public.emplacements`))) !== null, 'anon : lecture refusée');
+const numA = async () => (await q(`select numero_emplacement n from public.exposants where id = $1`, [A.id]))[0].n;
+await comme('planw@test.fr', () => q(`update public.emplacements set exposant_id = $1 where num = 'B01'`, [A.id]));
+vrai((await q(`select statut from public.emplacements where num = 'B01'`))[0].statut === 'option' && await numA() === 'B01', 'plan en écriture : attribution, statut « option », numéro recopié sur la fiche');
+await comme('equipe@test.fr', () => q(`update public.emplacements set exposant_id = $1, statut = 'attribue' where num = 'B02'`, [A.id]));
+vrai(await numA() === 'B01, B02', 'exposants en écriture : second emplacement, numéros séparés par une virgule');
+vrai((await comme('plan@test.fr', () => q(`update public.emplacements set exposant_id = null where num = 'B01' returning id`))).length === 0, 'plan en lecture : attribution sans effet');
+vrai((await comme('comite@test.fr', () => q(`update public.emplacements set note = 'x' returning id`))).length === 0, 'exposants en lecture : modification sans effet');
+await comme('planw@test.fr', () => q(`update public.emplacements set statut = 'retire' where num = 'B02'`));
+vrai(await numA() === 'B01', 'emplacement retiré : ne compte plus sur la fiche');
+await comme('planw@test.fr', () => q(`update public.emplacements set exposant_id = null where num = 'B01'`));
+vrai((await q(`select statut from public.emplacements where num = 'B01'`))[0].statut === 'libre' && await numA() === null, 'retrait : statut « libre », numéro effacé de la fiche');
+vrai((await comme('planw@test.fr', () => q(`delete from public.emplacements returning id`))).length === 0, 'suppression : refusée hors admin complet');
+const je = await q(`select qui, action, details from public.journal where section = 'emplacements' and details->>'num' = 'B01' order by id`);
+vrai(je.length === 3 && je[1].qui === 'planw@test.fr' && je[1].details.apres_exposant === A.id && je[2].details.avant_exposant === A.id, 'journal : attribution et retrait, avec l\'auteur');
+vrai((await q(`select maj_par from public.emplacements where num = 'B01'`))[0].maj_par === 'planw@test.fr', 'emplacement : auteur de la dernière modification');
+vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'emplacements'`))[0].n === 1, 'temps réel : emplacements publié');
+
 console.log(`\nRésultat : ${ok} OK, ${ko} échec(s)`);
 process.exit(ko ? 1 : 0);
