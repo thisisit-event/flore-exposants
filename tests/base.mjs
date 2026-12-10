@@ -751,5 +751,121 @@ const v2rs = (await v2lireA()).ressources;
 vrai(v2rs.length === 1 && v2rs[0].titre === 'Dossier exposant', 'ressources : l\'exposant ne voit que les documents publiés');
 vrai(!!(await erreur(null, () => q(`select id from public.ressources`))), 'ressources : anon refusé');
 
+console.log('\nAssociation : identité, documents, démarches (rubrique association)');
+{
+  // Comptes : lecture seule, écriture ; « vide@test.fr » n'a aucune rubrique, « equipe@test.fr » seulement les exposants
+  await db.exec(`
+    insert into public.membres (email, nom) values ('asso-lit@test.fr', 'Lecture'), ('asso-ecrit@test.fr', 'Écriture');
+    insert into public.acces (email, rubrique, niveau) values ('asso-lit@test.fr', 'association', 'lecture'), ('asso-ecrit@test.fr', 'association', 'ecriture');
+  `);
+  // IBAN fictif à la clé juste (calculé ici, aucun vrai compte)
+  const ibanFictif = (pays, bban) => {
+    const num = s => s.split('').map(c => /[0-9]/.test(c) ? c : String(c.charCodeAt(0) - 55)).join('');
+    const cle = String(98n - (BigInt(num(bban + pays + '00')) % 97n)).padStart(2, '0');
+    return pays + cle + bban;
+  };
+  const IBAN = ibanFictif('FR', '00000000000000000000000');
+  const IBAN_GROUPES = IBAN.replace(/(.{4})/g, '$1 ').trim();
+  const T = ['association_infos', 'association_docs', 'association_demarches'];
+
+  vrai((await q(`select count(*)::int n from public.association_infos`))[0].n === 1, 'identité : une ligne vide créée par la migration');
+  vrai(!!(await erreur(null, () => q(`insert into public.association_infos (id) values (false)`))), 'identité : une seule ligne possible');
+
+  // anon : aucun droit, ni table, ni fonction, ni fichier
+  for (const t of T) {
+    vrai((await q(`select has_table_privilege('anon', 'public.${t}', 'select') a, has_table_privilege('anon', 'public.${t}', 'insert') b`)).every(r => !r.a && !r.b), `anon : aucun droit sur ${t}`);
+    vrai(!!(await erreur(null, () => q(`select * from public.${t}`))), `anon : lecture de ${t} refusée`);
+  }
+  for (const f of ['droits.contient_iban(text)', 'droits.association_controler()'])
+    vrai((await q(`select has_function_privilege('anon', '${f}', 'execute') p`))[0].p === false, `anon n'a pas le droit d'exécuter ${f}`);
+  const [bk] = await q(`select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'association'`);
+  vrai(bk && bk.public === false && Number(bk.file_size_limit) === 10485760 && bk.allowed_mime_types.length === 4, 'fichiers : bucket privé, 10 Mo, PDF PNG JPEG SVG');
+  vrai((await q(`select count(*)::int n from pg_policies where tablename like 'association%' or policyname like 'flore_association%'`))[0].n > 0
+    && (await q(`select count(*)::int n from pg_policies where (tablename like 'association%' or policyname like 'flore_association%') and not (roles = '{authenticated}')`))[0].n === 0,
+    'règles : toutes réservées aux comptes connectés (aucune pour anon ou public)');
+
+  // Écriture : identité, démarches, documents, fichiers
+  await comme('asso-ecrit@test.fr', () => q(`update public.association_infos set denomination = 'Association Exemple', siret = '000 000 000 00000', rna = 'w000000000', code_naf = '9499z',
+    comptes = '[{"libelle": "Compte courant", "banque": "Banque Exemple", "fin": "0000"}]'`));
+  const [inf] = await q(`select siret, rna, code_naf, maj_par from public.association_infos`);
+  vrai(inf.siret === '00000000000000' && inf.rna === 'W000000000' && inf.code_naf === '94.99Z' && inf.maj_par === 'asso-ecrit@test.fr', 'identité : écriture, SIRET, RNA et NAF normalisés, auteur noté');
+  vrai(!!(await erreur('asso-ecrit@test.fr', () => q(`update public.association_infos set siret = '123'`))), 'identité : SIRET invalide refusé');
+  vrai(!!(await erreur('asso-ecrit@test.fr', () => q(`update public.association_infos set comptes = $1`, [JSON.stringify([{ libelle: 'Courant', fin: '12345' }])]))), 'comptes : plus de 4 caractères refusés');
+  vrai(!!(await erreur('asso-ecrit@test.fr', () => q(`update public.association_infos set comptes = $1`, [JSON.stringify([{ libelle: 'Courant', iban: 'x' }])]))), 'comptes : aucun autre champ (iban…) accepté');
+  vrai(!!(await erreur('asso-ecrit@test.fr', () => q(`update public.association_infos set donnees = $1`, [JSON.stringify({ banque: { rib: IBAN } })]))), 'IBAN refusé dans les données libres');
+  vrai(!!(await erreur('asso-ecrit@test.fr', () => q(`update public.association_infos set objet_social = $1`, ['Compte AB12 ' + IBAN_GROUPES + ' fin']))), 'IBAN écrit par groupes de 4, collé à un autre motif : refusé');
+  const dem = (await comme('asso-ecrit@test.fr', () => q(`insert into public.association_demarches (titre, organisme, echeance, reference) values ('Déclaration exemple', 'Organisme exemple', current_date + 10, 'DS0000000000000') returning id`)))[0].id;
+  vrai(!!dem, 'démarches : ajout en écriture (référence ordinaire acceptée)');
+  vrai(!!(await erreur('asso-ecrit@test.fr', () => q(`insert into public.association_demarches (titre, note) values ('X', $1)`, [IBAN]))), 'démarches : IBAN refusé dans une note');
+  vrai(!!(await erreur('asso-ecrit@test.fr', () => q(`insert into public.association_demarches (titre, statut) values ('X', 'pirate')`))), 'démarches : statut inconnu refusé');
+  await comme('asso-ecrit@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('association', 'statuts/exemple.pdf')`));
+  const doc = (await comme('asso-ecrit@test.fr', () => q(`insert into public.association_docs (categorie, titre, chemin, type_mime, echeance) values ('statuts', 'Statuts exemple', 'statuts/exemple.pdf', 'application/pdf', current_date + 20) returning id`)))[0].id;
+  vrai(!!doc, 'documents : fichier envoyé et document enregistré en écriture');
+  vrai(!!(await erreur('asso-ecrit@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('association', 'pirate/x.pdf')`))), 'fichiers : catégorie inconnue refusée');
+  vrai(!!(await erreur('asso-ecrit@test.fr', () => q(`insert into public.association_docs (categorie, titre, chemin) values ('statuts', 'X', 'statuts/y.pdf')`))), 'documents : chemin sans type refusé');
+  vrai(!!(await erreur('asso-ecrit@test.fr', () => q(`insert into public.association_docs (categorie, titre, chemin, type_mime) values ('statuts', 'X', '../x.pdf', 'application/pdf')`))), 'documents : chemin hors catégorie refusé');
+
+  // Lecture seule : lit tout, n'écrit rien
+  vrai((await comme('asso-lit@test.fr', () => q(`select denomination from public.association_infos`)))[0].denomination === 'Association Exemple', 'lecture seule : lit l\'identité');
+  vrai((await comme('asso-lit@test.fr', () => q(`select id from public.association_docs`))).length === 1 && (await comme('asso-lit@test.fr', () => q(`select id from public.association_demarches`))).length === 1, 'lecture seule : lit documents et démarches');
+  vrai((await comme('asso-lit@test.fr', () => q(`select name from storage.objects where bucket_id = 'association'`))).length === 1, 'lecture seule : voit le fichier (aperçu)');
+  vrai((await comme('asso-lit@test.fr', () => q(`update public.association_infos set denomination = 'Pirate' returning id`))).length === 0, 'lecture seule : identité non modifiable');
+  vrai((await comme('asso-lit@test.fr', () => q(`update public.association_demarches set statut = 'fait' returning id`))).length === 0, 'lecture seule : statut d\'une démarche non modifiable');
+  vrai((await comme('asso-lit@test.fr', () => q(`update public.association_docs set titre = 'Pirate' returning id`))).length === 0, 'lecture seule : document non renommable');
+  vrai((await comme('asso-lit@test.fr', () => q(`delete from public.association_docs returning id`))).length === 0, 'lecture seule : document non supprimable');
+  vrai(!!(await erreur('asso-lit@test.fr', () => q(`insert into public.association_demarches (titre) values ('Pirate')`))), 'lecture seule : ajout de démarche refusé');
+  vrai(!!(await erreur('asso-lit@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('association', 'statuts/pirate.pdf')`))), 'lecture seule : envoi de fichier refusé');
+  vrai((await comme('asso-lit@test.fr', () => q(`delete from storage.objects where bucket_id = 'association' returning id`))).length === 0, 'lecture seule : suppression de fichier refusée');
+
+  // Sans la rubrique : rien
+  for (const who of ['vide@test.fr', 'equipe@test.fr', 'plan@test.fr']) {
+    let rien = true;
+    for (const t of T) rien = rien && (await comme(who, () => q(`select * from public.${t}`))).length === 0;
+    rien = rien && (await comme(who, () => q(`select name from storage.objects where bucket_id = 'association'`))).length === 0;
+    vrai(rien, `sans la rubrique association (${who}) : aucune ligne, aucun fichier`);
+    vrai(!!(await erreur(who, () => q(`insert into public.association_demarches (titre) values ('Pirate')`))) && (await comme(who, () => q(`update public.association_infos set denomination = 'Pirate' returning id`))).length === 0, `sans la rubrique association (${who}) : aucune écriture`);
+  }
+  vrai((await comme('asso-ecrit@test.fr', () => q(`delete from public.association_infos returning id`))).length === 0, 'identité : suppression réservée à l\'admin complet');
+
+  // Journal et temps réel
+  vrai((await q(`select count(*)::int n from public.journal where section in ('association_infos', 'association_docs', 'association_demarches')`))[0].n >= 3, 'journal : modifications de l\'association tracées');
+  vrai((await comme('equipe@test.fr', () => q(`select id from public.journal where section like 'association%'`))).length === 0, 'journal : historique de l\'association réservé à l\'admin complet');
+  vrai((await comme('admin@test.fr', () => q(`select id from public.journal where section like 'association%'`))).length >= 3, 'journal : lisible par l\'admin complet');
+  vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename like 'association%'`))[0].n === 3, 'temps réel : tables de l\'association publiées');
+
+  // Documents liés à un partenaire : visibles aussi dans sa fiche, avec les droits de ce partenaire
+  await db.exec(`insert into public.membres (email, nom) values ('part-lit@test.fr', 'Partenaires lecture');
+    insert into public.acces (email, rubrique, niveau) values ('part-lit@test.fr', 'partenaires', 'lecture');`);
+  const pA = (await q(`select id from public.partenaires where slug = 'schar'`))[0].id;   // parte@test.fr : écriture sur ce seul partenaire
+  const pB = (await q(`select id from public.partenaires where slug = 'secret'`))[0].id;
+  await comme('asso-ecrit@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('association', 'contrat/contrat-a.pdf'), ('association', 'contrat/contrat-b.pdf')`));
+  const dA = (await comme('asso-ecrit@test.fr', () => q(`insert into public.association_docs (categorie, titre, chemin, type_mime, partenaire_id) values ('contrat', 'Contrat A', 'contrat/contrat-a.pdf', 'application/pdf', $1) returning id`, [pA])))[0].id;
+  await comme('asso-ecrit@test.fr', () => q(`insert into public.association_docs (categorie, titre, chemin, type_mime, partenaire_id) values ('contrat', 'Contrat B', 'contrat/contrat-b.pdf', 'application/pdf', $1)`, [pB]));
+  let vus = (await comme('part-lit@test.fr', () => q(`select titre from public.association_docs order by titre`))).map(r => r.titre).join();
+  vrai(vus === 'Contrat A,Contrat B', 'partenaires (lecture, sans association) : voit les documents liés à un partenaire, pas les autres');
+  vrai((await comme('part-lit@test.fr', () => q(`select name from storage.objects where bucket_id = 'association' order by name`))).map(r => r.name).join() === 'contrat/contrat-a.pdf,contrat/contrat-b.pdf', 'partenaires (lecture) : ouvre les fichiers liés seulement (pas les statuts)');
+  vrai((await comme('part-lit@test.fr', () => q(`update public.association_docs set titre = 'Pirate' returning id`))).length === 0, 'partenaires (lecture) : ne modifie rien');
+  vrai(!!(await erreur('part-lit@test.fr', () => q(`select id from public.association_demarches`))) || (await comme('part-lit@test.fr', () => q(`select id from public.association_demarches`))).length === 0, 'partenaires (lecture) : aucune démarche');
+  vus = (await comme('parte@test.fr', () => q(`select titre from public.association_docs`))).map(r => r.titre).join();
+  vrai(vus === 'Contrat A', 'accès ciblé sur un partenaire : ne voit que les documents de ce partenaire');
+  vrai((await comme('parte@test.fr', () => q(`select name from storage.objects where bucket_id = 'association'`))).map(r => r.name).join() === 'contrat/contrat-a.pdf', 'accès ciblé : seul le fichier de son partenaire');
+  vrai((await comme('parte@test.fr', () => q(`update public.association_docs set statut = 'archive' where id = $1 returning id`, [dA]))).length === 1, 'accès ciblé en écriture : modifie le document de son partenaire');
+  vrai(!!(await erreur('parte@test.fr', () => q(`update public.association_docs set partenaire_id = null where id = $1`, [dA]))), 'accès ciblé : ne peut pas détacher le document de son partenaire');
+  // Dépôt depuis la fiche du partenaire
+  vrai((await erreur('parte@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('association', $1)`, ['partenaires/' + pA + '/signe.pdf']))) === null, 'accès ciblé : dépose un fichier dans le dossier de son partenaire');
+  vrai(!!(await erreur('parte@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('association', $1)`, ['partenaires/' + pB + '/x.pdf']))), 'accès ciblé : refusé dans le dossier d\'un autre partenaire');
+  vrai(!!(await erreur('parte@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('association', 'contrat/x.pdf')`))), 'accès ciblé : refusé dans les dossiers de l\'association');
+  vrai((await erreur('parte@test.fr', () => q(`insert into public.association_docs (categorie, titre, chemin, type_mime, partenaire_id) values ('contrat', 'Signé', $1, 'application/pdf', $2)`, ['partenaires/' + pA + '/signe.pdf', pA]))) === null, 'accès ciblé : enregistre le document signé de son partenaire');
+  vrai(!!(await erreur('parte@test.fr', () => q(`insert into public.association_docs (categorie, titre, chemin, type_mime, partenaire_id) values ('statuts', 'Vol', 'statuts/exemple.pdf', 'application/pdf', $1)`, [pA]))), 'accès ciblé : ne peut pas lier un fichier de l\'association à son partenaire');
+  vrai(!!(await erreur('parte@test.fr', () => q(`insert into public.association_docs (categorie, titre) values ('contrat', 'Sans partenaire')`))), 'accès ciblé : pas de document hors de son partenaire');
+  vrai(!!(await erreur(null, () => q(`select id from public.association_docs`))), 'documents liés : anon toujours refusé');
+  await q(`delete from public.association_docs where categorie = 'contrat'`);
+
+  // Écriture : statut en un clic, suppression
+  vrai((await comme('asso-ecrit@test.fr', () => q(`update public.association_demarches set statut = 'fait' where id = $1 returning id`, [dem]))).length === 1, 'écriture : statut d\'une démarche modifié');
+  await comme('asso-ecrit@test.fr', () => q(`delete from storage.objects where bucket_id = 'association' and name = 'statuts/exemple.pdf'`));
+  vrai((await comme('asso-ecrit@test.fr', () => q(`delete from public.association_docs where id = $1 returning id`, [doc]))).length === 1, 'écriture : document et fichier supprimés');
+}
+
 console.log(`\nRésultat : ${ok} OK, ${ko} échec(s)`);
 process.exit(ko ? 1 : 0);
