@@ -152,7 +152,7 @@
 
     var coordOk = !!(e.responsable && e.telephone && e.raison_sociale && e.siret && e.adresse_facturation && e.ville);
     if (!coordOk) reste.push({ texte: 'Compléter vos coordonnées de facturation', page: 'coordonnees' });
-    var cgvRequises = !!f.parametres.cgv_url;
+    var cgvRequises = !!(f.parametres.cgv_url || texteCgv(f));
     if (cgvRequises && !e.cgv_acceptees) reste.push({ texte: 'Accepter les conditions générales de vente', page: 'coordonnees' });
     if (e.facture_ticket === 'envoyee') reste.push({ texte: 'Régler la facture de réservation reçue par e-mail', page: 'stand' });
     var resaOk = coordOk && (!cgvRequises || e.cgv_acceptees) && e.facture_ticket === 'payee';
@@ -192,6 +192,10 @@
       reste: reste
     };
   }
+
+  // Texte publié des CGV (table contenus), s'il existe
+  function texteCgv(f) { return ((f || etat.fiche).contenus || []).find(function (c) { return c.cle === 'cgv'; }); }
+  function lienCgv() { var p = etat.fiche.parametres; return p.cgv_url || (texteCgv() ? '#/infos' : null); }
 
   // ================================================================== Composants
   function pastille(type, texte) { return h('span', { class: 'pastille pastille-' + type, text: texte }); }
@@ -571,8 +575,8 @@
         c('tva_intra', { label: 'N° de TVA intracommunautaire', max: 30, aide: 'Si vous en avez un.' }),
         c('adresse_facturation', { label: 'Adresse de facturation', max: 500, multi: true, lignes: 2, autocomplete: 'street-address' }),
         c('ville', { label: 'Code postal et ville', max: 120, autocomplete: 'address-level2' }))),
-      carte('Conditions générales de vente', f.parametres.cgv_url
-        ? [h('p', null, h('a', { href: f.parametres.cgv_url, target: '_blank', rel: 'noopener', text: 'Lire les conditions générales de vente exposant' })),
+      carte('Conditions générales de vente', lienCgv()
+        ? [h('p', null, h('a', { href: lienCgv(), target: f.parametres.cgv_url ? '_blank' : null, rel: 'noopener', text: 'Lire les conditions générales de vente exposant' })),
            caseACocher('J\'ai lu et j\'accepte les conditions générales de vente exposant.', m.cgv_acceptees, function (v) { m.cgv_acceptees = v; s.sauver(); })]
         : h('div', { class: 'message message-info', text: 'Les conditions générales de vente exposant seront disponibles ici prochainement.' })),
       carte('Adresses de connexion', [
@@ -843,13 +847,17 @@
 
   function pageInfos() {
     var p = etat.fiche.parametres;
+    var textes = (etat.fiche.contenus || []).map(function (c) {
+      var corps = h('div', { class: 'md' }); corps.innerHTML = window.FLORE_MD ? window.FLORE_MD.rendre(c.texte) : '';
+      var bloc = carte(c.titre, corps); bloc.id = 'texte-' + c.cle; return bloc;
+    });
     return h('div', { class: 'pile' },
       entetePage('FLORE 2027', 'Infos pratiques'),
       p.texte_infos_pratiques ? carte('Horaires et installation', h('p', { class: 'texte-libre', text: p.texte_infos_pratiques })) : null,
+      textes,
       carte('Les règles de vente', h('ol', { class: 'regles' }, REGLES.map(function (r) { return h('li', { text: r }); }))),
-      carte('Conditions générales de vente', p.cgv_url
-        ? h('p', null, h('a', { href: p.cgv_url, target: '_blank', rel: 'noopener', text: 'Lire les conditions générales de vente exposant' }))
-        : h('p', { class: 'discret', text: 'Les conditions générales de vente exposant seront disponibles ici prochainement.' })),
+      p.cgv_url ? carte('Conditions générales de vente', h('p', null, h('a', { href: p.cgv_url, target: '_blank', rel: 'noopener', text: 'Lire les conditions générales de vente exposant' })))
+        : texteCgv() ? null : carte('Conditions générales de vente', h('p', { class: 'discret', text: 'Les conditions générales de vente exposant seront disponibles ici prochainement.' })),
       carte('Nous contacter', h('p', null, 'Écrivez-nous à ', h('a', { href: 'mailto:' + C.contact, text: C.contact }), ', ou passez par ', h('a', { href: '#/demandes', text: 'Mes demandes' }), '.'))
     );
   }

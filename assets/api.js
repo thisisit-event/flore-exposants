@@ -116,6 +116,7 @@
         { code: 'chaise', libelle: 'Chaise', categorie: 'mobilier', prix_ht: 5, unite: 'piece', quantite_max: 6 }
       ],
       options: [], produits: [], documents: [],
+      contenus: [{ cle: 'regles_vente', titre: 'Les règles de vente (exemple)', texte: '## En bref\n\n- Ce qui est annoncé **sans gluten** l\'est vraiment.\n- Chaque produit affiche ses allergènes.\n\n> Texte d\'exemple du mode démonstration.', version: 1 }],
       demandes: [{ id: 'd1', texte: 'Peut-on arriver avec une remorque ?', statut: 'repondue', reponse: 'Oui, garez-la sur le parking exposants, côté hall B.', cree_le: '2026-12-08T10:00:00Z', repondu_le: '2026-12-08T15:00:00Z' }]
     };
     var copie = function (o) { return JSON.parse(JSON.stringify(o)); };

@@ -5,25 +5,32 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="light">
-<meta name="theme-color" content="#2E7FB8">
+<meta name="theme-color" content="#FAF8F3">
 <title>Administration · Espace exposant FLORE</title>
 <link rel="icon" type="image/png" href="../assets/favicon-32x32.png">
 <link rel="preload" href="../assets/fonts/telegraf-regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/fonts/telegraf-ultrabold.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="../assets/style.css?v=20261210">
+<link rel="stylesheet" href="../assets/admin.css?v=20261210b">
 </head>
-<body class="admin">
-<header class="entete">
-  <div class="entete-in">
-    <a class="marque" href="#/exposants"><img src="../assets/logo-flore-blanc.png" alt="FLORE" width="84" height="36"><span>Administration</span></a>
-    <button type="button" class="bouton-sortie cache" id="sortie">Se déconnecter</button>
-  </div>
-</header>
-<nav class="onglets cache" id="onglets" aria-label="Sections de l'administration"><div class="onglets-in" id="onglets-in"></div></nav>
-<main id="app" tabindex="-1"><div class="chargement">Chargement…</div></main>
+<body>
+<div class="page">
+  <header class="haut">
+    <img class="logo" src="../assets/logo-flore-noir.png" alt="FLORE" width="69" height="30">
+    <span class="jm" id="jm"></span>
+    <div class="droite cache" id="barre">
+      <span class="moi" id="moi"></span>
+      <a class="btn sec petit" href="../" target="_blank" rel="noopener">Espace exposant</a>
+      <button type="button" class="btn sec petit" id="sortie">Se déconnecter</button>
+    </div>
+  </header>
+  <nav class="onglets" id="onglets" aria-label="Sections de l'administration"></nav>
+  <main id="vue"><div class="chargement">Chargement…</div></main>
+</div>
+<div id="fiche-zone"></div>
 <script src="../assets/config.js?v=20261210"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.min.js"></script>
 <script src="../assets/api.js?v=20261210"></script>
-<script src="../assets/admin.js?v=20261210"></script>
+<script src="../assets/markdown.js?v=20261210b"></script>
+<script src="../assets/admin.js?v=20261210b"></script>
 </body>
 </html>
