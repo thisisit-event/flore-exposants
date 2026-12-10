@@ -2051,6 +2051,30 @@ console.log('\nLibellé « Mes messages » dans les fonctions (20261211010000)')
 vrai((await q(`select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'prive', 'droits') and p.prosrc like '%Mes demandes%'`))[0].n === 0, 'aucune fonction ne parle encore de « Mes demandes »');
 vrai((await q(`select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'prive', 'droits') and p.prosrc like '%Mes messages%'`))[0].n >= 3, 'les messages d\'erreur renvoient vers « Mes messages »');
 
+console.log('\nIngrédients et photos d\'étiquettes (20261211020000)');
+{
+  await db.exec(OUVRIR);
+  const ch = A.id + '/etiquette/farine.jpg', chAutre = '00000000-0000-0000-0000-000000000000/etiquette/x.jpg';
+  await db.query(`insert into storage.objects (bucket_id, name) values ('exposants', $1)`, [ch]);
+  await db.query(`insert into public.documents (exposant_id, type, chemin) values ($1, 'etiquette', $2)`, [A.id, ch]);
+  const enreg = (prods) => comme('a@test.fr', () => q(`select public.espace_enregistrer('produits', $1)`, [JSON.stringify({ produits: prods })]));
+  await enreg([{ nom: 'Cookie', sans_lactose: true, composition: 'Farine de riz (Schär), sucre', ingredients: [
+    { nom: ' Farine de riz ', marque: 'Schär', etiquette: ch }, { nom: 'Sucre', etiquette: chAutre }] }]);
+  let r = (await q(`select id, ingredients from public.produits where exposant_id = $1`, [A.id]))[0];
+  vrai(r.ingredients.length === 2 && r.ingredients[0].nom === 'Farine de riz' && r.ingredients[0].marque === 'Schär' && r.ingredients[0].etiquette === ch, 'ingrédient enregistré avec sa marque et la photo de son étiquette');
+  vrai(!('etiquette' in r.ingredients[1]), 'une photo qui n\'appartient pas à l\'exposant est ignorée');
+  await enreg([{ id: r.id, nom: 'Cookie', sans_lactose: true }]);
+  vrai((await q(`select jsonb_array_length(ingredients) n from public.produits where id = $1`, [r.id]))[0].n === 2, 'sans liste d\'ingrédients envoyée, les ingrédients restent');
+  let m = await erreur('a@test.fr', () => q(`select public.espace_enregistrer('produits', $1)`, [JSON.stringify({ produits: [{ id: r.id, nom: 'Cookie', ingredients: [{ marque: 'X' }] }] })]));
+  vrai(m && m.includes('nom'), 'un ingrédient sans nom est refusé');
+  m = await erreur('a@test.fr', () => q(`select public.espace_enregistrer('produits', $1)`, [JSON.stringify({ produits: [{ id: r.id, nom: 'Cookie', ingredients: Array.from({ length: 31 }, (_, i) => ({ nom: 'i' + i })) }] })]));
+  vrai(m && m.includes('30 ingrédients'), '30 ingrédients au maximum par produit');
+  vrai((await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f.produits[0].ingredients.length === 2, 'l\'espace relit les ingrédients');
+  vrai((await q(`select prosrc like '%then 150 else 5 end%' ok from pg_proc where proname = 'dossier_enregistrer'`))[0].ok, 'jusqu\'à 150 photos d\'étiquettes par exposant');
+  await db.query(`delete from public.produits where exposant_id = $1`, [A.id]);
+  await db.query(`delete from public.documents where chemin = $1`, [ch]);
+}
+
 const verifAnon = await q(fs.readFileSync(new URL('../scripts/verifier-anon.sql', import.meta.url), 'utf8'));
 vrai(verifAnon.length === 0, 'scripts/verifier-anon.sql : aucune ligne' + (verifAnon.length ? ' (' + verifAnon.map(x => x.type + ' ' + x.objet).join(' ; ') + ')' : ''));
 
