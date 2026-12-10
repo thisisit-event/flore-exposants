@@ -1479,8 +1479,11 @@ console.log('\nSignature électronique des documents');
   vrai(m && m.includes('prénom et le nom'), 'signer : nom du signataire obligatoire');
   vrai(!!(await erreur('comite@test.fr', () => signer('comite@test.fr', base))), 'signer : réservé aux exposants (l\'équipe ne signe pas à leur place)');
 
-  // L'exposant signe
+  // L'exposant signe (la CGV signée vaut acceptation : cgv_acceptees passe à vrai)
+  await q(`update public.exposants set cgv_acceptees = false where id = $1`, [XA]);
   const s1 = (await signer('a@test.fr', base))[0].s;
+  vrai((await q(`select cgv_acceptees c from public.exposants where id = $1`, [XA]))[0].c === true, 'CGV signées : cgv_acceptees passe à vrai (une seule façon de s\'engager)');
+  vrai((await q(`select count(*)::int n from public.journal where exposant_id = $1 and section = 'exposants' and le > now() - interval '1 minute' and details ->> 'cgv_acceptees' = 'true'`, [XA]))[0].n === 0, 'pas de ligne en double au journal (la signature y est déjà)');
   vrai(s1.version === 1 && s1.exposant_id === XA && s1.email === 'a@test.fr' && s1.empreinte === cgv.empreinte && s1.signataire_nom === 'Alice Martin'
     && s1.signataire_fonction === 'Gérante' && s1.user_agent === 'Navigateur de test/1.0' && !!s1.signe_le && s1.titre === 'Conditions générales de vente exposants',
     'l\'exposant signe : version, empreinte, compte, fonction, date et navigateur notés');
@@ -1542,6 +1545,7 @@ console.log('\nSignature électronique des documents');
   vrai((await erreur('b@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('signatures', $1)`, [sigB]))) === null, 'fiche figée : l\'image de la signature se dépose encore');
   m = await erreur('b@test.fr', () => signer('b@test.fr', { doc: ch.id, version: 1, emp: ch.empreinte, nom: 'Bruno Petit', fonction: null, chemin: sigB, accepte: true }));
   vrai(m === null, 'fiche figée : l\'exposant signe encore');
+  vrai((await q(`select declaration_honneur d, declaration_le l from public.exposants where id = $1`, [XB])).every(x => x.d === true && !!x.l), 'charte alimentaire signée : déclaration sur l\'honneur notée, même fiche figée');
   await dates(10, 20, 30);
 
   // Suppression : document signé refusé, document jamais signé accepté (corbeille), désactivation
@@ -1579,6 +1583,128 @@ console.log('\nSignature électronique des documents');
   vrai(!!(await erreur(null, () => signer(null, base))), 'anon n\'appelle pas espace_signer');
   vrai((await q(`select has_function_privilege('anon', 'public.espace_signer(uuid, integer, text, text, text, text, boolean, text)', 'execute') p`))[0].p === false, 'espace_signer : aucun droit pour anon');
   vrai((await q(`select public from storage.buckets where id = 'signatures'`))[0].public === false, 'bucket des signatures privé');
+}
+
+console.log('\nGuide exposant');
+{
+  await comme('admin@test.fr', () => q(`insert into public.guide_exposant (ancre, ordre, titre, contenu, publie) values ('stand', 1, 'Préparer votre stand', 'Texte fictif.', true), ('brouillon', 2, 'Section en cours', 'Texte fictif.', false)`));
+  vrai((await q(`select maj_par from public.guide_exposant where ancre = 'stand'`))[0].maj_par === 'admin@test.fr', 'guide : auteur noté');
+  vrai((await comme('a@test.fr', () => q(`select ancre from public.guide_exposant`))).map(x => x.ancre).join() === 'stand', 'exposant connecté : sections publiées seulement');
+  vrai((await comme('ferme@test.fr', () => q(`select ancre from public.guide_exposant`))).length === 0, 'compte sans accès ouvert : rien');
+  vrai((await comme('comite@test.fr', () => q(`select ancre from public.guide_exposant`))).length === 2, 'l\'équipe lit toutes les sections, publiées ou non');
+  vrai(!!(await erreur('equipe@test.fr', () => q(`insert into public.guide_exposant (ancre, titre) values ('x', 'Essai')`))), 'écriture réservée à l\'admin complet (membre en écriture exposants refusé)');
+  vrai((await comme('equipe@test.fr', () => db.query(`update public.guide_exposant set titre = 'Pirate'`))).affectedRows === 0, 'un membre ne modifie pas le guide');
+  vrai((await comme('a@test.fr', () => db.query(`update public.guide_exposant set titre = 'Pirate'`))).affectedRows === 0, 'l\'exposant ne modifie pas le guide');
+  vrai(!!(await erreur('a@test.fr', () => q(`insert into public.guide_exposant (ancre, titre) values ('pirate', 'Pirate')`))), 'l\'exposant n\'ajoute rien');
+  vrai(!!(await erreur(null, () => q(`select * from public.guide_exposant`))), 'anon ne lit pas le guide');
+  vrai(!!(await erreur('admin@test.fr', () => q(`insert into public.guide_exposant (ancre, titre) values ('stand', 'Doublon')`))), 'ancre unique');
+  vrai(!!(await erreur('admin@test.fr', () => q(`insert into public.guide_exposant (ancre, titre) values ('Avec espace', 'Essai')`))), 'ancre : minuscules, chiffres et tirets');
+  vrai(!!(await erreur('admin@test.fr', () => q(`insert into public.guide_exposant (ancre, titre, espaces) values ('cible', 'Essai', array['hall'])`))), 'espaces : seulement jardin, boutique, foodtruck, cocon');
+  await comme('admin@test.fr', () => q(`insert into public.guide_exposant (ancre, titre, espaces, publie) values ('jardin', 'Au Jardin', array['jardin'], true)`));
+  vrai((await comme('admin@test.fr', () => q(`delete from public.guide_exposant where ancre in ('brouillon', 'jardin') returning id`))).length === 2, 'l\'admin complet supprime une section');
+  const [form0] = await q(`select formulaire::text f from public.parametres`);
+  await q(`update public.parametres set formulaire = '[{"id":"guide_lu","libelle":"J''ai lu le dossier exposant FLORE."}]'::jsonb`);
+  await db.exec('--' + fs.readFileSync(path.join(MIG, '20261211002000_espace_exposant_refonte.sql'), 'utf8').split('-- Le formulaire de l\'édition parle du guide exposant')[1]);
+  vrai((await q(`select formulaire -> 0 ->> 'libelle' l from public.parametres`))[0].l === 'J\'ai lu le guide exposant FLORE.', 'formulaire : « dossier exposant » devient « guide exposant »');
+  // Dégustation : trois engagements insérés juste après la question, une seule fois
+  await q(`update public.parametres set formulaire = '[{"id":"degustation","section":"produits","bloc":"vente","type":"oui_non","aide":"ancienne"},{"id":"paiement","section":"produits"}]'::jsonb`);
+  const partieForm = '--' + fs.readFileSync(path.join(MIG, '20261211002000_espace_exposant_refonte.sql'), 'utf8').split('-- Le formulaire de l\'édition parle du guide exposant')[1];
+  await db.exec(partieForm);
+  const ordreDeg = async () => (await q(`select string_agg(f ->> 'id', ',' order by n) l from public.parametres, jsonb_array_elements(formulaire) with ordinality x(f, n)`))[0].l;
+  vrai(await ordreDeg() === 'degustation,degustation_pince,degustation_cloche,degustation_froid,paiement', 'dégustation : trois engagements juste après la question');
+  const [deg] = await q(`select f from public.parametres, jsonb_array_elements(formulaire) f where f ->> 'id' = 'degustation'`);
+  vrai(deg.f.guide === 'degustation' && /pince/.test(deg.f.aide), 'dégustation : aide mise à jour et lien vers le guide');
+  const [pince] = await q(`select f from public.parametres, jsonb_array_elements(formulaire) f where f ->> 'id' = 'degustation_pince'`);
+  vrai(pince.f.obligatoire === true && pince.f.type === 'case' && pince.f.si.champ === 'degustation' && pince.f.si.egal === true, 'dégustation : engagement obligatoire, affiché si « oui »');
+  await db.exec(partieForm);
+  vrai(await ordreDeg() === 'degustation,degustation_pince,degustation_cloche,degustation_froid,paiement', 'dégustation : rien n\'est ajouté deux fois');
+  await q(`update public.parametres set formulaire = '[{"id":"paiement","section":"produits"}]'::jsonb`);
+  await db.exec(partieForm);
+  vrai(await ordreDeg() === 'paiement', 'dégustation : sans question « degustation », formulaire inchangé');
+  // L'exposant peut enregistrer ces engagements (questions déclarées)
+  const [dates0] = await q(`select date_paiement_emplacement::text a, date_options_figees::text b, date_fiche_figee::text c from public.parametres`);
+  await db.exec(OUVRIR);
+  await q(`update public.parametres set formulaire = '[{"id":"degustation","section":"produits","bloc":"vente","type":"oui_non"}]'::jsonb`);
+  await db.exec(partieForm);
+  await comme('a@test.fr', () => q(`select public.espace_enregistrer('dossier', $1)`, [JSON.stringify({ section: 'produits', reponses: { degustation: true, degustation_pince: true, degustation_cloche: true, degustation_froid: true } })]));
+  const [repDeg] = await q(`select dossier from public.exposants where id = $1`, [A.id]);
+  vrai(repDeg.dossier.degustation_pince === true && repDeg.dossier.degustation_froid === true, 'dégustation : l\'exposant enregistre ses trois engagements');
+  await q(`update public.parametres set date_paiement_emplacement = $1::date, date_options_figees = $2::date, date_fiche_figee = $3::date`, [dates0.a, dates0.b, dates0.c]);
+  await q(`update public.parametres set formulaire = $1::jsonb`, [form0.f]);
+}
+
+console.log('\nAdresses de connexion gérées par l\'exposant');
+{
+  await db.exec(`insert into public.exposants (slug, emails_acces, nom_affiche, espace, acces_ouvert) values
+    ('test-acces', array['acces1@test.fr'], 'Stand Accès', 'boutique', true),
+    ('test-ferme', array['ferme@test.fr'], 'Stand Fermé', 'boutique', false)`);
+  const [X] = await q(`select id from public.exposants where slug = 'test-acces'`);
+  const liste = async () => (await q(`select emails_acces from public.exposants where id = $1`, [X.id]))[0].emails_acces.slice().sort().join();
+  const ajout = (qui, email) => comme(qui, () => q(`select public.espace_ajouter_acces($1) r`, [email]));
+  const err = async (fn) => { try { await fn(); return null; } catch (e) { return e.message; } };
+  const retrait = (qui, email) => comme(qui, () => q(`select public.espace_retirer_acces($1) r`, [email]));
+
+  // Ajout par l'exposant, adresse normalisée, fiche renvoyée
+  r = await ajout('acces1@test.fr', '  Collegue.Deux@Test.FR ');
+  vrai(await liste() === 'acces1@test.fr,collegue.deux@test.fr', 'l\'exposant ajoute un collègue, adresse en minuscules et sans espaces');
+  vrai(r[0].r.fiche && r[0].r.fiche.exposant.emails_acces.length === 2, 'la fiche renvoyée montre les 2 adresses');
+  let [hk] = await q(`select public.hook_avant_creation_compte('{"user":{"email":"collegue.deux@test.fr"}}') r`);
+  vrai(JSON.stringify(hk.r) === '{}', 'le collègue ajouté peut créer son compte (hook) et recevoir son code');
+  r = await comme('collegue.deux@test.fr', () => q(`select public.espace_lire() f`));
+  vrai(r[0].f.exposant.slug === 'test-acces', 'le collègue ouvre le même espace');
+  vrai((await q(`select count(*)::int n from public.journal where exposant_id = $1 and section = 'acces_exposant' and action = 'ajout' and details ->> 'email' = 'collegue.deux@test.fr' and details ->> 'par' = 'acces1@test.fr'`, [X.id]))[0].n === 1, 'ajout noté au journal (adresse et auteur)');
+  vrai((await q(`select count(*)::int n from public.journal where exposant_id = $1 and section = 'exposants'`, [X.id]))[0].n === 1, 'pas de ligne en double dans le journal automatique (seulement la création)');
+
+  // Refus
+  m = await err(() => ajout('acces1@test.fr', 'pas-une-adresse'));
+  vrai(m && m.includes('pas valide'), 'adresse invalide refusée');
+  m = await err(() => ajout('acces1@test.fr', 'a..b@test.fr'));
+  vrai(m && m.includes('pas valide'), 'adresse avec deux points de suite refusée');
+  m = await err(() => ajout('acces1@test.fr', 'COLLEGUE.DEUX@test.fr'));
+  vrai(m && m.includes('déjà accès'), 'adresse déjà présente refusée');
+  m = await err(() => ajout('acces1@test.fr', 'b@test.fr'));
+  vrai(m && m.includes('ne peut pas être ajoutée') && !m.includes('Stand'), 'adresse d\'une autre structure refusée, sans dire laquelle');
+  m = await err(() => ajout('acces1@test.fr', 'admin@test.fr'));
+  vrai(m && m.includes('ne peut pas être ajoutée'), 'adresse d\'un admin refusée');
+  m = await err(() => ajout('acces1@test.fr', 'plan@test.fr'));
+  vrai(m && m.includes('ne peut pas être ajoutée'), 'adresse d\'un membre du QG refusée');
+  m = await err(() => ajout('inconnu@test.fr', 'x@test.fr'));
+  vrai(m && m.includes('Seules les personnes'), 'un compte sans accès n\'ajoute rien');
+  m = await err(() => ajout('ferme@test.fr', 'x@test.fr'));
+  vrai(m && m.includes('Seules les personnes'), 'structure à l\'accès fermé : aucun ajout');
+  m = await erreur(null, () => q(`select public.espace_ajouter_acces('x@test.fr')`));
+  vrai(!!m, 'anon : aucun ajout');
+  m = await erreur(null, () => q(`select public.espace_retirer_acces('acces1@test.fr')`));
+  vrai(!!m, 'anon : aucun retrait');
+  vrai((await q(`select has_function_privilege('anon', 'public.espace_ajouter_acces(text)', 'execute') a, has_function_privilege('anon', 'public.espace_retirer_acces(text)', 'execute') b`)).every(x => x.a === false && x.b === false), 'aucun droit d\'exécution pour anon');
+  vrai((await comme('acces1@test.fr', () => db.query(`update public.exposants set emails_acces = array['acces1@test.fr','pirate@test.fr'] where id = $1`, [X.id]))).affectedRows === 0, 'aucune écriture directe de emails_acces par l\'exposant');
+
+  // 3 adresses au plus, possible après la date limite
+  await db.exec(FIGER);
+  await ajout('collegue.deux@test.fr', 'trois@test.fr');
+  vrai(await liste() === 'acces1@test.fr,collegue.deux@test.fr,trois@test.fr', 'fiche figée : l\'ajout reste possible, par n\'importe quelle adresse de la structure');
+  m = await err(() => ajout('acces1@test.fr', 'quatre@test.fr'));
+  vrai(m && m.includes('3 adresses'), 'une 4e adresse est refusée');
+
+  // Retrait
+  m = await err(() => retrait('acces1@test.fr', 'ACCES1@test.fr'));
+  vrai(m && m.includes('propre adresse'), 'on ne retire pas sa propre adresse');
+  m = await err(() => retrait('acces1@test.fr', 'b@test.fr'));
+  vrai(m && m.includes('n\'a pas accès'), 'retirer une adresse d\'une autre structure : refusé');
+  r = await retrait('acces1@test.fr', 'trois@test.fr');
+  vrai(await liste() === 'acces1@test.fr,collegue.deux@test.fr', 'fiche figée : le retrait reste possible');
+  vrai((await q(`select count(*)::int n from public.journal where exposant_id = $1 and section = 'acces_exposant' and action = 'suppression' and details ->> 'email' = 'trois@test.fr'`, [X.id]))[0].n === 1, 'retrait noté au journal');
+  r = await comme('trois@test.fr', () => q(`select public.espace_lire() f`));
+  vrai(r[0].f === null, 'l\'adresse retirée n\'ouvre plus l\'espace');
+  await retrait('collegue.deux@test.fr', 'acces1@test.fr');
+  m = await err(() => retrait('collegue.deux@test.fr', 'collegue.deux@test.fr'));
+  vrai(m && (m.includes('propre adresse') || m.includes('au moins une')), 'la dernière adresse ne se retire pas');
+  vrai(await liste() === 'collegue.deux@test.fr', 'il reste une adresse');
+  await db.exec(OUVRIR);
+
+  // L'équipe garde la main sur les 3 adresses (Dashboard)
+  vrai((await comme('admin@test.fr', () => db.query(`update public.exposants set emails_acces = array['acces1@test.fr','collegue.deux@test.fr','trois@test.fr'] where id = $1`, [X.id]))).affectedRows === 1, 'l\'admin modifie toujours les adresses directement');
+  await db.exec(`delete from public.exposants where slug in ('test-acces', 'test-ferme')`);
 }
 
 const verifAnon = await q(fs.readFileSync(new URL('../scripts/verifier-anon.sql', import.meta.url), 'utf8'));

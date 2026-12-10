@@ -9,7 +9,7 @@
   var F = window.FLORE_FICHIERS;
   var app = document.getElementById('app');
   var APERCU = (location.search.match(/[?&]apercu=([0-9a-f-]{36})/) || [])[1] || null;
-  var etat = { fiche: null, email: '', apercu: !!APERCU, equipe: false, rester: true };
+  var etat = { fiche: null, email: '', moi: '', apercu: !!APERCU, equipe: false, rester: true, guide: [] };
 
   // ================================================================== Outils
   function h(tag, attrs) {
@@ -86,13 +86,18 @@
   }
 
   // ================================================================== Référentiels
+  // Pas de food truck en 2027 (décision de Morgan du 10/12/2026). La valeur « foodtruck » reste admise en base ;
+  // pour la réactiver, passer FOODTRUCK_2027 à true : espace, questions ft_*, textes et règles de cuisine reviennent.
+  var FOODTRUCK_2027 = false;
   var ESPACES = {
     jardin: { nom: 'Le Jardin des Saveurs', lieu: 'Hall A, on mange sur place' },
     boutique: { nom: 'La Boutique Flore', lieu: 'Hall B, vente à emporter' },
-    foodtruck: { nom: 'Food truck', lieu: 'Sur le parvis, en plein air' },
     cocon: { nom: 'Le Cocon Flore', lieu: 'Espace bien-être' }
   };
-  var CUISINE = ['jardin', 'foodtruck'];
+  if (FOODTRUCK_2027) ESPACES.foodtruck = { nom: 'Food truck', lieu: 'Sur le parvis, en plein air' };
+  var CUISINE = FOODTRUCK_2027 ? ['jardin', 'foodtruck'] : ['jardin'];
+  // « Au Jardin des Saveurs » (et « en food truck » si l'espace revient) : là où tout est sans gluten et sans lactose
+  var LIEUX_CUISINE = FOODTRUCK_2027 ? 'Au Jardin des Saveurs et en food truck' : 'Au Jardin des Saveurs';
   var CATEGORIES = { electricite: 'Électricité', eau: 'Eau', froid: 'Froid', separation: 'Séparation', mobilier: 'Mobilier' };
   var UNITES = { forfait: 'le forfait', jour: 'par jour', piece: 'la pièce' };
   var ALLERGENES = [
@@ -123,7 +128,7 @@
     'Ce qui est annoncé sans gluten l\'est vraiment : jamais de mention « peut contenir des traces de gluten ».',
     'Un produit présenté déballé (sous cloche ou vitrine fermée, servi à la pince) est sans gluten et sans lactose. Sinon, il reste emballé.',
     'Chaque produit affiche ses mentions (sans gluten, sans lactose) et ses allergènes.',
-    'Au Jardin des Saveurs et en food truck, tout est sans gluten et sans lactose, avec un plan de travail et une friteuse dédiés.',
+    LIEUX_CUISINE + ', tout est sans gluten et sans lactose, avec un plan de travail et une friteuse dédiés.',
     'Produits frais : votre propre froid (ou l\'option vitrine), thermomètre visible, 4' + NBSP + '°C maximum.',
     'Une pince par produit, mains lavées ou gel avant de servir.',
     'Contrôle le jour J entre 9h et 11h : un produit non déclaré ne se vend pas. Une erreur se corrige, une tromperie entraîne l\'exclusion.',
@@ -139,11 +144,32 @@
   function ecrireBrouillon(s, m) { try { localStorage.setItem(cleBrouillon(s), JSON.stringify({ m: m, le: Date.now() })); } catch (e) { /* stockage indisponible */ } }
   function effacerBrouillon(s) { try { localStorage.removeItem(cleBrouillon(s)); } catch (e) { /* rien */ } }
 
-  // Modèle d'une section : brouillon s'il existe, sinon les données enregistrées
+  // Modèle d'une section : brouillon s'il existe, sinon les données enregistrées.
+  // Un brouillon laissé par une version précédente de l'espace peut avoir une autre forme (champ absent, liste
+  // devenue objet…) : on ne garde que les champs connus, du même type que les données enregistrées. Sans cela,
+  // un ancien brouillon de « Mes produits » sans « reponses » faisait échouer l'affichage de la page.
+  function memeType(a, b) {
+    if (a === null || a === undefined || b === null || b === undefined) return true;
+    if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b);
+    return typeof a === typeof b || (typeof a !== 'object' && typeof b !== 'object');
+  }
+  function fusionBrouillon(initial, br) {
+    if (!br || typeof br !== 'object' || Array.isArray(br)) return null;
+    var m = copie(initial), garde = 0;
+    Object.keys(initial).forEach(function (k) {
+      if (!(k in br) || !memeType(initial[k], br[k])) return;
+      if (br[k] === null && initial[k] !== null && typeof initial[k] === 'object') return;
+      m[k] = br[k]; garde++;
+    });
+    return garde ? m : null;
+  }
   function modeleSection(section, initial) {
     var br = lecture() ? null : lireBrouillon(section);
-    var m = br ? br.m : initial;
-    return { m: m, restaure: !!br, sauver: function () { if (!lecture()) ecrireBrouillon(section, m); } };
+    var m = br ? fusionBrouillon(initial, br.m) : null;
+    if (br && !m) effacerBrouillon(section);
+    var restaure = !!m;
+    m = m || initial;
+    return { m: m, restaure: restaure, sauver: function () { if (!lecture()) ecrireBrouillon(section, m); } };
   }
   function avisBrouillon(section, s) {
     if (!s.restaure) return null;
@@ -177,7 +203,13 @@
     { id: 'afdiag', section: 'produits', bloc: 'vente', type: 'choix', obligatoire: true, libelle: 'Êtes-vous certifié AFDIAG ?',
       options: [['oui', 'Oui'], ['en_cours', 'En cours'], ['non', 'Non']] },
     { id: 'degustation', section: 'produits', bloc: 'vente', type: 'oui_non', obligatoire: true, libelle: 'Proposez-vous une dégustation sur votre stand ?',
-      aide: 'En Boutique, la dégustation se fait avec la procédure du dossier exposant.' },
+      aide: 'Autorisée dans tous les espaces, aux mêmes conditions : une pince pour servir, les produits à goûter sous cloche, le frais en vitrine réfrigérée.', guide: 'degustation' },
+    { id: 'degustation_pince', section: 'produits', bloc: 'vente', type: 'case', obligatoire: true, si: { champ: 'degustation', egal: true },
+      libelle: 'Je sers avec une pince.' },
+    { id: 'degustation_cloche', section: 'produits', bloc: 'vente', type: 'case', obligatoire: true, si: { champ: 'degustation', egal: true },
+      libelle: 'Les produits à goûter sont sous une cloche ou un support fermé.' },
+    { id: 'degustation_froid', section: 'produits', bloc: 'vente', type: 'case', obligatoire: true, si: { champ: 'degustation', egal: true },
+      libelle: 'Si je propose des produits frais à goûter, ils sont dans une vitrine réfrigérée.' },
     { id: 'paiement', section: 'produits', bloc: 'vente', type: 'cases', obligatoire: true, libelle: 'Paiements acceptés sur votre stand',
       options: [['especes', 'Espèces'], ['carte', 'Carte bancaire'], ['tickets', 'Tickets restaurant']] },
     { id: 'portions_benevoles', section: 'produits', bloc: 'vente', type: 'nombre', libelle: 'Portions que vous pouvez offrir aux bénévoles',
@@ -200,7 +232,7 @@
       si: { ou: [{ espace: ['jardin', 'foodtruck'] }, { champ: 'cuisson', dans: ['journee', 'midi_soir', 'ponctuel'] }] },
       libelle: 'Si j\'utilise une friteuse, elle dispose d\'un système d\'extinction et d\'un bac à huiles usagées.' },
     { id: 'guide_lu', section: 'engagements', bloc: 'engagements', type: 'case', obligatoire: true,
-      libelle: 'J\'ai lu le dossier exposant FLORE et j\'applique sa méthode : matériel dédié, vérification de chaque étiquette, préparation au propre, traçabilité.' },
+      libelle: 'J\'ai lu le guide exposant FLORE et j\'applique sa méthode : matériel dédié, vérification de chaque étiquette, préparation au propre, traçabilité.' },
     { id: 'composition_affichee', section: 'engagements', bloc: 'engagements', type: 'case', obligatoire: true,
       libelle: 'J\'affiche clairement la composition de mes produits et je respecte les normes d\'hygiène en vigueur.' },
     { id: 'doute', section: 'engagements', bloc: 'engagements', type: 'case', obligatoire: true,
@@ -210,7 +242,7 @@
     { id: 'volet_boutique', section: 'engagements', bloc: 'engagements', type: 'case', obligatoire: true, si: { espace: ['boutique'] },
       libelle: 'Mon offre s\'inscrit dans la thématique sans gluten et/ou sans lactose.' },
     { id: 'charte', section: 'engagements', bloc: 'engagements', type: 'case', obligatoire: true,
-      libelle: 'J\'ai lu et j\'accepte la charte de l\'exposant du dossier exposant FLORE.' },
+      libelle: 'J\'ai lu et j\'accepte la charte de l\'exposant du guide exposant FLORE.' },
     { id: 'reglement_site', section: 'engagements', bloc: 'engagements', type: 'case', obligatoire: true,
       libelle: 'Je respecte le règlement intérieur et le guide de sécurité d\'Ainterexpo, l\'affichage des prix et le droit de la consommation.' },
     { id: 'classement_m1', section: 'engagements', bloc: 'engagements', type: 'case', obligatoire: true,
@@ -229,7 +261,7 @@
   function condition(si, e, rep) {
     if (!si) return true;
     if (si.ou) return si.ou.some(function (c) { return condition(c, e, rep); });
-    if (si.espace) return si.espace.indexOf(e.espace) >= 0;
+    if (si.espace) return si.espace.indexOf(e.espace) >= 0 && (FOODTRUCK_2027 || e.espace !== 'foodtruck');
     if (si.champ) {
       var v = rep[si.champ];
       if ('egal' in si) return v === si.egal;
@@ -239,8 +271,17 @@
     return true;
   }
   function questions(section, bloc, e, rep, f) {
-    return formulaire(f).filter(function (q) { return q.section === section && (!bloc || q.bloc === bloc) && condition(q.si, e, rep); });
+    return formulaire(f).filter(function (q) { return q.section === section && (!bloc || q.bloc === bloc) && condition(q.si, e, rep) && !masquee(q); });
   }
+  // La charte signée (Mes engagements) remplace la case « charte » ; sans guide publié, on ne demande pas de l'avoir lu
+  function masquee(q) {
+    if (!FOODTRUCK_2027 && (/^ft_/.test(q.id) || q.bloc === 'foodtruck')) return true;
+    if (q.id === 'charte') return docActif('charte_alimentaire');
+    if (q.id === 'guide_lu') return !guideSections().length;
+    return false;
+  }
+  // Documents à signer (assets/signatures.js) : un document actif de ce code ?
+  function docActif(code) { return !!(SIG && SIG.actif && SIG.actif(code)); }
   function repondu(q, v) {
     if (q.type === 'case') return v === true;
     if (q.type === 'cases') return Array.isArray(v) && v.length > 0;
@@ -324,11 +365,15 @@
     var rendre = function () {
       avant = signature();
       remplacer(zone, questions(section, bloc, e, m.reponses).map(function (q) {
-        return champQuestion(q, m.reponses, function (k, v) {
+        var c = champQuestion(q, m.reponses, function (k, v) {
           if (v === null || v === undefined) delete m.reponses[k]; else m.reponses[k] = v;
           s.sauver();
           if (signature() !== avant) rendre();
         });
+        // « guide » : ancre d'une section du guide exposant (lien affiché seulement si la section est publiée)
+        var lg = q.guide ? lienGuide(q.guide) : null;
+        if (lg && c && c.appendChild) c.appendChild(lg);
+        return c;
       }));
     };
     rendre();
@@ -339,6 +384,7 @@
 
   var PAGES = [
     { id: 'accueil', titre: 'Accueil' },
+    { id: 'bienvenue', titre: 'Comment ça marche' },
     { id: 'coordonnees', titre: 'Mon profil', num: 1, groupe: 'dossier' },
     { id: 'stand', titre: 'Mon stand et mes options', court: 'Mon stand', num: 2, groupe: 'dossier' },
     { id: 'produits', titre: 'Mes produits', num: 3, groupe: 'dossier' },
@@ -346,12 +392,14 @@
     { id: 'documents', titre: 'Mes documents', num: 5, groupe: 'dossier' },
     { id: 'logistique', titre: 'Ma logistique', num: 6, groupe: 'dossier' },
     { id: 'engagements', titre: 'Mes engagements', num: 7, groupe: 'dossier' },
-    { id: 'ressources', titre: 'Dossier exposant', groupe: 'aide' },
+    { id: 'guide', titre: 'Guide exposant', groupe: 'aide' },
     { id: 'infos', titre: 'Infos pratiques', groupe: 'aide' },
     { id: 'demandes', titre: 'Mes demandes', groupe: 'aide' },
-    { id: 'signer', titre: 'À signer', groupe: 'signer' }
+    // Anciennes adresses : #/signer et #/signer/<code> mènent à Mes engagements, #/ressources au guide
+    { id: 'signer', titre: 'Mes engagements' },
+    { id: 'ressources', titre: 'Guide exposant' }
   ];
-  // Documents à signer (assets/signatures.js) : rubrique visible dès qu'un document est actif ou signé
+  // Documents à signer (assets/signatures.js) : affichés et signés dans « Mes engagements »
   var SIG = window.FLORE_SIGNATURES || null;
   var ETAPES = PAGES.filter(function (p) { return p.num; });
   // Section des demandes de FLORE (table relances) pour chaque page
@@ -407,8 +455,9 @@
       questions(section, null, e, rep, f).forEach(function (q) { if (q.obligatoire) req(section, q.libelle.replace(/ \(.*\)$/, ''), repondu(q, rep[q.id])); });
     };
 
+    // Facturation : seulement ce qui sert à facturer (la forme juridique est facultative)
     [['responsable', 'Prénom et nom du responsable'], ['telephone', 'Téléphone'], ['email', 'E-mail de contact'], ['raison_sociale', 'Raison sociale'],
-     ['statut_juridique', 'Statut juridique'], ['siret', 'SIRET'], ['adresse_facturation', 'Adresse de facturation'], ['ville', 'Code postal et ville']]
+     ['siret', 'SIRET'], ['adresse_facturation', 'Adresse de facturation'], ['ville', 'Code postal et ville']]
       .forEach(function (c) { req('coordonnees', c[1], plein(e[c[0]])); });
 
     parQuestions('stand');
@@ -424,11 +473,12 @@
       });
       req('produits', 'Atelier partagé ou non', e.atelier_partage === true || e.atelier_partage === false);
       parQuestions('produits');
-      req('produits', 'Déclaration sur l\'honneur', !!e.declaration_honneur);
+      // Charte alimentaire active : elle se signe dans Mes engagements et vaut déclaration sur l'honneur
+      if (!docActif('charte_alimentaire')) req('produits', 'Déclaration sur l\'honneur', !!e.declaration_honneur);
     }
 
     req('communication', 'Nom affiché', plein(e.nom_affiche));
-    req('communication', 'Texte court', plein(e.texte_court));
+    req('communication', 'Texte de présentation', plein(e.texte_long) || plein(e.texte_court));
     req('communication', 'Logo', docOk('logo'));
     req('communication', 'Au moins une photo', docOk('photo'));
     req('communication', 'Autorisation d\'utiliser vos visuels', !!e.autorisation_visuels);
@@ -443,8 +493,12 @@
     req('logistique', 'Téléphone du jour J', plein(e.tel_jour_j));
     parQuestions('logistique');
 
+    // Documents à signer obligatoires (CGV, charte…) : l'étape n'est complète que quand tout est signé
+    var docsSig = SIG && SIG.obligatoires ? SIG.obligatoires() : [];
+    docsSig.forEach(function (d) { req('engagements', 'Signer : ' + d.titre, d.signe); });
     parQuestions('engagements');
-    if (f.parametres.cgv_url || texteCgv(f)) req('engagements', 'Conditions générales de vente', !!e.cgv_acceptees);
+    // La CGV signée vaut acceptation : la case n'existe que sans document CGV à signer
+    if (!docActif('cgv') && (f.parametres.cgv_url || texteCgv(f))) req('engagements', 'Conditions générales de vente', !!e.cgv_acceptees);
 
     var total = 0, ok = 0, reste = [], pages = {};
     var etapes = ETAPES.map(function (p) {
@@ -582,26 +636,28 @@
   }
 
   // Boutons d'enregistrement : « Enregistrer » et « Enregistrer et passer à l'étape suivante »
-  function barreEnregistrer(libelle, action, page) {
-    if (lecture()) return null;
+  function barreEnregistrer(libelle, action, page, avant) {
+    if (lecture()) return avant ? h('div', { class: 'barre-enregistrer' }, avant) : null;
     var msg = h('div', { 'aria-live': 'polite', style: 'flex-basis:100%' });
     var idx = ETAPES.findIndex(function (p) { return p.id === (page || pageCourante()); });
     var suivante = idx >= 0 && idx < ETAPES.length - 1 ? ETAPES[idx + 1] : null;
     var b = h('button', { type: 'button', class: 'bouton bouton-principal', text: libelle });
-    var b2 = suivante ? h('button', { type: 'button', class: 'bouton bouton-secondaire', text: 'Enregistrer et passer à l\'étape ' + suivante.num }) : null;
+    // Au téléphone, le second bouton se raccourcit (« Puis étape 3 ») pour garder la barre basse
+    var b2 = suivante ? h('button', { type: 'button', class: 'bouton bouton-secondaire bouton-suite', 'aria-label': 'Enregistrer et passer à l\'étape ' + suivante.num },
+      h('span', { class: 'txt-long', text: 'Enregistrer et passer à l\'étape ' + suivante.num }), h('span', { class: 'txt-court', 'aria-hidden': 'true', text: 'Puis étape ' + suivante.num + ' →' })) : null;
     var lancer = async function (bouton, ensuite) {
       remplacer(msg);
-      var t = bouton.textContent;
+      var t = Array.prototype.slice.call(bouton.childNodes);
       b.disabled = true; if (b2) b2.disabled = true; bouton.textContent = 'Enregistrement…';
       try { await action(); if (ensuite) location.hash = '#/' + ensuite.id; }
       catch (e) {
         remplacer(msg, h('div', { class: 'message message-erreur', role: 'alert', text: messageErreur(e) }));
-        b.disabled = false; if (b2) b2.disabled = false; bouton.textContent = t;
+        b.disabled = false; if (b2) b2.disabled = false; remplacer(bouton, t);
       }
     };
     b.addEventListener('click', function () { lancer(b, null); });
     if (b2) b2.addEventListener('click', function () { lancer(b2, suivante); });
-    return h('div', { class: 'barre-enregistrer' }, b, b2, msg);
+    return h('div', { class: 'barre-enregistrer' }, avant || null, b, b2, msg);
   }
 
   // Enregistre une section et, s'il y en a, ses réponses au formulaire de l'édition
@@ -721,12 +777,17 @@
       });
     }
 
+    // Deux entrées : « Choisir un fichier » (photo ou PDF) et, au téléphone, « Prendre en photo » (appareil photo arrière)
     var input = h('input', {
       type: 'file', id: id, multiple: options.multiple ? true : null,
-      accept: options.imagesSeules ? 'image/jpeg,image/png,image/heic,image/heif,.heic,.heif' : 'application/pdf,image/jpeg,image/png,image/heic,image/heif,.heic,.heif',
-      onchange: async function () {
-        var liste = Array.prototype.slice.call(input.files || []);
-        input.value = '';
+      accept: options.imagesSeules ? 'image/*' : 'image/*,application/pdf',
+      onchange: function () { traiter(input); }
+    });
+    var idPhoto = id + '-photo';
+    var inputPhoto = options.photo ? h('input', { type: 'file', id: idPhoto, accept: 'image/*', capture: 'environment', onchange: function () { traiter(inputPhoto); } }) : null;
+    async function traiter(source) {
+        var liste = Array.prototype.slice.call(source.files || []);
+        source.value = '';
         if (!liste.length) return;
         remplacer(msg); envoyes = 0;
         var place = max - fichiersDe(type).length;
@@ -765,10 +826,11 @@
           }
         }
         if (envoyes) afficherApresEnvoi(envoyes); else { jauge.classList.add('cache'); remplacer(msg); }
-      }
-    });
-    return h('div', { class: 'envoi' }, input,
-      h('label', { for: id, class: 'envoi-bouton', text: libelle }),
+    }
+    return h('div', { class: 'envoi' }, input, inputPhoto,
+      h('div', { class: 'envoi-boutons' },
+        h('label', { for: id, class: 'envoi-bouton', text: libelle }),
+        inputPhoto ? h('label', { for: idPhoto, class: 'envoi-bouton envoi-photo', text: 'Prendre en photo' }) : null),
       h('div', { class: 'aide discret', text: options.aide || 'PDF, JPG, PNG ou HEIC. Les photos sont allégées automatiquement (moins de 1 Mo).' }),
       jauge, msg, choix);
   }
@@ -883,10 +945,10 @@
     var ress = f.ressources || [];
     return h('div', { class: 'pile' },
       entetePage('FLORE ' + (f.parametres.edition || 2027) + ' · Samedi 17 avril', prenom ? 'Bonjour ' + prenom + ', voici votre espace FLORE' : 'Bienvenue dans votre espace FLORE'),
+      h('p', { class: 'lien-discret' }, h('a', { href: '#/bienvenue', text: 'Comment ça marche' })),
       encadreMessage(),
       bandeauVerrou(),
       statut,
-      SIG ? SIG.carteAccueil() : null,
       demandesFlore,
       carteDates(f),
       carte('Les étapes de votre dossier', [h('p', { class: 'discret', text: 'Chaque étape s\'ouvre directement : aucune n\'attend la précédente.' }), grille]),
@@ -895,65 +957,119 @@
         h('div', null, h('b', { text: esp ? esp.nom : 'Espace à confirmer' }), h('span', { text: esp ? esp.lieu : 'Confirmé par FLORE' })),
         h('div', null, h('b', { text: e.numero_emplacement ? 'Emplacement ' + e.numero_emplacement : 'Emplacement à venir' }), h('span', { text: e.numero_emplacement ? 'Attribué par FLORE' : 'Attribué par FLORE avant le festival' })),
         h('div', null, h('b', { text: 'Samedi 17 avril 2027' }), h('span', { text: '11h-22h, Ainterexpo, Bourg-en-Bresse' })))),
-      ress.length ? carte('À lire', h('ul', { class: 'etapes' }, ress.map(function (r) {
-        return h('li', null, h('a', { href: '#/ressources' }, h('span', { text: r.titre }), pastille('attente', 'Lire en ligne')));
-      }))) : null
+      guideSections().length ? carte('À lire', h('ul', { class: 'etapes' },
+        h('li', null, h('a', { href: '#/guide' }, h('span', { text: 'Le guide exposant FLORE' }), pastille('attente', 'Lire en ligne'))))) : null
     );
   }
 
-  // ================================================================== Engagements
+  // ================================================================== Message d'accueil (première arrivée, puis « Comment ça marche »)
+  function cleBienvenue() { return 'flore-bienvenue-vue-' + etat.fiche.exposant.id; }
+  function bienvenueVue() { try { return !!localStorage.getItem(cleBienvenue()); } catch (e) { return true; } }
+  function marquerBienvenue() { try { localStorage.setItem(cleBienvenue(), String(Date.now())); } catch (e) { /* rien */ } }
+
+  function pageBienvenue() {
+    var f = etat.fiche, p = f.parametres;
+    if (!etat.apercu) marquerBienvenue();
+    var limite = jourLong(p.date_fiche_figee || '2027-03-31', true);
+    var bloc = function (n, titre, corps) {
+      return h('li', { class: 'bienvenue-etape' }, h('span', { class: 'etape-num', 'aria-hidden': 'true', text: String(n) }),
+        h('div', { class: 'pile', style: 'gap:6px' }, h('h2', { text: titre }), corps));
+    };
+    return h('div', { class: 'pile bienvenue' },
+      entetePage('FLORE ' + (p.edition || 2027) + ' · Samedi 17 avril', 'Bienvenue dans votre espace exposant',
+        'Merci de faire vivre la première édition de FLORE, le premier festival sans gluten et sans lactose. Voici comment ça marche, en trois temps.'),
+      h('ol', { class: 'bienvenue-etapes' },
+        bloc(1, 'Vous remplissez votre dossier, à votre rythme',
+          h('p', { text: 'C\'est votre outil d\'exposant : profil, stand, produits, communication, documents, logistique. Tout s\'enregistre au fur et à mesure, dans l\'ordre que vous voulez, jusqu\'au ' + limite + ' inclus.' })),
+        bloc(2, 'Le paiement confirme votre place',
+          h('div', { class: 'pile', style: 'gap:6px' },
+            h('p', { text: 'Votre place est confirmée par le paiement de l\'emplacement (' + prix(p.prix_ticket_ht || 99) + ' HT). Ce paiement vaut acceptation des conditions générales de vente, en particulier :' }),
+            h('ul', { class: 'bienvenue-regles' },
+              h('li', { text: 'la chaîne du froid, respectée du début à la fin ;' }),
+              h('li', { text: 'aucune contamination croisée ;' }),
+              h('li', { text: 'le respect de votre engagement sans gluten et/ou sans lactose ;' }),
+              h('li', { text: 'la sécurité, sur votre stand comme dans le hall.' })),
+            h('p', { class: 'discret' }, 'Vous signez les CGV et la charte en ligne, dans ', h('a', { href: '#/engagements', text: 'Mes engagements' }), '.'))),
+        bloc(3, 'Vous montrez que tout est en règle',
+          h('p', { text: 'Dans votre dossier, vous montrez que vous respectez ces règles, avec les justificatifs demandés. Si un point manque, on cherche une solution ensemble.' }))),
+      h('div', { class: 'actions' },
+        h('a', { class: 'bouton bouton-principal', href: '#/coordonnees', text: 'Commencer' }),
+        h('span', { class: 'discret', text: 'Vous retrouvez ce message à tout moment : « Comment ça marche », en haut de l\'accueil.' })));
+  }
+
+  // ================================================================== Guide exposant (sections publiées, lisibles dans l'espace)
+  function guideSections() {
+    var esp = etat.fiche && etat.fiche.exposant.espace;
+    return (etat.guide || []).filter(function (g) { return !g.espaces || !g.espaces.length || g.espaces.indexOf(esp) >= 0; });
+  }
+  // Lien discret vers une section du guide, seulement si elle est publiée
+  function lienGuide(ancre, texte) {
+    var g = guideSections().find(function (x) { return x.ancre === ancre; });
+    return g ? h('a', { class: 'lien-guide', href: '#/guide/' + ancre, text: texte || 'Voir le guide' }) : null;
+  }
+  function pageGuide() {
+    var liste = guideSections();
+    var m = location.hash.match(/^#\/guide\/([a-z0-9-]+)/), voulue = m ? m[1] : null;
+    var f = etat.fiche, ress = f.ressources || [];
+    if (!liste.length) {
+      return h('div', { class: 'pile' }, entetePage('À lire', 'Guide exposant'),
+        carte(null, h('p', { class: 'discret', text: 'Le guide exposant sera disponible ici très prochainement.' })));
+    }
+    var sections = liste.map(function (g) {
+      var corps = h('div', { class: 'md' }); corps.innerHTML = window.FLORE_MD ? window.FLORE_MD.rendre(g.contenu || '') : '';
+      return h('details', { class: 'guide-section', id: 'guide-' + g.ancre, open: voulue ? g.ancre === voulue : liste.length === 1 },
+        h('summary', null, h('span', { text: g.titre })), corps);
+    });
+    if (voulue) setTimeout(function () { var el = document.getElementById('guide-' + voulue); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); }, 30);
+    return h('div', { class: 'pile' },
+      entetePage('À lire', 'Guide exposant', 'La méthode FLORE pour construire votre offre et préparer votre stand sans prendre de risque. Touchez une section pour la déplier.'),
+      liste.length > 2 ? carte('Sommaire', h('ol', { class: 'guide-sommaire' }, liste.map(function (g) {
+        return h('li', null, h('a', { href: '#/guide/' + g.ancre, text: g.titre }));
+      }))) : null,
+      h('div', { class: 'guide-sections' }, sections),
+      ress.length ? carte('Documents à télécharger', h('ul', { class: 'etapes' }, ress.map(function (r) {
+        return h('li', null, h('a', { href: '#/guide', onclick: function (ev) {
+          ev.preventDefault();
+          api.urlRessource(r.chemin).then(function (u) { window.open(u, '_blank', 'noopener'); }).catch(function () { toast('Ce document ne peut pas être ouvert pour le moment.'); });
+        } }, h('span', { text: r.titre }), h('span', { class: 'discret', text: r.description || '' })));
+      }))) : null);
+  }
+
+  // ================================================================== Engagements (avec les documents à signer)
+  // Une seule façon de s'engager sur chaque point : la CGV signée remplace la case des CGV,
+  // la charte alimentaire signée remplace la case « charte » et la déclaration sur l'honneur de Mes produits.
   function pageEngagements() {
     var f = etat.fiche, e = f.exposant;
     var s = modeleSection('engagements', { reponses: copie(reponses(f)), cgv_acceptees: !!e.cgv_acceptees }), m = s.m;
     var cuisson = questions('engagements', 'cuisson', e, m.reponses).length;
+    var caseCgv = !docActif('cgv') && lienCgv();
+    var signer = SIG && SIG.blocs ? SIG.blocs() : null;
     return h('div', { class: 'pile' },
-      entetePage('Étape 7', 'Mes engagements', 'Les règles du site et de FLORE, à lire et à cocher.'),
+      entetePage('Étape 7', 'Mes engagements', signer ? 'Vos documents à signer en ligne, puis les règles du site et de FLORE, à lire et à cocher.' : 'Les règles du site et de FLORE, à lire et à cocher.'),
       bandeauVerrou(),
       enteteSection('engagements'),
+      signer,
       avisBrouillon('engagements', s),
       legendeRequis(),
-      carte('Les 3 règles d\'or', h('ol', { class: 'regles' },
+      carte('Les 3 règles d\'or', [h('ol', { class: 'regles' },
         h('li', { text: 'Une offre au format mini obligatoire : un petit format à petit prix, accessible à tous les visiteurs.' }),
         h('li', { text: 'Présence continue de 11h à 22h : aucun démontage ni départ avant la fermeture.' }),
-        h('li', { text: 'Une offre disponible toute la journée : stock suffisant, pas de rupture ni de fermeture anticipée.' }))),
+        h('li', { text: 'Une offre disponible toute la journée : stock suffisant, pas de rupture ni de fermeture anticipée.' })),
+        lienGuide('engagements')]),
       cuisson ? carte('Cuisson et sécurité', [h('p', { class: 'discret', text: 'Autorisé : plancha (hotte autonome), friteuse (système d\'extinction et bac à huiles usagées), four électrique, plaque à induction. Interdit : barbecue et feu de bois. Huiles usagées récupérées par vos soins.' }),
         blocQuestions('engagements', 'cuisson', m, s)]) : null,
       carte('Sécurité, hygiène et charte', [blocQuestions('engagements', 'engagements', m, s),
-        h('p', { class: 'discret' }, 'La charte complète et le règlement sont dans le ', h('a', { href: '#/ressources', text: 'dossier exposant' }), '.')]),
-      lienCgv() ? carte('Conditions générales de vente', [
+        guideSections().length ? h('p', { class: 'discret' }, 'La méthode complète est dans le ', h('a', { href: '#/guide', text: 'guide exposant' }), '.') : null]),
+      caseCgv ? carte('Conditions générales de vente', [
         h('p', null, h('a', { href: lienCgv(), target: f.parametres.cgv_url ? '_blank' : null, rel: 'noopener', text: 'Lire les conditions générales de vente exposant' })),
         h('label', { class: 'case' }, h('input', { type: 'checkbox', checked: m.cgv_acceptees, disabled: lecture(), onchange: function (ev) { m.cgv_acceptees = ev.target.checked; s.sauver(); } }),
           h('span', null, 'J\'ai lu et j\'accepte les conditions générales de vente exposant.', marqueRequis()))]) : null,
       carte('Vos données et votre image', blocQuestions('engagements', 'donnees', m, s)),
       barreEnregistrer('Enregistrer mes engagements', async function () {
-        if (lienCgv() && m.cgv_acceptees !== !!e.cgv_acceptees) await enreg('identite', { cgv_acceptees: m.cgv_acceptees });
+        if (caseCgv && m.cgv_acceptees !== !!e.cgv_acceptees) await enreg('identite', { cgv_acceptees: m.cgv_acceptees });
         return sauverSection('engagements', null, m.reponses);
       }, 'engagements')
     );
-  }
-
-  // ================================================================== Dossier exposant à lire en ligne
-  function pageRessources() {
-    var f = etat.fiche, liste = f.ressources || [];
-    var lecteur = h('div', { class: 'lecteur' });
-    function ouvrir(r) {
-      remplacer(lecteur, h('div', { class: 'chargement', text: 'Ouverture…' }));
-      api.urlRessource(r.chemin).then(function (u) {
-        remplacer(lecteur,
-          h('div', { class: 'actions', style: 'justify-content:space-between' }, h('b', { text: r.titre }),
-            h('span', { class: 'actions' },
-              h('a', { class: 'bouton bouton-secondaire', href: u, target: '_blank', rel: 'noopener', text: 'Plein écran' }),
-              h('a', { class: 'bouton bouton-secondaire', href: u, download: (r.titre || 'document') + '.pdf', text: 'Télécharger' }))),
-          h('iframe', { class: 'lecteur-cadre', src: u, title: r.titre }));
-      }).catch(function () { remplacer(lecteur, h('div', { class: 'message message-erreur', text: 'Ce document ne peut pas être ouvert pour le moment.' })); });
-    }
-    if (liste.length) setTimeout(function () { ouvrir(liste[0]); }, 0);
-    return h('div', { class: 'pile' },
-      entetePage('À lire', 'Dossier exposant', 'Les règles, la méthode et les conditions de FLORE, à lire en ligne sans rien télécharger.'),
-      liste.length > 1 ? carte('Documents', h('ul', { class: 'etapes' }, liste.map(function (r) {
-        return h('li', null, h('a', { href: '#/ressources', onclick: function (ev) { ev.preventDefault(); ouvrir(r); } }, h('span', { text: r.titre }), h('span', { class: 'discret', text: r.description || '' })));
-      }))) : null,
-      liste.length ? lecteur : carte(null, h('p', { class: 'discret', text: 'Le dossier exposant sera disponible ici très prochainement.' })));
   }
 
   // ================================================================== Visuels d'annonce (équipe FLORE)
@@ -1095,7 +1211,108 @@
         h('span', null, h('b', { text: 'Options' }), h('br'), h('span', { class: 'discret', text: txtOpt })), fact(e.facture_options)));
   }
 
-  function prixOption(c) { return c.prix_ht === null || c.prix_ht === undefined ? 'sur devis' : euros(c.prix_ht) + ' HT ' + UNITES[c.unite]; }
+  // ================================================================== Mon stand : schéma, options en boutique, panier
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function svg(tag, attrs, texte) {
+    var el = document.createElementNS(SVGNS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+    if (texte) el.textContent = texte;
+    return el;
+  }
+  // Petites icônes au trait (24 × 24), par option ou par catégorie
+  var ICONES = {
+    electricite: 'M13 2 5 13.5h6L10 22l8.5-12H12.5z',
+    eau: 'M12 3.5c3 4.2 5.8 7.6 5.8 10.7a5.8 5.8 0 0 1-11.6 0c0-3.1 2.8-6.5 5.8-10.7z',
+    froid: 'M10 13.6V5a2 2 0 1 1 4 0v8.6a4 4 0 1 1-4 0zM12 9v7',
+    separation: 'M3.5 5h5v14h-5zM9.5 5h5v14h-5zM15.5 5h5v14h-5z',
+    table: 'M3 9h18M5.5 9v10M18.5 9v10M3 12h18',
+    chaise: 'M7.5 3v18M7.5 12.5h9.5v8.5M7.5 12.5',
+    mange_debout: 'M5 6.5h14M12 6.5v13M8 19.5h8',
+    tabouret: 'M8 5.5h8M9 5.5 7 20M15 5.5l2 14.5M8 12.5h8',
+    comptoir: 'M3 7.5h18v12H3zM3 11.5h18',
+    mobilier: 'M3 9h18M5.5 9v10M18.5 9v10'
+  };
+  function icone(c) {
+    var d = ICONES[c.code] || ICONES[c.categorie] || ICONES.mobilier;
+    var s = svg('svg', { viewBox: '0 0 24 24', width: '26', height: '26', 'aria-hidden': 'true', class: 'icone' });
+    s.appendChild(svg('path', { d: d, fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    return s;
+  }
+
+  // Schéma vu de dessus, coté : 3 m de large × 2 m de profondeur ; au Jardin des Saveurs, + bande de préparation 1 × 3 m à l'arrière
+  function schemaStand(jardin) {
+    var u = 56, x0 = 24, y0 = 34, L = 3 * u, P = (jardin ? 3 : 2) * u, droite = jardin ? 100 : 60;
+    var W = x0 + L + droite, H = y0 + P + 40;
+    var s = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'schema', role: 'img',
+      'aria-label': jardin ? 'Vu de dessus : stand de 3 mètres de large sur 2 mètres de profondeur, avec à l\'arrière une bande de préparation de 1 mètre sur 3, soit 3 mètres sur 3 au total.'
+        : 'Vu de dessus : stand de 3 mètres de large sur 2 mètres de profondeur.' });
+    var trait = { fill: 'none', stroke: '#15395B', 'stroke-width': '1' };
+    var txt = function (x, y, t, o) { return svg('text', Object.assign({ x: x, y: y, 'text-anchor': 'middle', 'font-size': '12', fill: '#12263D', 'font-family': 'Inter, system-ui, sans-serif' }, o || {}), t); };
+    var yStand = y0 + (jardin ? u : 0);
+    if (jardin) {
+      s.appendChild(svg('rect', { x: x0, y: y0, width: L, height: u, fill: '#F4F9D3', stroke: '#15395B', 'stroke-width': '1', 'stroke-dasharray': '4 3' }));
+      s.appendChild(txt(x0 + L / 2, y0 + u / 2 - 2, 'Bande de préparation', { 'font-weight': '600' }));
+      s.appendChild(txt(x0 + L / 2, y0 + u / 2 + 14, '1 × 3 m, comprise', { fill: '#4E5F72' }));
+    }
+    s.appendChild(svg('rect', Object.assign({ x: x0, y: yStand, width: L, height: 2 * u }, trait, { fill: '#FFFFFF' })));
+    s.appendChild(txt(x0 + L / 2, yStand + u - 2, 'Votre stand', { 'font-weight': '600' }));
+    s.appendChild(txt(x0 + L / 2, yStand + u + 14, '3 × 2 m', { fill: '#4E5F72' }));
+    // Côté public, devant
+    var yBas = y0 + P;
+    s.appendChild(svg('line', { x1: x0 - 10, y1: yBas + 1, x2: x0 + L + 10, y2: yBas + 1, stroke: '#15395B', 'stroke-width': '2' }));
+    s.appendChild(txt(x0 + L / 2, yBas + 22, 'Côté public', { fill: '#4E5F72' }));
+    // Cote de largeur, au-dessus
+    var yc = y0 - 14;
+    [[x0, yc, x0 + L, yc], [x0, yc - 5, x0, yc + 5], [x0 + L, yc - 5, x0 + L, yc + 5]].forEach(function (l) {
+      s.appendChild(svg('line', { x1: l[0], y1: l[1], x2: l[2], y2: l[3], stroke: '#4E5F72', 'stroke-width': '1' }));
+    });
+    s.appendChild(svg('rect', { x: x0 + L / 2 - 18, y: yc - 9, width: 36, height: 16, fill: '#FFFFFF' }));
+    s.appendChild(txt(x0 + L / 2, yc + 4, '3 m', { 'font-weight': '600' }));
+    // Cotes de profondeur, à droite
+    var cote = function (x, ya, yb, t) {
+      [[x, ya, x, yb], [x - 5, ya, x + 5, ya], [x - 5, yb, x + 5, yb]].forEach(function (l) {
+        s.appendChild(svg('line', { x1: l[0], y1: l[1], x2: l[2], y2: l[3], stroke: '#4E5F72', 'stroke-width': '1' }));
+      });
+      s.appendChild(svg('rect', { x: x - 16, y: (ya + yb) / 2 - 9, width: 32, height: 16, fill: '#FFFFFF' }));
+      s.appendChild(txt(x, (ya + yb) / 2 + 4, t, { 'font-weight': '600' }));
+    };
+    if (jardin) { cote(x0 + L + 22, y0, y0 + u, '1 m'); cote(x0 + L + 22, yStand, yStand + 2 * u, '2 m'); cote(x0 + L + 66, y0, y0 + P, '3 m'); }
+    else cote(x0 + L + 24, y0, y0 + P, '2 m');
+    return s;
+  }
+
+  // Dimensions insécables : « 3 × 2 m » ne se coupe jamais en fin de ligne
+  function nb(t) { return String(t).replace(/(\d) × (\d)/g, '$1' + NBSP + '×' + NBSP + '$2').replace(/(\d) m\b/g, '$1' + NBSP + 'm'); }
+  function carteEmplacement(f) {
+    var e = f.exposant, p = f.parametres, esp = ESPACES[e.espace], jardin = e.espace === 'jardin';
+    var fourni = [jardin ? 'L\'emplacement au sol de 3 × 2 m, et la bande de préparation de 1 × 3 m à l\'arrière' : 'L\'emplacement au sol de 3 × 2 m']
+      .concat(p.panneau_inclus ? ['Un panneau à votre nom'] : [])
+      .concat(['Les badges de votre équipe (2 à 4 personnes)']);
+    var pasFourni = ['Structure, cloisons, enseigne et éclairage', 'Mobilier, électricité, eau et froid : à choisir en option ci-dessous'];
+    var liste = function (items, classe) { return h('ul', { class: 'liste-fourni ' + classe }, items.map(function (t) { return h('li', { text: nb(t) }); })); };
+    if (FOODTRUCK_2027 && e.espace === 'foodtruck') {
+      return carte('Votre emplacement', [
+        h('p', null, h('b', { text: esp.nom + ', ' + esp.lieu.charAt(0).toLowerCase() + esp.lieu.slice(1) + '.' })),
+        h('p', { text: 'Votre emplacement est calé d\'après les dimensions de votre food truck, à indiquer dans Ma logistique.' }),
+        e.numero_emplacement ? h('p', null, 'Votre emplacement : ', h('b', { text: e.numero_emplacement })) : null]);
+    }
+    return carte('Votre emplacement', [
+      h('p', null, h('b', { text: esp ? esp.nom + ', ' + esp.lieu.charAt(0).toLowerCase() + esp.lieu.slice(1) + '.' : 'Votre espace sera confirmé par FLORE.' }),
+        e.numero_emplacement ? h('span', null, ' Emplacement ', h('b', { text: e.numero_emplacement }), '.') : null),
+      h('div', { class: 'emplacement' },
+        h('figure', { class: 'schema-cadre' }, schemaStand(jardin), h('figcaption', { class: 'discret', text: 'Vu de dessus' })),
+        h('div', { class: 'pile', style: 'gap:10px' },
+          jardin ? h('p', null, 'Au Jardin des Saveurs, l\'emplacement est vendu ', h('b', { text: nb('3 × 2 m') }), ', comme tous les stands. Vous disposez en plus, à l\'arrière, d\'une ',
+              h('b', { text: nb('bande de préparation de 1 × 3 m') }), nb(', comprise et sans surcoût : emprise réelle 3 × 3 m.'))
+            : h('p', null, 'Votre emplacement fait ', h('b', { text: nb('3 m de large sur 2 m de profondeur') }), '.'),
+          h('div', null, h('span', { class: 'etiquette-liste', text: 'Fourni' }), liste(fourni, 'oui')),
+          h('div', null, h('span', { class: 'etiquette-liste', text: 'Non fourni' }), liste(pasFourni, 'non')))),
+      lienGuide('stand')]);
+  }
+
+  var UNITES_PANIER = { forfait: '', jour: ' par jour', piece: ' la pièce' };
+  function prixConnu(c) { return c.prix_ht !== null && c.prix_ht !== undefined && c.prix_ht !== ''; }
+  function prixOption(c) { return prixConnu(c) ? prix(c.prix_ht) + ' HT' + UNITES_PANIER[c.unite || 'forfait'] : 'Prix à confirmer'; }
 
   function pageStand() {
     var f = etat.fiche, e = f.exposant, p = f.parametres;
@@ -1104,66 +1321,97 @@
     (f.options || []).forEach(function (o) { choisis[o.code] = o.quantite; });
     var s = modeleSection('options', { options: choisis, reponses: copie(reponses(f)) });
     var m = s.m;
-    var zoneTotal = h('div');
+    var cat = f.catalogue || [];
+    var UNIQUE = { electricite: 'Une seule puissance par stand.', eau: 'Un seul point d\'eau par stand.' };
+    var figes = !!f.options_figees;
+    var dOpt = jourLong(p.date_options_figees || '2027-03-15');
 
-    function total() {
-      var opt = (f.catalogue || []).reduce(function (t, c) { return t + (c.prix_ht === null ? 0 : (m.options[c.code] || 0) * Number(c.prix_ht)); }, 0);
-      var devis = (f.catalogue || []).some(function (c) { return c.prix_ht === null && m.options[c.code]; });
-      var ticket = Number(p.prix_ticket_ht), ht = ticket + opt, tva = ht * Number(p.tva);
-      remplacer(zoneTotal, h('div', { class: 'total' },
-        h('span', { text: 'Réservation de l\'emplacement' }), h('span', { text: euros(ticket) + ' HT' }),
-        h('span', { text: 'Options' }), h('span', { text: euros(opt) + ' HT' }),
-        h('span', { text: 'Total' }), h('span', { text: euros(ht) + ' HT' }),
-        h('span', { text: 'TVA ' + Math.round(Number(p.tva) * 100) + NBSP + '%' }), h('span', { text: euros(tva) }),
-        h('span', { class: 'fort', text: 'Total TTC estimé' }), h('span', { class: 'fort', text: euros(ht + tva) + (devis ? ' + options sur devis' : '') })));
+    // ---- Panier : sur le côté au bureau, en barre collante au téléphone
+    var panierCote = h('div', { class: 'panier', 'aria-live': 'polite' });
+    var panierBarre = h('details', { class: 'panier-mobile' });
+    function lignesPanier() {
+      var l = [], ht = Number(p.prix_ticket_ht || 99), aConfirmer = 0, articles = 1;
+      l.push(h('li', { class: 'panier-ligne' }, h('span', null, h('b', { text: 'Emplacement' }), h('small', { text: nb(e.espace === 'jardin' ? '3 × 2 m + préparation 1 × 3 m' : '3 × 2 m') })),
+        h('span', { class: 'panier-prix', text: prix(ht) + ' HT' })));
+      cat.forEach(function (c) {
+        var q = m.options[c.code] || 0;
+        if (!q) return;
+        articles += q;
+        var connu = prixConnu(c);
+        if (connu) ht += q * Number(c.prix_ht); else aConfirmer++;
+        l.push(h('li', { class: 'panier-ligne' }, h('span', null, h('b', { text: (q > 1 ? q + ' × ' : '') + c.libelle })),
+          h('span', { class: 'panier-prix' + (connu ? '' : ' a-confirmer'), text: connu ? prix(q * Number(c.prix_ht)) + ' HT' : 'Prix à confirmer' })));
+      });
+      return { lignes: l, ht: ht, aConfirmer: aConfirmer, articles: articles };
     }
-    function changer(code, q) { if (q > 0) m.options[code] = q; else delete m.options[code]; s.sauver(); total(); }
+    function majPanier() {
+      var P = lignesPanier(), tva = Number(p.tva || 0.2);
+      var totalTxt = prix(P.ht) + ' HT';
+      var plus = P.aConfirmer ? h('p', { class: 'panier-plus', text: '+ ' + (P.aConfirmer > 1 ? P.aConfirmer + ' options' : '1 option') + ' à prix à confirmer' }) : null;
+      remplacer(panierCote,
+        h('div', { class: 'panier-tete' }, h('h2', { text: 'Votre panier' }), h('span', { class: 'pastille pastille-neutre', text: 'Estimation' })),
+        h('ul', { class: 'panier-lignes' }, P.lignes),
+        Object.keys(m.options).length ? null : h('p', { class: 'discret', text: 'Aucune option pour l\'instant.' }),
+        h('div', { class: 'panier-total' }, h('span', { text: 'Total estimé' }), h('b', { text: totalTxt })),
+        plus,
+        h('p', { class: 'discret', text: 'Soit ' + euros(P.ht * (1 + tva)) + ' TTC (TVA ' + Math.round(tva * 100) + NBSP + '%)' + (P.aConfirmer ? ', hors options à prix à confirmer.' : '.') }),
+        h('p', { class: 'panier-note', text: 'Une estimation, pas une commande : rien n\'est payé ici. L\'emplacement se règle sur devis, les options sont facturées après le ' + dOpt + '.' }));
+      remplacer(panierBarre,
+        h('summary', null, h('span', { class: 'panier-resume' }, h('span', { text: 'Panier · ' + pluriel(P.articles, 'article') }), h('b', { text: totalTxt + (P.aConfirmer ? ' + à confirmer' : '') })),
+          h('span', { class: 'panier-voir', text: 'Détail' })),
+        h('div', { class: 'panier-detail' }, h('ul', { class: 'panier-lignes' }, lignesPanier().lignes), plus ? plus.cloneNode(true) : null,
+          h('p', { class: 'panier-note', text: 'Une estimation, pas une commande : rien n\'est payé ici.' })));
+    }
+    function changer(code, q) { if (q > 0) m.options[code] = q; else delete m.options[code]; s.sauver(); majPanier(); }
 
-    function stepper(c) {
-      var out = h('output', { text: String(m.options[c.code] || 0) });
+    // ---- Les options en cartes produit
+    var cartesParCode = {};
+    function carteOption(c) {
+      var out = h('output', { 'aria-live': 'polite' });
       var moins = h('button', { type: 'button', 'aria-label': 'Retirer : ' + c.libelle, text: '−' });
       var plus = h('button', { type: 'button', 'aria-label': 'Ajouter : ' + c.libelle, text: '+' });
+      var el = h('div', { class: 'produit-option' },
+        h('span', { class: 'produit-icone' }, icone(c)),
+        h('div', { class: 'produit-texte' }, h('b', { text: c.libelle }),
+          h('span', { class: 'produit-prix' + (prixConnu(c) ? '' : ' a-confirmer'), text: prixOption(c) }),
+          c.quantite_max > 1 ? h('small', { class: 'discret', text: c.quantite_max + ' au maximum' }) : null),
+        h('div', { class: 'quantite' }, moins, out, plus));
       function maj() {
         var q = m.options[c.code] || 0;
         out.textContent = String(q);
-        moins.disabled = lecture() || q <= 0; plus.disabled = lecture() || q >= c.quantite_max;
+        el.classList.toggle('choisi', q > 0);
+        moins.disabled = lecture() || q <= 0; plus.disabled = lecture() || q >= (c.quantite_max || 1);
       }
       moins.addEventListener('click', function () { changer(c.code, (m.options[c.code] || 0) - 1); maj(); });
-      plus.addEventListener('click', function () { changer(c.code, (m.options[c.code] || 0) + 1); maj(); });
+      plus.addEventListener('click', function () {
+        // Électricité et eau : une seule option de la catégorie
+        if (UNIQUE[c.categorie]) cat.forEach(function (x) { if (x.categorie === c.categorie && x.code !== c.code && m.options[x.code]) { delete m.options[x.code]; if (cartesParCode[x.code]) cartesParCode[x.code](); } });
+        changer(c.code, (m.options[c.code] || 0) + 1); maj();
+      });
+      cartesParCode[c.code] = maj;
       maj();
-      return h('div', { class: 'quantite' }, moins, out, plus);
+      return el;
     }
-
-    var cat = f.catalogue || [];
     var groupes = Object.keys(CATEGORIES).map(function (k) {
       var items = cat.filter(function (c) { return c.categorie === k; });
       if (!items.length) return null;
-      var unique = k === 'electricite' || k === 'eau';
-      var contenu;
-      if (unique) {
-        var actuel = (items.find(function (c) { return m.options[c.code]; }) || {}).code || '';
-        contenu = h('div', { class: 'pile', style: 'gap:2px', role: 'radiogroup', 'aria-label': CATEGORIES[k] },
-          [['', k === 'eau' ? 'Pas de point d\'eau' : 'Pas d\'électricité', null]].concat(items.map(function (c) { return [c.code, c.libelle, c]; })).map(function (o) {
-            return h('label', { class: 'case' },
-              h('input', { type: 'radio', name: 'opt-' + k, checked: actuel === o[0], disabled: lecture(), onchange: function () {
-                items.forEach(function (c) { delete m.options[c.code]; });
-                if (o[0]) m.options[o[0]] = 1;
-                s.sauver(); total();
-              } }),
-              h('span', null, o[1], o[2] ? h('span', { class: 'discret', text: ' · ' + prixOption(o[2]) }) : null));
-          }));
-      } else {
-        contenu = items.map(function (c) {
-          return h('div', { class: 'option' },
-            h('div', { class: 'option-txt' }, h('b', { text: c.libelle }), h('span', { text: prixOption(c) + (c.quantite_max > 1 ? ', ' + c.quantite_max + ' au maximum' : '') })),
-            stepper(c));
-        });
-      }
-      return h('div', { class: 'pile', style: 'gap:6px' }, h('h3', { text: CATEGORIES[k] }), contenu);
+      return h('div', { class: 'pile', style: 'gap:8px' },
+        h('div', { class: 'groupe-tete' }, h('h3', { text: CATEGORIES[k] }), UNIQUE[k] ? h('span', { class: 'discret', text: UNIQUE[k] }) : null),
+        h('div', { class: 'grille-options' }, items.map(carteOption)));
     });
+    var aConfirmer = cat.some(function (c) { return !prixConnu(c); });
+    majPanier();
 
-    total();
-    var figes = !!f.options_figees;
+    var colonne = h('div', { class: 'pile' },
+      carteEmplacement(f),
+      carte('Votre électricité, pas à pas', [h('p', { class: 'discret', text: 'Puissance déclarée = puissance fournie : au-delà, le disjoncteur coupe. Listez vos appareils, nous dimensionnons votre accès.' }),
+        blocQuestions('stand', 'electricite', m, s)]),
+      carte('Les options', cat.length ? [
+        h('p', { class: 'discret', text: 'Ajoutez ce dont vous avez besoin : le panier se met à jour tout de suite. Vous pouvez changer d\'avis jusqu\'au ' + dOpt + '.' }),
+        aConfirmer ? h('p', { class: 'discret', text: 'Certains prix sont en cours de confirmation avec Ainterexpo : ils s\'afficheront ici dès qu\'ils seront fixés, jamais sans votre accord.' }) : null
+      ].concat(groupes) : h('div', { class: 'message message-info', text: 'Les options (électricité, eau, froid, mobilier) seront bientôt proposées ici.' })),
+      carte('Vos souhaits', blocQuestions('stand', 'souhaits', m, s)),
+      carte('Mes factures', blocFactures(f)));
 
     return h('div', { class: 'pile' },
       entetePage('Étape 2 · ' + (esp ? esp.nom : 'Espace à confirmer'), 'Mon stand et mes options'),
@@ -1171,57 +1419,249 @@
       enteteSection('stand'),
       avisBrouillon('options', s),
       legendeRequis(),
-      carte('Votre emplacement', [
-        h('p', null, h('b', { text: esp ? esp.nom + ', ' + esp.lieu.charAt(0).toLowerCase() + esp.lieu.slice(1) + '.' : 'Votre espace sera confirmé par FLORE.' })),
-        h('p', { text: 'Un emplacement de 3 m de façade sur 3 m de profondeur : un stand de 3 × 2 m, et une bande arrière de 1 × 3 m pour votre stock et votre préparation.' }),
-        h('p', { text: 'L\'emplacement est nu : ni structure, ni mobilier, ni éclairage, ni électricité. Choisissez ci-dessous les options dont vous avez besoin.' + (p.panneau_inclus ? ' FLORE vous fournit un panneau à votre nom.' : '') }),
-        e.numero_emplacement ? h('p', null, 'Votre emplacement : ', h('b', { text: e.numero_emplacement })) : null
-      ]),
-      carte('Votre électricité, pas à pas', [h('p', { class: 'discret', text: 'Puissance déclarée = puissance fournie : au-delà, le disjoncteur coupe. Listez vos appareils, nous dimensionnons votre accès.' }),
-        blocQuestions('stand', 'electricite', m, s)]),
-      carte('Mes options', cat.length ? [h('p', { class: 'discret', text: 'Les prix confirmés sont affichés. Les autres options sont chiffrées sur devis, au coût réel, jamais sans votre accord.' })].concat(groupes)
-        : h('div', { class: 'message message-info', text: 'Les options (électricité, eau, froid, mobilier) seront bientôt proposées ici.' })),
-      carte('Vos souhaits', blocQuestions('stand', 'souhaits', m, s)),
-      carte('Total estimé', [zoneTotal,
-        h('p', { class: 'discret', text: figes ? 'Vos options et votre stand sont figés depuis le ' + jourLong(p.date_options_figees || '2027-03-15') + '. La facture des options suit.'
-          : 'Vos options et votre stand définitif sont figés le ' + jourLong(p.date_options_figees || '2027-03-15') + '. Vous pouvez les modifier jusque-là ; la facture des options suit.' })]),
-      carte('Mes factures', blocFactures(f)),
+      figes ? h('p', { class: 'discret', text: 'Vos options et votre stand sont figés depuis le ' + dOpt + '. La facture des options suit.' }) : null,
+      h('div', { class: 'deux-colonnes' }, colonne, h('aside', { class: 'colonne-cote', 'aria-label': 'Votre panier' }, panierCote)),
       barreEnregistrer('Enregistrer mon stand', function () {
         var liste = Object.keys(m.options).filter(function (k) { return m.options[k] > 0 && cat.some(function (c) { return c.code === k; }); })
           .map(function (k) { return { code: k, quantite: m.options[k] }; });
         return sauverSection('options', { options: liste }, m.reponses, 'stand');
-      }, 'stand')
+      }, 'stand', panierBarre)
     );
+  }
+
+  // ================================================================== Mon profil
+  // Recherche d'entreprise (API publique et gratuite de l'État, sans clé) : on n'envoie que ce que l'exposant tape.
+  var API_ENTREPRISES = 'https://recherche-entreprises.api.gouv.fr/search';
+  var NATURES = { '1000': 'Entrepreneur individuel', '5499': 'SARL', '5498': 'EURL', '5410': 'SARL', '5710': 'SAS', '5720': 'SASU', '5599': 'SA', '5505': 'SA',
+    '5202': 'SNC', '6540': 'SCI', '5306': 'SCS', '5785': 'SELAS', '5385': 'SELARL', '9220': 'Association déclarée', '9210': 'Association non déclarée', '6316': 'CUMA', '6317': 'Société coopérative agricole', '5560': 'SCOP SA', '5460': 'SCOP SARL' };
+  function casse(t) {
+    return String(t || '').toLowerCase().replace(/(^|[\s'’(-])([a-zàâäéèêëîïôöùûüç])/g, function (m0, sep, l, pos) { return sep + l.toUpperCase(); })
+      .replace(/\b(De|Des|Du|La|Le|Les|Et|En|Sur|Sous|Aux|Au|A)\b/g, function (w, x, pos) { return pos === 0 ? w : w.toLowerCase(); })
+      .replace(/\bD'|\bL'/g, function (w) { return w.toLowerCase(); });
+  }
+  function tvaDepuisSiren(siren) {
+    if (!/^\d{9}$/.test(siren)) return '';
+    var cle = (12 + 3 * (Number(siren) % 97)) % 97;
+    return 'FR' + (cle < 10 ? '0' : '') + cle + siren;
+  }
+  // Clé de Luhn du SIRET (exception de La Poste : somme des chiffres multiple de 5)
+  function siretValide(v) {
+    if (!/^\d{14}$/.test(v)) return false;
+    if (v.slice(0, 9) === '356000000') return v.split('').reduce(function (t, c) { return t + Number(c); }, 0) % 5 === 0;
+    var t = 0;
+    for (var i = 0; i < 14; i++) { var n = Number(v[13 - i]); if (i % 2) { n *= 2; if (n > 9) n -= 9; } t += n; }
+    return t % 10 === 0;
+  }
+  function entrepriseDepuis(r) {
+    var sg = r.siege || {};
+    var masque = function (x) { return !x || /\[ND\]/.test(x); };
+    var rue = [sg.numero_voie, sg.indice_repetition, sg.type_voie, sg.libelle_voie].filter(Boolean).join(' ');
+    var siren = r.siren || '';
+    return {
+      raison_sociale: r.nom_raison_sociale || r.nom_complet || '',
+      siret: sg.siret || '',
+      statut_juridique: NATURES[r.nature_juridique] || '',
+      adresse_facturation: masque(rue) ? '' : casse(rue) + (sg.complement_adresse && !masque(sg.complement_adresse) ? ', ' + casse(sg.complement_adresse) : ''),
+      code_postal: masque(sg.code_postal) ? '' : (sg.code_postal || ''),
+      commune: masque(sg.libelle_commune) ? '' : casse(sg.libelle_commune || ''),
+      tva_intra: (Array.isArray(r.tva) && r.tva[0]) || tvaDepuisSiren(siren)
+    };
+  }
+
+  // Champ de recherche au clavier (combobox) : délai avant envoi, flèches, Entrée, Échap, « aucun résultat »
+  function rechercheEntreprise(surChoix) {
+    var id = 'rech' + (++compteurId), idListe = id + '-liste';
+    var input = h('input', { type: 'search', id: id, role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': idListe,
+      autocomplete: 'off', enterkeyhint: 'search', placeholder: 'Nom de votre entreprise ou SIRET', maxlength: 120, disabled: lecture() });
+    var liste = h('ul', { id: idListe, class: 'rech-liste cache', role: 'listbox', 'aria-label': 'Entreprises trouvées' });
+    var etatRech = h('div', { class: 'rech-etat discret', 'aria-live': 'polite' });
+    var resultats = [], actif = -1, minuteur = null, ctrl = null;
+    function fermer() { liste.classList.add('cache'); input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); actif = -1; }
+    function surligner(i) {
+      actif = i;
+      Array.prototype.forEach.call(liste.children, function (li, k) { li.setAttribute('aria-selected', k === i ? 'true' : 'false'); });
+      if (i >= 0 && liste.children[i]) { input.setAttribute('aria-activedescendant', liste.children[i].id); liste.children[i].scrollIntoView({ block: 'nearest' }); }
+    }
+    function choisir(i) {
+      var r = resultats[i]; if (!r) return;
+      fermer(); input.value = '';
+      etatRech.textContent = '';
+      surChoix(entrepriseDepuis(r), r);
+    }
+    function afficherResultats() {
+      remplacer(liste, resultats.map(function (r, i) {
+        var sg = r.siege || {};
+        var siret = (sg.siret || '').replace(/^(\d{3})(\d{3})(\d{3})(\d{5})$/, '$1 $2 $3 $4');
+        return h('li', { id: idListe + '-' + i, role: 'option', 'aria-selected': 'false',
+          onmousedown: function (ev) { ev.preventDefault(); }, onclick: function () { choisir(i); } },
+          h('b', { text: r.nom_raison_sociale || r.nom_complet || 'Entreprise' }),
+          h('span', { text: [siret ? 'SIRET ' + siret : null, [sg.code_postal, casse(sg.libelle_commune || '')].filter(Boolean).join(' ')].filter(Boolean).join(' · ') }));
+      }));
+      liste.classList.toggle('cache', !resultats.length);
+      input.setAttribute('aria-expanded', resultats.length ? 'true' : 'false');
+      actif = -1;
+    }
+    async function chercher(texte) {
+      if (ctrl) ctrl.abort();
+      ctrl = window.AbortController ? new AbortController() : null;
+      etatRech.textContent = 'Recherche…';
+      var chiffres = texte.replace(/\s/g, '');
+      var q = /^\d{9}(\d{5})?$/.test(chiffres) ? chiffres : texte;
+      try {
+        var rep = await fetch(API_ENTREPRISES + '?q=' + encodeURIComponent(q) + '&per_page=6&page=1', { signal: ctrl ? ctrl.signal : undefined, credentials: 'omit', referrerPolicy: 'no-referrer', headers: { Accept: 'application/json' } });
+        if (!rep.ok) throw new Error('http ' + rep.status);
+        var d = await rep.json();
+        if (input.value.trim() !== texte) return;
+        resultats = (d.results || []).filter(function (r) { return r.etat_administratif !== 'C'; }).slice(0, 6);
+        afficherResultats();
+        etatRech.textContent = resultats.length ? pluriel(resultats.length, 'résultat') + ' : choisissez votre entreprise (flèches et Entrée au clavier).'
+          : 'Aucune entreprise trouvée. Vérifiez l\'orthographe, essayez votre SIRET, ou remplissez les cases ci-dessous.';
+      } catch (er) {
+        if (er && er.name === 'AbortError') return;
+        resultats = []; afficherResultats();
+        etatRech.textContent = 'La recherche ne répond pas pour le moment : remplissez les cases ci-dessous.';
+      }
+    }
+    input.addEventListener('input', function () {
+      clearTimeout(minuteur);
+      var t = input.value.trim();
+      if (t.length < 3) { if (ctrl) ctrl.abort(); resultats = []; afficherResultats(); etatRech.textContent = t.length ? 'Encore quelques lettres…' : ''; return; }
+      minuteur = setTimeout(function () { chercher(t); }, 350);
+    });
+    input.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowDown' && resultats.length) { ev.preventDefault(); if (liste.classList.contains('cache')) afficherResultats(); surligner(Math.min(actif + 1, resultats.length - 1)); }
+      else if (ev.key === 'ArrowUp' && resultats.length) { ev.preventDefault(); surligner(Math.max(actif - 1, 0)); }
+      else if (ev.key === 'Enter') { ev.preventDefault(); if (resultats.length) choisir(actif >= 0 ? actif : 0); }
+      else if (ev.key === 'Escape') { fermer(); }
+    });
+    input.addEventListener('blur', function () { setTimeout(fermer, 150); });
+    return h('div', { class: 'champ rech' },
+      h('label', { for: id, text: 'Retrouver votre entreprise' }),
+      h('div', { class: 'aide', text: 'Tapez son nom ou son SIRET : les cases se remplissent toutes seules. Seul ce que vous tapez est envoyé à l\'annuaire public des entreprises.' }),
+      h('div', { class: 'rech-zone' }, input, liste), etatRech);
   }
 
   function pageCoordonnees() {
     var f = etat.fiche, e = f.exposant;
     var cles = ['responsable', 'telephone', 'email', 'raison_sociale', 'statut_juridique', 'siret', 'tva_intra', 'adresse_facturation', 'ville'];
-    var init = {}; cles.forEach(function (k) { init[k] = e[k] === null || e[k] === undefined ? (k === 'cgv_acceptees' ? false : '') : e[k]; });
+    var init = {}; cles.forEach(function (k) { init[k] = e[k] === null || e[k] === undefined ? '' : String(e[k]); });
     var s = modeleSection('identite', init), m = s.m;
-    var c = function (k, o) { return champ(Object.assign({ valeur: m[k], surSaisie: function (v) { m[k] = v; s.sauver(); } }, o)); };
+    // « ville » garde le code postal et la commune ensemble (« 01000 Bourg-en-Bresse ») : deux cases à l'écran
+    var cp0 = (String(m.ville || '').match(/^\s*(\d{5})\s*(.*)$/) || []);
+    var lieu = { cp: cp0[1] || '', commune: cp0[1] ? cp0[2] : String(m.ville || '') };
+    var champs = {};
+    var c = function (k, o) {
+      var el = champ(Object.assign({ valeur: m[k], surSaisie: function (v) { m[k] = v; s.sauver(); if (o.apres) o.apres(v); } }, o));
+      champs[k] = el.querySelector('input,textarea');
+      if (o.classe) el.classList.add(o.classe);
+      return el;
+    };
+    var majVille = function () { m.ville = [lieu.cp.trim(), lieu.commune.trim()].filter(Boolean).join(' '); s.sauver(); };
+    var cpEl = champ({ label: 'Code postal', requis: true, valeur: lieu.cp, max: 10, inputmode: 'numeric', autocomplete: 'postal-code', surSaisie: function (v) { lieu.cp = v; majVille(); } });
+    var communeEl = champ({ label: 'Ville', requis: true, valeur: lieu.commune, max: 100, autocomplete: 'address-level2', surSaisie: function (v) { lieu.commune = v; majVille(); } });
+    cpEl.classList.add('champ-cp'); communeEl.classList.add('champ-ville');
+    var avisSiret = h('div', { class: 'aide', 'aria-live': 'polite' });
+    var majSiret = function (v) {
+      var x = String(v || '').replace(/\s/g, '');
+      avisSiret.textContent = !x ? '14 chiffres, sur votre Kbis ou votre avis de situation.'
+        : /^\d{14}$/.test(x) ? (siretValide(x) ? 'SIRET valide.' : 'Ce SIRET semble incorrect : vérifiez les chiffres.') : x.length + ' chiffre' + (x.length > 1 ? 's' : '') + ' sur 14.';
+      avisSiret.className = 'aide' + (/^\d{14}$/.test(x) && !siretValide(x) ? ' aide-alerte' : '');
+    };
+    var siretEl = c('siret', { requis: true, label: 'SIRET', max: 20, inputmode: 'numeric', classe: 'champ-siret', apres: majSiret });
+    siretEl.appendChild(avisSiret); majSiret(m.siret);
+    var rempli = h('div', { 'aria-live': 'polite' });
+    var recherche = rechercheEntreprise(function (x) {
+      ['raison_sociale', 'siret', 'adresse_facturation', 'tva_intra'].forEach(function (k) { if (x[k]) { m[k] = x[k]; if (champs[k]) champs[k].value = x[k]; } });
+      if (x.statut_juridique) { m.statut_juridique = x.statut_juridique; champs.statut_juridique.value = x.statut_juridique; }
+      if (x.code_postal || x.commune) {
+        lieu.cp = x.code_postal; lieu.commune = x.commune;
+        cpEl.querySelector('input').value = lieu.cp; communeEl.querySelector('input').value = lieu.commune; majVille();
+      }
+      majSiret(m.siret); s.sauver();
+      remplacer(rempli, h('div', { class: 'message message-ok', text: 'Informations reprises de l\'annuaire des entreprises : vérifiez-les, puis enregistrez.' }));
+    });
+
     return h('div', { class: 'pile' },
-      entetePage('Étape 1', 'Mon profil', 'Votre structure et vos contacts. Votre profil reste d\'une édition à l\'autre : vous ne le remplissez qu\'une fois.'),
+      entetePage('Étape 1', 'Mon profil', 'Qui vous êtes et comment vous facturer. Votre profil reste d\'une édition à l\'autre : vous ne le remplissez qu\'une fois.'),
       bandeauVerrou(),
       enteteSection('coordonnees'),
       avisBrouillon('identite', s),
       legendeRequis(),
-      carte('Contact', h('div', { class: 'grille-2' },
-        c('responsable', { requis: true, label: 'Prénom et nom du responsable', max: 120, autocomplete: 'name' }),
-        c('telephone', { requis: true, label: 'Téléphone', type: 'tel', max: 30, autocomplete: 'tel', inputmode: 'tel' }),
-        c('email', { requis: true, label: 'E-mail de contact', type: 'email', max: 200, autocomplete: 'email', aide: 'Peut être différent de votre adresse de connexion.' }))),
-      carte('Facturation', h('div', { class: 'grille-2' },
-        c('raison_sociale', { requis: true, label: 'Raison sociale', max: 200, autocomplete: 'organization' }),
-        c('statut_juridique', { requis: true, label: 'Statut juridique', max: 100, placeholder: 'SAS, SARL, EI, micro-entreprise…' }),
-        c('siret', { requis: true, label: 'SIRET', max: 30, inputmode: 'numeric' }),
-        c('tva_intra', { label: 'N° de TVA intracommunautaire', max: 30, aide: 'Si vous en avez un.' }),
-        c('adresse_facturation', { requis: true, label: 'Adresse de facturation', max: 500, multi: true, lignes: 2, autocomplete: 'street-address' }),
-        c('ville', { requis: true, label: 'Code postal et ville', max: 120, autocomplete: 'address-level2' }))),
-      carte('Adresses de connexion', [
-        h('ul', { class: 'fichiers' }, (e.emails_acces || []).map(function (a) { return h('li', { class: 'fichier', text: a }); })),
-        h('p', { class: 'discret', text: 'Ces adresses (3 au maximum) peuvent ouvrir votre espace. Pour en ajouter ou en changer une, faites une demande.' })]),
-      barreEnregistrer('Enregistrer mon profil', function () { return sauverSection('identite', copie(m)); }, 'coordonnees')
+      carte('Contact', h('div', { class: 'grille-form' },
+        c('responsable', { requis: true, label: 'Prénom et nom du responsable', max: 120, autocomplete: 'name', classe: 'champ-plein' }),
+        c('telephone', { requis: true, label: 'Téléphone', type: 'tel', max: 30, autocomplete: 'tel', inputmode: 'tel', classe: 'champ-moitie' }),
+        c('email', { requis: true, label: 'E-mail de contact', type: 'email', max: 200, autocomplete: 'email', classe: 'champ-moitie', aide: 'Peut être différent de votre adresse de connexion.' }))),
+      carte('Facturation', [
+        lecture() ? null : recherche, rempli,
+        h('div', { class: 'grille-form' },
+          c('raison_sociale', { requis: true, label: 'Raison sociale', max: 200, autocomplete: 'organization', classe: 'champ-plein' }),
+          siretEl,
+          c('statut_juridique', { label: 'Forme juridique (facultatif)', max: 100, placeholder: 'SAS, SARL, EI…', classe: 'champ-forme' }),
+          c('adresse_facturation', { requis: true, label: 'Adresse du siège', max: 500, autocomplete: 'street-address', classe: 'champ-plein', placeholder: 'Numéro et rue' }),
+          cpEl, communeEl,
+          c('tva_intra', { label: 'TVA intracommunautaire', max: 30, classe: 'champ-tva', placeholder: 'FR00123456789', aide: 'Laissez vide si vous n\'êtes pas assujetti à la TVA.' }))]),
+      carteAcces(f),
+      barreEnregistrer('Enregistrer mon profil', function () {
+        var d = copie(m);
+        d.siret = String(d.siret || '').replace(/\s/g, '');
+        d.tva_intra = String(d.tva_intra || '').replace(/\s/g, '').toUpperCase();
+        return sauverSection('identite', d);
+      }, 'coordonnees')
     );
+  }
+
+  // Les personnes qui ont accès à l'espace : jusqu'à 3, ajoutées par l'exposant lui-même (aucun e-mail envoyé)
+  var LIEN_ESPACE = 'https://exposants.flore-festival.fr';
+  function carteAcces(f) {
+    var e = f.exposant, liste = e.emails_acces || [], moi = (etat.moi || '').toLowerCase();
+    var msg = h('div', { 'aria-live': 'polite' });
+    var gerer = !etat.apercu && !!api.ajouterAcces;
+    var ligne = function (a) {
+      var actions = h('span', { class: 'actions' });
+      var retirer = gerer && a !== moi && liste.length > 1 ? h('button', { type: 'button', class: 'bouton-danger', text: 'Retirer', onclick: function () {
+        remplacer(actions,
+          h('button', { type: 'button', class: 'bouton-danger', text: 'Confirmer le retrait', onclick: async function (ev) {
+            ev.target.disabled = true;
+            try { var r = await api.retirerAcces(a); etat.fiche = r.fiche; afficher(true); toast('Accès retiré'); }
+            catch (er) { ev.target.disabled = false; remplacer(msg, h('div', { class: 'message message-erreur', role: 'alert', text: messageErreur(er) })); }
+          } }),
+          h('button', { type: 'button', class: 'bouton-lien', text: 'Annuler', onclick: function () { remplacer(actions, retirer); } }));
+      } }) : null;
+      remplacer(actions, retirer || '');
+      return h('li', { class: 'fichier' }, h('span', { class: 'fichier-nom', text: a }), a === moi ? pastille('attente', 'Vous') : null, actions);
+    };
+    var ajout = null;
+    if (gerer && liste.length < 3) {
+      var champEmail = h('input', { type: 'email', id: 'acces-nouveau', autocomplete: 'off', inputmode: 'email', maxlength: 200, placeholder: 'prenom@exemple.fr' });
+      var bouton = h('button', { type: 'button', class: 'bouton bouton-secondaire', text: 'Ajouter' });
+      var lancer = async function () {
+        var v = champEmail.value.trim();
+        remplacer(msg);
+        if (!v) { champEmail.focus(); return; }
+        bouton.disabled = true;
+        try {
+          var r = await api.ajouterAcces(v);
+          etat.fiche = r.fiche; etat.accesAjoute = v.replace(/\s/g, '').toLowerCase();
+          afficher(true); toast('Accès ajouté');
+        } catch (er) { bouton.disabled = false; remplacer(msg, h('div', { class: 'message message-erreur', role: 'alert', text: messageErreur(er) })); }
+      };
+      bouton.addEventListener('click', lancer);
+      champEmail.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); lancer(); } });
+      ajout = h('div', { class: 'champ' }, h('label', { for: 'acces-nouveau', text: 'Ajouter un collègue (' + (3 - liste.length) + ' place' + (3 - liste.length > 1 ? 's' : '') + ' restante' + (3 - liste.length > 1 ? 's' : '') + ')' }),
+        h('div', { class: 'ligne-ajout' }, champEmail, bouton));
+    }
+    var nouveau = etat.accesAjoute && liste.indexOf(etat.accesAjoute) >= 0 ? etat.accesAjoute : null;
+    etat.accesAjoute = null;
+    var prevenir = nouveau ? h('div', { class: 'message message-ok pile', style: 'gap:8px' },
+      h('p', null, h('b', { text: nouveau }), ' a maintenant accès. Prévenez-le : il se connecte sur exposants.flore-festival.fr avec cette adresse et reçoit un code. Aucun e-mail ne part de notre côté.'),
+      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'bouton bouton-secondaire', text: 'Copier le lien', onclick: function () { copierTexte(LIEN_ESPACE, 'Lien copié'); } }))) : null;
+    return carte('Les personnes qui ont accès', [
+      h('p', { text: 'Jusqu\'à 3 personnes de votre structure peuvent se connecter à cet espace, chacune avec sa propre adresse : elles voient et complètent le même dossier.' }),
+      h('ul', { class: 'fichiers' }, liste.map(ligne)),
+      prevenir, ajout, msg,
+      etat.apercu ? h('p', { class: 'discret', text: 'Vue FLORE : l\'équipe modifie ces adresses depuis la fiche du Dashboard.' })
+        : liste.length >= 3 ? h('p', { class: 'discret', text: 'Les 3 places sont prises. Retirez une adresse pour en ajouter une autre.' })
+        : h('p', { class: 'discret', text: 'Vous ne pouvez pas retirer votre propre adresse : un collègue peut le faire, ou écrivez-nous.' })]);
   }
 
   // ================================================================== Code promo de billetterie
@@ -1262,40 +1702,121 @@
         h('p', { class: 'texte-libre', text: message })));
   }
 
+  // ================================================================== Ma communication
+  // Un seul texte de présentation : rangé dans texte_long (800 caractères, lu par la fiche publique), et un extrait
+  // automatique dans texte_court (300 caractères) pour les endroits qui veulent un texte court (visuels, Dashboard).
+  var MAX_TEXTE = 800, MAX_COURT = 300, MAX_NOM = 60;
+  function texteUnique(court, long) {
+    var c = String(court || '').trim(), l = String(long || '').trim();
+    if (!l) return c;
+    if (!c) return l;
+    var plat = function (t) { return t.replace(/\s+/g, ' ').toLowerCase(); };
+    if (plat(l).indexOf(plat(c).replace(/…$/, '')) >= 0) return l;
+    if (plat(c).indexOf(plat(l)) >= 0) return c;
+    return c + '\n\n' + l;
+  }
+  function extrait(t) {
+    var x = String(t || '').replace(/\s+/g, ' ').trim();
+    if (x.length <= MAX_COURT) return x;
+    var coupe = x.slice(0, MAX_COURT);
+    var fin = Math.max(coupe.lastIndexOf('. '), coupe.lastIndexOf('! '), coupe.lastIndexOf('? '));
+    if (fin >= 80) return coupe.slice(0, fin + 1);
+    return coupe.slice(0, MAX_COURT - 1).replace(/\s+\S*$/, '') + '…';
+  }
+  function nomPropre(v) { return String(v || '').replace(/\s+/g, ' ').trim(); }
+
   function pageCommunication() {
     var f = etat.fiche, e = f.exposant;
-    var cles = ['nom_affiche', 'texte_court', 'texte_long', 'instagram', 'site', 'facebook', 'tiktok', 'contact_public_tel', 'contact_public_email'];
+    var cles = ['nom_affiche', 'instagram', 'site', 'facebook', 'tiktok', 'contact_public_tel', 'contact_public_email'];
     var init = {}; cles.forEach(function (k) { init[k] = e[k] || ''; });
+    init.texte = texteUnique(e.texte_court, e.texte_long);
     init.autorisation_visuels = !!e.autorisation_visuels;
+    // Un nom déjà enregistré est considéré comme vérifié ; le modifier demande de cocher de nouveau
+    init.nom_verifie = !!nomPropre(e.nom_affiche);
     var s = modeleSection('communication', init), m = s.m;
-    var apercu = h('div');
+    var esp = ESPACES[e.espace];
     var logo = fichiersDe('logo')[0];
     var logoImg = null;
+    var photos = fichiersDe('photo');
+
+    // ---- Nom affiché : grand champ, aperçu en direct, compteur, case de vérification
+    var idNom = 'nom' + (++compteurId);
+    var nomInput = h('input', { type: 'text', id: idNom, class: 'champ-nom', value: m.nom_affiche, maxlength: MAX_NOM, disabled: lecture(),
+      autocomplete: 'organization', autocapitalize: 'off', spellcheck: 'false', 'aria-describedby': idNom + '-aide' });
+    var nomCompteur = h('div', { class: 'compteur', 'aria-live': 'polite' });
+    var nomConseil = h('div', { class: 'aide', 'aria-live': 'polite' });
+    var panneau = h('div', { class: 'apercu-panneau', 'aria-hidden': 'true' });
+    var caseNom = h('input', { type: 'checkbox', checked: !!m.nom_verifie, disabled: lecture(), onchange: function (ev) { m.nom_verifie = ev.target.checked; s.sauver(); } });
+    function majNom() {
+      var v = m.nom_affiche || '';
+      nomCompteur.textContent = v.length + ' / ' + MAX_NOM;
+      var conseils = [];
+      if (/\s{2,}|^\s|\s$/.test(v)) conseils.push('Les espaces en trop seront retirés.');
+      if (v.length > 3 && v === v.toUpperCase() && /[A-Z]/.test(v)) conseils.push('Votre nom est tout en majuscules : il s\'affichera exactement ainsi.');
+      nomConseil.textContent = conseils.join(' ');
+      panneau.textContent = nomPropre(v) || 'Votre nom';
+      panneau.classList.toggle('vide', !nomPropre(v));
+    }
+    nomInput.addEventListener('input', function (ev) {
+      m.nom_affiche = ev.target.value;
+      if (m.nom_verifie) { m.nom_verifie = false; caseNom.checked = false; }
+      s.sauver(); majNom(); majApercu();
+    });
+
+    // ---- Texte de présentation unique
+    var idTexte = 'tx' + (++compteurId);
+    var texte = h('textarea', { id: idTexte, rows: 7, maxlength: MAX_TEXTE + 200, disabled: lecture(), value: m.texte, 'aria-describedby': idTexte + '-aide' });
+    var texteCompteur = h('div', { class: 'compteur', 'aria-live': 'polite' });
+    var accroche = h('p', { class: 'discret accroche' });
+    function majTexte() {
+      var n = (m.texte || '').length;
+      texteCompteur.textContent = n + ' / ' + MAX_TEXTE;
+      texteCompteur.classList.toggle('trop', n > MAX_TEXTE);
+      var x = extrait(m.texte);
+      remplacer(accroche, x && x.length < (m.texte || '').replace(/\s+/g, ' ').trim().length
+        ? [h('b', { text: 'Version courte, faite pour vous : ' }), x] : '');
+    }
+    texte.addEventListener('input', function (ev) { m.texte = ev.target.value; s.sauver(); majTexte(); majApercu(); });
+
+    // ---- Aperçu de la fiche publique
+    var apercu = h('div');
     if (logo) api.urlSignee(logo.chemin).then(function (u) { logoImg = u; majApercu(); }).catch(function () {});
+    var vignettesPhotos = photos.slice(0, 4).map(function (d) { return vignette(d); });
     function majApercu() {
-      var esp = ESPACES[e.espace];
-      remplacer(apercu, h('div', { class: 'apercu' },
-        h('div', { class: 'apercu-logo' }, logoImg ? h('img', { src: logoImg, alt: '' }) : 'Votre logo'),
-        h('div', null,
-          h('span', { class: 'apercu-espace', text: esp ? esp.nom : 'FLORE 2027' }),
-          h('b', { text: m.nom_affiche || 'Nom de votre stand' }),
-          h('p', { text: m.texte_court || 'Votre texte court apparaîtra ici.' }),
-          m.instagram ? h('p', { text: m.instagram }) : null)));
+      var liens = [m.instagram, m.site, m.facebook, m.tiktok].map(function (x) { return String(x || '').trim(); }).filter(Boolean);
+      remplacer(apercu, h('div', { class: 'fiche-apercu' },
+        h('div', { class: 'apercu' },
+          h('div', { class: 'apercu-logo' }, logoImg ? h('img', { src: logoImg, alt: '' }) : 'Votre logo'),
+          h('div', null,
+            h('span', { class: 'apercu-espace', text: esp ? esp.nom : 'FLORE 2027' }),
+            h('b', { class: 'apercu-nom', text: nomPropre(m.nom_affiche) || 'Nom de votre stand' }))),
+        h('div', { class: 'fiche-apercu-corps' },
+          h('p', { class: 'texte-libre', text: (m.texte || '').trim() || 'Votre texte de présentation apparaîtra ici.' }),
+          vignettesPhotos.length ? h('div', { class: 'vignettes vignettes-petites' }, vignettesPhotos) : null,
+          liens.length ? h('p', { class: 'discret', text: liens.join(' · ') }) : null)));
     }
     var c = function (k, o) { return champ(Object.assign({ valeur: m[k], surSaisie: function (v) { m[k] = v; s.sauver(); majApercu(); } }, o)); };
-    majApercu();
-    return h('div', { class: 'pile' },
-      entetePage('Étape 4 · Site et réseaux FLORE', 'Ma communication', 'Ces informations présentent votre stand sur le site de FLORE et dans le post collaboratif Instagram et Facebook. FLORE relit votre fiche avant de la mettre en ligne.'),
-      bandeauVerrou(),
-      enteteSection('communication'),
-      carteCodePromo(),
-      avisBrouillon('communication', s),
-      legendeRequis(),
-      carte('Aperçu de votre carte', [apercu, h('p', { class: 'discret', text: 'Aperçu indicatif de la présentation sur le site.' })]),
-      carte('Vos textes', h('div', { class: 'pile', style: 'gap:14px' },
-        c('nom_affiche', { requis: true, label: 'Nom affiché', max: 120, aide: 'Tel qu\'il apparaîtra sur le site, les plans et votre panneau.' }),
-        c('texte_court', { requis: true, label: 'Texte court', max: 300, multi: true, lignes: 3, compteur: true, aide: 'Une ou deux phrases qui donnent envie de venir vous voir.' }),
-        c('texte_long', { label: 'Texte long', max: 800, multi: true, lignes: 6, compteur: true, aide: 'Votre histoire, vos produits phares, ce qui vous rend unique.' }))),
+    majNom(); majTexte(); majApercu();
+
+    var colonne = h('div', { class: 'pile' },
+      carte(null, [h('h2', null, 'Votre nom affiché', marqueRequis()),
+        h('div', { class: 'champ' },
+          h('label', { for: idNom, text: 'Le nom de votre stand, exactement comme il doit s\'écrire' }),
+          h('div', { class: 'aide', id: idNom + '-aide', text: 'Majuscules, accents, espaces : il apparaît tel quel sur votre panneau, le plan et le site.' }),
+          nomInput, nomCompteur, nomConseil),
+        h('div', { class: 'apercu-nom-bloc' }, h('span', { class: 'etiquette-liste', text: 'Sur votre panneau' }), panneau),
+        h('label', { class: 'case case-verif' }, caseNom, h('span', null, 'J\'ai vérifié l\'orthographe exacte de mon nom affiché.', marqueRequis()))]),
+      carte(null, [h('h2', null, 'Votre texte de présentation', marqueRequis()),
+        h('div', { class: 'champ' },
+          h('label', { for: idTexte, text: 'Présentez votre stand en quelques lignes' }),
+          h('div', { class: 'aide', id: idTexte + '-aide', text: 'Qui vous êtes, ce que vous proposez, ce qui vous rend unique. Les premières phrases servent d\'accroche.' }),
+          texte, texteCompteur),
+        accroche]),
+      carte(null, [h('h2', null, 'Logo et photos', marqueRequis()),
+        h('h3', { text: 'Logo' }),
+        blocFichiers('logo', logo ? 'Remplacer le logo' : 'Envoyer mon logo', { vignettes: true, imagesSeules: true, aide: 'Idéalement un PNG sur fond transparent. Pour le remplacer, supprimez d\'abord l\'actuel.' }),
+        h('h3', { text: 'Photos (de 1 à 4)' }),
+        blocFichiers('photo', 'Ajouter des photos', { vignettes: true, multiple: true, imagesSeules: true, photo: true, aide: 'Vos produits, votre stand, votre équipe. Allégées automatiquement.' })]),
       carte('Vos liens', h('div', { class: 'grille-2' },
         c('instagram', { label: 'Instagram', max: 200, placeholder: '@votrecompte' }),
         c('site', { label: 'Site internet', max: 300, inputmode: 'url', placeholder: 'https://' }),
@@ -1303,12 +1824,31 @@
         c('tiktok', { label: 'TikTok', max: 200, placeholder: '@votrecompte' }),
         c('contact_public_tel', { label: 'Téléphone affiché au public', type: 'tel', max: 30, inputmode: 'tel', aide: 'Facultatif.' }),
         c('contact_public_email', { label: 'E-mail affiché au public', type: 'email', max: 200, aide: 'Facultatif.' }))),
-      carte(null, [h('h2', null, 'Logo', marqueRequis()), blocFichiers('logo', logo ? 'Remplacer le logo' : 'Envoyer mon logo', { vignettes: true, imagesSeules: true, aide: 'Idéalement un PNG sur fond transparent. Pour le remplacer, supprimez d\'abord l\'actuel.' })]),
-      carte(null, [h('h2', null, 'Photos (de 1 à 4)', marqueRequis()), blocFichiers('photo', 'Ajouter des photos', { vignettes: true, multiple: true, imagesSeules: true, aide: 'Vos produits, votre stand, votre équipe. JPG, PNG ou HEIC, allégées automatiquement.' })]),
       carte('Autorisation', h('label', { class: 'case' }, h('input', { type: 'checkbox', checked: m.autorisation_visuels, disabled: lecture(), onchange: function (ev) { m.autorisation_visuels = ev.target.checked; s.sauver(); } }),
         h('span', null, 'J\'autorise MG Entertainment / FLORE à utiliser mon nom, mon logo et mes visuels pour la communication du festival : post collaboratif Instagram et Facebook, fiche sur le site, supports imprimés. Je garantis détenir les droits sur ces éléments.', marqueRequis()))),
-      etat.equipe || /[?&]equipe\b/.test(location.search) ? carteVisuels() : null,
-      barreEnregistrer('Enregistrer ma communication', function () { return sauverSection('communication', copie(m)); }, 'communication')
+      etat.equipe || /[?&]equipe\b/.test(location.search) ? carteVisuels() : null);
+
+    return h('div', { class: 'pile' },
+      entetePage('Étape 4 · Site et réseaux FLORE', 'Ma communication', 'Ces informations présentent votre stand sur le site de FLORE et dans le post collaboratif Instagram et Facebook. FLORE relit votre fiche avant de la mettre en ligne.'),
+      bandeauVerrou(),
+      enteteSection('communication'),
+      carteCodePromo(),
+      avisBrouillon('communication', s),
+      legendeRequis(),
+      h('div', { class: 'deux-colonnes' }, colonne,
+        h('aside', { class: 'colonne-cote', 'aria-label': 'Aperçu de votre fiche' },
+          h('section', { class: 'carte' }, h('h2', { text: 'Aperçu de votre fiche' }), apercu,
+            h('p', { class: 'discret', text: 'Aperçu indicatif, mis à jour pendant que vous écrivez.' })))),
+      barreEnregistrer('Enregistrer ma communication', function () {
+        var nom = nomPropre(m.nom_affiche), t = String(m.texte || '').trim();
+        if (nom && !m.nom_verifie) { caseNom.focus(); throw new Error('Cochez « J\'ai vérifié l\'orthographe exacte de mon nom affiché » avant d\'enregistrer.'); }
+        if (t.length > MAX_TEXTE) { texte.focus(); throw new Error('Votre texte de présentation dépasse ' + MAX_TEXTE + ' caractères : raccourcissez-le.'); }
+        var d = {};
+        cles.forEach(function (k) { d[k] = k === 'nom_affiche' ? nom : String(m[k] || '').trim(); });
+        d.texte_long = t; d.texte_court = extrait(t);
+        d.autorisation_visuels = !!m.autorisation_visuels;
+        return sauverSection('communication', d);
+      }, 'communication')
     );
   }
 
@@ -1326,6 +1866,7 @@
       })
     };
     var s = modeleSection('produits', init), m = s.m;
+    var charte = docActif('charte_alimentaire');
     var zoneListe = h('div', { class: 'pile', style: 'gap:14px' });
     var zoneAnalyse = h('div');
 
@@ -1335,7 +1876,7 @@
         a.push(['erreur', 'Avec un atelier partagé, ce produit ne peut pas être annoncé sans gluten, sauf analyse ou certification.']);
       }
       if (cuisine && !(p.sans_gluten && p.sans_lactose)) {
-        a.push(['alerte', 'Au Jardin des Saveurs et en food truck, chaque produit doit être sans gluten et sans lactose.']);
+        a.push(['alerte', LIEUX_CUISINE + ', chaque produit doit être sans gluten et sans lactose.']);
       } else if (!cuisine && !p.sans_gluten && !p.sans_lactose && p.nom) {
         a.push(['alerte', 'Ce produit n\'est ni sans gluten ni sans lactose : il ne peut pas être vendu à FLORE.']);
       }
@@ -1400,7 +1941,7 @@
 
     return h('div', { class: 'pile' },
       entetePage('Étape 3 · ' + (cuisine ? 'Entièrement sans gluten et sans lactose' : 'Sans gluten, sans lactose ou les deux'), 'Mes produits',
-        cuisine ? 'Au Jardin des Saveurs et en food truck, chaque produit est sans gluten et sans lactose.'
+        cuisine ? LIEUX_CUISINE + ', chaque produit est sans gluten et sans lactose.'
           : 'Le cœur de FLORE : chaque produit, sa composition complète, ses mentions et ses allergènes.'),
       bandeauVerrou(),
       enteteSection('produits'),
@@ -1410,21 +1951,25 @@
         h('p', { class: 'etiquette' }, 'Votre atelier travaille-t-il aussi avec du blé ou du gluten ?', lecture() ? null : marqueRequis()),
         groupeRadios('atelier', [[true, 'Oui'], [false, 'Non']], m.atelier_partage, function (v) { m.atelier_partage = v; s.sauver(); rendreAnalyse(); rendreListe(); }),
         zoneAnalyse]),
-      carte('Vos produits', zoneListe),
+      carte('Vos produits', [zoneListe, lienGuide('produits', 'Voir le guide : construire votre offre sans risque')]),
       carte('Vente et dégustation', blocQuestions('produits', 'vente', m, s)),
       carte('Étiquettes et présentoir', [
         h('p', { class: 'discret', text: 'Une photo nette de l\'étiquette de chaque produit emballé (ingrédients et mentions), et une photo de votre présentoir.' }),
         h('h3', { text: 'Étiquettes' }),
-        blocFichiers('etiquette', 'Ajouter des photos d\'étiquettes', { vignettes: true, multiple: true }),
+        blocFichiers('etiquette', 'Ajouter des photos d\'étiquettes', { vignettes: true, multiple: true, photo: true }),
         h('h3', { text: 'Présentoir' }),
-        blocFichiers('presentoir', 'Ajouter une photo du présentoir', { vignettes: true })]),
-      carte('Déclaration sur l\'honneur', [
+        blocFichiers('presentoir', 'Ajouter une photo du présentoir', { vignettes: true, photo: true })]),
+      // Charte alimentaire à signer : elle vaut déclaration sur l'honneur (une seule façon de s'engager)
+      charte ? carte('Déclaration sur l\'honneur', h('p', { class: 'discret' }, 'Votre engagement sur l\'exactitude de vos déclarations se prend en signant la charte alimentaire, dans ',
+          h('a', { href: '#/engagements', text: 'Mes engagements' }), '.'))
+        : carte('Déclaration sur l\'honneur', [
         caseACocher(DECLARATION, m.declaration_honneur, function (v) { m.declaration_honneur = v; s.sauver(); }),
         e.declaration_honneur && e.declaration_le ? h('p', { class: 'discret', text: 'Déclaration enregistrée le ' + dateCourte(e.declaration_le) + '.' }) : null]),
       barreEnregistrer('Enregistrer mes produits', function () {
         if (bloquant()) throw new Error('Avec un atelier partagé, ce produit ne peut pas être annoncé sans gluten, sauf analyse ou certification.');
         if (m.produits.some(function (p) { return !String(p.nom || '').trim(); })) throw new Error('Chaque produit doit avoir un nom. Complétez-le ou retirez le produit.');
         var d = copie(m); delete d.reponses;
+        if (charte) delete d.declaration_honneur;
         d.produits = d.produits.map(function (p) { if (!p.source) p.source = null; if (p.prix_public === '') p.prix_public = null; return p; });
         return sauverSection('produits', d, m.reponses);
       }, 'produits')
@@ -1439,10 +1984,10 @@
         h('div', { class: 'actions', style: 'justify-content:space-between' }, h('h2', null, d.titre, requis ? marqueRequis() : null),
           requis ? pastille('alerte', 'Obligatoire') : pastille('neutre', 'Si concerné')),
         h('p', { class: 'discret', text: aide || d.aide }),
-        blocFichiers(type, fichiersDe(type).length ? 'Ajouter un autre fichier' : 'Envoyer le fichier'));
+        blocFichiers(type, fichiersDe(type).length ? 'Ajouter un autre fichier' : 'Choisir un fichier', { photo: true }));
     };
     return h('div', { class: 'pile' },
-      entetePage('Étape 5 · Pièces justificatives', 'Mes documents', 'FLORE vérifie chaque pièce. Vous voyez ici son état : reçue, validée ou à refaire.'),
+      entetePage('Étape 5 · Pièces justificatives', 'Mes documents', 'FLORE vérifie chaque pièce. Vous voyez ici son état : reçue, validée ou à refaire. Au téléphone, prenez la pièce en photo directement.'),
       bandeauVerrou(),
       enteteSection('documents'),
       bloc('assurance', true),
@@ -1494,8 +2039,8 @@
       avisBrouillon('logistique', s),
       legendeRequis(),
       carte(null, [h('h2', null, 'Votre équipe sur place', marqueRequis()), h('p', { class: 'discret', text: '2 personnes, jusqu\'à 4 si besoin, réservées à celles qui montent ou tiennent le stand. Badges inclus.' }), zoneEquipe]),
-      carte(null, [h('h2', null, 'Vos véhicules', marqueRequis()), h('p', { class: 'discret', text: 'Un véhicule par stand (un second pour les food trucks), pour le déchargement et le parking. Aucun véhicule dans les halls.' }), zoneVehicules]),
-      questions('logistique', 'foodtruck', e, m.reponses).length ? carte('Votre food truck', blocQuestions('logistique', 'foodtruck', m, s)) : null,
+      carte(null, [h('h2', null, 'Vos véhicules', marqueRequis()), h('p', { class: 'discret', text: 'Un véhicule par stand' + (FOODTRUCK_2027 ? ' (un second pour les food trucks)' : '') + ', pour le déchargement et le parking. Aucun véhicule dans les halls.' }), zoneVehicules]),
+      FOODTRUCK_2027 && questions('logistique', 'foodtruck', e, m.reponses).length ? carte('Votre food truck', blocQuestions('logistique', 'foodtruck', m, s)) : null,
       carte(null, [h('h2', null, 'Votre créneau de montage', marqueRequis()),
         groupeRadios('arrivee', [['vendredi_14_18', 'Vendredi 16 avril, de 14h à 18h'], ['samedi_7_9', 'Samedi 17 avril, dès 7h (produits et matériel prêts à 9h)']], m.arrivee, function (v) { m.arrivee = v; s.sauver(); }),
         c('heure_arrivee_precise', { label: 'Heure d\'arrivée prévue (facultatif)', max: 100, placeholder: 'Par exemple : vers 15h30' })]),
@@ -1565,8 +2110,9 @@
   var RENDUS = {
     accueil: pageAccueil, stand: pageStand, coordonnees: pageCoordonnees, communication: pageCommunication,
     produits: pageProduits, documents: pageDocuments, logistique: pageLogistique, demandes: pageDemandes, infos: pageInfos,
-    engagements: pageEngagements, ressources: pageRessources,
-    signer: function () { return SIG ? SIG.page() : pageAccueil(); }
+    engagements: pageEngagements, guide: pageGuide, bienvenue: pageBienvenue,
+    // Anciennes adresses, redirigées dans afficher()
+    signer: pageEngagements, ressources: pageGuide
   };
 
   // ================================================================== Navigation
@@ -1597,30 +2143,51 @@
         x ? h('span', { class: 'sr', text: x.fait ? ' (complet)' : x.sans ? '' : ' (' + x.manque.length + ' à compléter)' }) : null);
     };
     var place = placeDe(etat.fiche);
-    var nbSig = SIG && SIG.disponible() ? SIG.nbASigner() : -1;
-    var lienSigner = nbSig < 0 ? null : h('a', { class: 'lat-lien', href: '#/signer', 'aria-current': courant === 'signer' ? 'page' : null },
-      h('span', { class: 'lat-num vide', 'aria-hidden': 'true' }), h('span', { class: 'lat-titre', text: 'À signer' }),
-      nbSig ? h('span', { class: 'lat-reste', text: String(nbSig) }) : null,
-      h('span', { class: 'sr', text: nbSig ? ' (' + nbSig + ' à signer)' : ' (tout est signé)' }));
+    var avecGuide = guideSections().length > 0;
     remplacer(zone,
       lien(PAGES[0]),
-      lienSigner,
       h('div', { class: 'lat-groupe' }, h('span', { text: 'Dossier ' + (etat.fiche.parametres.edition || 2027) }), h('span', { class: 'lat-pourcent', text: b.pourcent + '\u202f%' })),
       h('div', { class: 'lat-jauge', 'aria-hidden': 'true' }, h('span', { style: 'width:' + b.pourcent + '%' })),
       PAGES.filter(function (p) { return p.groupe === 'dossier'; }).map(lien),
       h('div', { class: 'lat-statut lat-statut-' + place.classe, text: place.titre }),
       h('div', { class: 'lat-groupe' }, h('span', { text: 'Ressources' })),
-      PAGES.filter(function (p) { return p.groupe === 'aide'; }).map(lien));
+      PAGES.filter(function (p) { return p.groupe === 'aide' && (p.id !== 'guide' || avecGuide); }).map(lien),
+      h('a', { class: 'lat-discret', href: '#/bienvenue', 'aria-current': courant === 'bienvenue' ? 'page' : null, text: 'Comment ça marche' }));
     var nom = document.getElementById('lat-nom');
     if (nom) nom.textContent = etat.fiche.exposant.nom_affiche || '';
   }
 
+  // Anciennes adresses : #/signer/<code> ouvre le document dans Mes engagements, #/ressources ouvre le guide
+  function redirection() {
+    var hsh = location.hash, m;
+    if ((m = hsh.match(/^#\/signer(?:\/([a-z0-9_]+))?/))) return '#/engagements' + (m[1] ? '/' + m[1] : '');
+    if (/^#\/ressources/.test(hsh)) return '#/guide';
+    // Première arrivée : le message d'accueil, une fois par appareil (jamais dans la vue FLORE)
+    if (!etat.apercu && !etat.bienvenueFaite && !bienvenueVue() && pageCourante() === 'accueil') return '#/bienvenue';
+    return null;
+  }
   function afficher(garderDefilement) {
     if (!etat.fiche) return;
+    var cible = redirection();
+    etat.bienvenueFaite = true;
+    if (cible) { history.replaceState(null, '', location.pathname + location.search + cible); garderDefilement = false; }
     var id = pageCourante();
     var y = window.scrollY;
     majOnglets();
-    remplacer(app, h('div', { class: 'pile' }, etat.apercu ? bandeauEquipe() : null, bandeauAnnonce(), RENDUS[id]()));
+    var contenu;
+    try { contenu = RENDUS[id](); }
+    catch (er) {
+      // Une page qui échoue ne bloque plus la navigation : brouillon local écarté, puis message clair
+      if (window.console) console.warn('Affichage de « ' + id + ' » impossible', er);
+      ['identite', 'options', 'produits', 'communication', 'logistique', 'engagements'].forEach(effacerBrouillon);
+      try { contenu = RENDUS[id](); }
+      catch (er2) {
+        contenu = h('div', { class: 'pile' }, entetePage(null, PAGES.find(function (p) { return p.id === id; }).titre),
+          h('div', { class: 'message message-erreur', role: 'alert' }, 'Cette page n\'a pas pu s\'afficher. Rechargez la page ; si le problème continue, écrivez-nous à ' + C.contact + '.'));
+      }
+    }
+    app.dataset.page = id;
+    remplacer(app, h('div', { class: 'pile' }, etat.apercu ? bandeauEquipe() : null, bandeauAnnonce(), contenu));
     document.body.classList.remove('menu-ouvert');
     document.title = (etat.apercu ? 'Vue FLORE · ' : '') + PAGES.find(function (p) { return p.id === id; }).titre + ' · Espace exposant FLORE';
     if (garderDefilement) window.scrollTo(0, y);
@@ -1753,7 +2320,12 @@
         return;
       }
       etat.fiche = f;
-      if (SIG) await SIG.charger();
+      // Documents à signer et guide exposant, en parallèle ; l'adresse connectée (« Vous » dans les accès)
+      var guide = api.lireGuide ? api.lireGuide().catch(function () { return []; }) : Promise.resolve([]);
+      var sess = etat.apercu ? Promise.resolve(null) : api.session().catch(function () { return null; });
+      var r = await Promise.all([SIG ? SIG.charger() : null, guide, sess]);
+      etat.guide = r[1] || [];
+      if (r[2] && r[2].user && r[2].user.email) etat.moi = String(r[2].user.email).toLowerCase();
       montrerSortie(true);
       afficher(false);
     } catch (e) {
@@ -1765,7 +2337,9 @@
 
   // ================================================================== Documents à signer
   if (SIG) SIG.brancher({ h: h, remplacer: remplacer, carte: carte, entetePage: entetePage, pastille: pastille, toast: toast,
-    messageErreur: messageErreur, etat: etat, api: api, apercuId: APERCU, afficher: afficher });
+    messageErreur: messageErreur, etat: etat, api: api, apercuId: APERCU, afficher: afficher,
+    // Après une signature : la fiche relue (la CGV signée vaut acceptation, la charte signée vaut déclaration)
+    rechargerFiche: async function () { try { var f = etat.apercu ? await api.lireApercu(APERCU) : await api.lire(); if (f) etat.fiche = f; } catch (e) { /* la signature est faite */ } } });
 
   // ================================================================== Démarrage
   document.getElementById('sortie').addEventListener('click', async function () {

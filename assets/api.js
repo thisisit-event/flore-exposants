@@ -75,6 +75,16 @@
       lire: function () { return rpc('espace_lire'); },
       enregistrer: function (section, donnees) { return rpc('espace_enregistrer', { p_section: section, p_donnees: donnees }); },
       demande: function (texte) { return rpc('espace_demande', { p_texte: texte }); },
+      // Adresses de connexion : l'exposant ajoute ou retire un collègue (3 adresses au plus, migration espace_exposant_refonte)
+      ajouterAcces: function (email) { return rpc('espace_ajouter_acces', { p_email: email }); },
+      retirerAcces: function (email) { return rpc('espace_retirer_acces', { p_email: email }); },
+      // Guide exposant : sections publiées (table guide_exposant). Table absente ou erreur : pas de guide
+      lireGuide: async function () {
+        try {
+          var r = await client.from('guide_exposant').select('id,ancre,ordre,titre,contenu,espaces,maj_le').eq('publie', true).order('ordre').order('titre');
+          return r.error ? [] : (r.data || []);
+        } catch (e) { return []; }
+      },
       estAdmin: function () { return rpc('est_admin'); },
       lireApercu: function (id) { return rpc('admin_espace_lire', { p_exposant_id: id }); },
       // L'équipe, depuis la vue FLORE : remplir au nom de l'exposant, demander une information, publier la fiche
@@ -183,6 +193,8 @@
     var figee = /verrou/.test(location.search) || auj > DATES.date_fiche_figee;
     var paye = /[?&]paye\b/.test(location.search);
     var sansCode = /[?&]sanscode\b/.test(location.search);
+    // ?espace=jardin|boutique|cocon choisit l'espace de l'exposant fictif (boutique par défaut)
+    var espaceDemo = (location.search.match(/[?&]espace=(jardin|boutique|cocon)\b/) || [])[1] || 'boutique';
     var fiche = {
       verrouille: figee, fiche_figee: figee, options_figees: figee || auj > DATES.date_options_figees,
       place_confirmee: paye,
@@ -197,9 +209,9 @@
       exposant: {
         id: id, slug: 'demo', emails_acces: ['demo@exemple.fr'], nom_affiche: 'Biscuiterie Démo', responsable: 'Camille Durand',
         raison_sociale: '', statut_juridique: '', siret: '', tva_intra: '', email: 'demo@exemple.fr', telephone: '', adresse_facturation: '', ville: '',
-        espace: 'boutique', numero_emplacement: null, facture_ticket: paye ? 'payee' : (auj >= DATES.date_paiement_emplacement ? 'envoyee' : 'a_faire'), facture_options: 'a_faire',
+        espace: espaceDemo, numero_emplacement: null, facture_ticket: paye ? 'payee' : (auj >= DATES.date_paiement_emplacement ? 'envoyee' : 'a_faire'), facture_options: 'a_faire',
         place_confirmee_le: paye ? '2027-01-12T10:00:00Z' : null, fiche_site_active: false, fiche_publique_le: null,
-        texte_court: '', texte_long: '', instagram: '', site: '', facebook: '', tiktok: '', contact_public_tel: '', contact_public_email: '', autorisation_visuels: false,
+        texte_court: 'Biscuits sans gluten faits à la main, à croquer sur place ou à emporter.', texte_long: 'Une petite biscuiterie fictive du mode démonstration : sablés, cookies et galettes, préparés dans un atelier dédié.', instagram: '', site: '', facebook: '', tiktok: '', contact_public_tel: '', contact_public_email: '', autorisation_visuels: false,
         dossier: {},
         equipe: [], vehicules: [], materiel_apporte: '', arrivee: null, heure_arrivee_precise: '', tel_jour_j: '',
         atelier_partage: null, analyse_ou_certification: false, declaration_honneur: false, declaration_le: null, cgv_acceptees: false,
@@ -207,17 +219,23 @@
         // Code promo fictif ; ?sanscode montre l'attente (« Votre code promo arrive bientôt »)
         code_promo: sansCode ? null : 'DEMO-FLORE10', code_promo_note: sansCode ? null : '10 % sur le billet adulte'
       },
+      // Prix fictifs (mode démonstration) ; null = prix à confirmer, comme en base tant qu'Ainterexpo n'a pas répondu
       catalogue: [
         { code: 'elec_1kw', libelle: 'Électricité 1 kW (bloc partagé)', categorie: 'electricite', prix_ht: 60, unite: 'forfait', quantite_max: 1 },
         { code: 'elec_4kw', libelle: 'Électricité 4 kW', categorie: 'electricite', prix_ht: 210, unite: 'forfait', quantite_max: 1 },
+        { code: 'elec_8_15kw', libelle: 'Électricité de 8 à 15 kW', categorie: 'electricite', prix_ht: null, unite: 'forfait', quantite_max: 1 },
+        { code: 'eau_froide', libelle: 'Point d\'eau froide (évier et raccordement)', categorie: 'eau', prix_ht: null, unite: 'forfait', quantite_max: 1 },
+        { code: 'eau_chaude', libelle: 'Point d\'eau chaude et froide (évier, cumulus, raccordement)', categorie: 'eau', prix_ht: null, unite: 'forfait', quantite_max: 1 },
         { code: 'froid_vitrine', libelle: 'Vitrine ou armoire réfrigérée', categorie: 'froid', prix_ht: 140, unite: 'jour', quantite_max: 2 },
+        { code: 'paravent', libelle: 'Paravent autoportant', categorie: 'separation', prix_ht: null, unite: 'piece', quantite_max: 4 },
         { code: 'table', libelle: 'Table 1,80 × 0,80 m', categorie: 'mobilier', prix_ht: 15, unite: 'piece', quantite_max: 4 },
         { code: 'chaise', libelle: 'Chaise', categorie: 'mobilier', prix_ht: 5, unite: 'piece', quantite_max: 6 },
-        { code: 'eau_froide', libelle: 'Point d\'eau froide (évier et raccordement)', categorie: 'eau', prix_ht: null, unite: 'forfait', quantite_max: 1 },
-        { code: 'comptoir', libelle: 'Comptoir 1 m', categorie: 'mobilier', prix_ht: null, unite: 'piece', quantite_max: 2 }
+        { code: 'mange_debout', libelle: 'Mange-debout', categorie: 'mobilier', prix_ht: null, unite: 'piece', quantite_max: 4 },
+        { code: 'tabouret', libelle: 'Tabouret haut', categorie: 'mobilier', prix_ht: null, unite: 'piece', quantite_max: 6 },
+        { code: 'comptoir', libelle: 'Comptoir 1 m', categorie: 'mobilier', prix_ht: null, unite: 'piece', quantite_max: 3 }
       ],
       relances: [{ id: 'r1', section: 'produits', message: 'Pouvez-vous ajouter la composition complète de vos cookies, allergènes en majuscules ?', le: '2026-12-10T09:00:00Z' }],
-      ressources: [{ id: 'res1', titre: 'Dossier exposant FLORE 2027', description: 'Règles, méthode, charte et conditions', chemin: 'demo/dossier-exposant.pdf' }],
+      ressources: [{ id: 'res1', titre: 'Document à lire (exemple)', description: 'Document fictif du mode démonstration', chemin: 'demo/document-exemple.pdf' }],
       options: [], produits: [], documents: [],
       contenus: [{ cle: 'regles_vente', titre: 'Les règles de vente (exemple)', texte: '## En bref\n\n- Ce qui est annoncé **sans gluten** l\'est vraiment.\n- Chaque produit affiche ses allergènes.\n\n> Texte d\'exemple du mode démonstration.', version: 1 }],
       demandes: [{ id: 'd1', texte: 'Peut-on arriver avec une remorque ?', statut: 'repondue', reponse: 'Oui, garez-la sur le parking exposants, côté hall B.', cree_le: '2026-12-08T10:00:00Z', repondu_le: '2026-12-08T15:00:00Z' }]
@@ -239,14 +257,29 @@
         e.autorisation_visuels ? fiche.documents.filter(function (x) { return (x.type === 'logo' || x.type === 'photo') && x.etat !== 'a_refaire'; }).map(function (x) { return x.id; }) : []]);
     }
     // Documents à signer (fictifs)
+    // Documents à signer (fictifs) : CGV et charte alimentaire, comme en base (codes cgv et charte_alimentaire)
     var signature = {
       documents: [{
-        id: '00000000-0000-4000-8000-0000000000s1', code: 'reglement_demo', titre: 'Règlement exposant (exemple)', version: 1, obligatoire: true, ordre: 1,
+        id: '00000000-0000-4000-8000-0000000000s1', code: 'cgv', titre: 'Conditions générales de vente exposants (exemple)', version: 1, obligatoire: true, ordre: 1,
         publie_le: '2026-12-10T09:00:00Z', pdf_chemin: null, empreinte: null,
-        contenu: '# Règlement exposant (exemple)\n\nTexte fictif du mode démonstration : le vrai règlement de FLORE s\'affichera ici.\n\n## 1. Votre stand\n\n- Emplacement de 3 m de façade sur 3 m, installé avant 11h.\n- Présence de 11h à 22h, sans démontage avant la fermeture.\n\n## 2. Vos produits\n\n1. Ce qui est annoncé **sans gluten** l\'est vraiment.\n2. Chaque produit affiche ses allergènes.\n\n## 3. Signature\n\nEn signant, vous acceptez ce règlement pour l\'édition 2027.'
+        contenu: '# Conditions générales de vente exposants (exemple)\n\nTexte fictif du mode démonstration : les vraies CGV de FLORE s\'afficheront ici.\n\n## 1. Votre place\n\n- Le paiement de l\'emplacement confirme votre place.\n- Présence de 11h à 22h, sans démontage avant la fermeture.\n\n## 2. Hygiène et sécurité\n\n1. Chaîne du froid respectée.\n2. Aucune contamination croisée.\n\n## 3. Signature\n\nEn signant, vous acceptez ces conditions pour l\'édition 2027.'
+      }, {
+        id: '00000000-0000-4000-8000-0000000000s2', code: 'charte_alimentaire', titre: 'Charte alimentaire FLORE (exemple)', version: 1, obligatoire: true, ordre: 2,
+        publie_le: '2026-12-10T09:00:00Z', pdf_chemin: null, empreinte: null,
+        contenu: '# Charte alimentaire FLORE (exemple)\n\nTexte fictif du mode démonstration : la vraie charte s\'affichera ici.\n\n- Ce qui est annoncé **sans gluten** l\'est vraiment.\n- Chaque produit affiche ses allergènes.\n- Je certifie l\'exactitude de mes déclarations.'
       }],
       signatures: [], anciennes: {}
     };
+
+    // Guide exposant : trois sections fictives (?sansguide : aucune section publiée)
+    var guide = /[?&]sansguide\b/.test(location.search) ? [] : [
+      { id: 'g1', ancre: 'stand', ordre: 1, titre: 'Préparer votre stand (exemple)', espaces: null, maj_le: '2026-12-10T09:00:00Z',
+        contenu: 'Texte d\'exemple du mode démonstration.\n\n- Le vrai guide de FLORE s\'affichera ici, section par section.\n- Chaque section se déplie, et les autres rubriques y renvoient par un lien.' },
+      { id: 'g2', ancre: 'produits', ordre: 2, titre: 'Construire votre offre sans risque (exemple)', espaces: null, maj_le: '2026-12-10T09:00:00Z',
+        contenu: '## En bref\n\nTexte d\'exemple : une offre courte, des étiquettes vérifiées, du matériel dédié.\n\n> Le contenu réel est rédigé par FLORE.' },
+      { id: 'g3', ancre: 'degustation', ordre: 3, titre: 'La dégustation (exemple)', espaces: null, maj_le: '2026-12-10T09:00:00Z',
+        contenu: 'Texte d\'exemple du mode démonstration : la section réelle est rédigée par FLORE.' }
+    ];
 
     var instantane = null;
     function majPublication() { fiche.publication.modifiee = !!(fiche.publication.active && instantane !== null && instantane !== contenuPublic()); }
@@ -268,6 +301,24 @@
       },
       deconnexion: async function () { connecte = false; },
       lire: async function () { await attendre(150); return copie(fiche); },
+      lireGuide: async function () { await attendre(60); return copie(guide); },
+      // Adresses de connexion : mêmes règles que la base (3 au plus, ni la sienne ni la dernière)
+      ajouterAcces: async function (email) {
+        await attendre(250);
+        var v = String(email || '').replace(/\s/g, '').toLowerCase(), l = fiche.exposant.emails_acces;
+        if (!/^[a-z0-9._%+'-]+@[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/.test(v) || /\.\./.test(v)) throw new Error('Cette adresse e-mail n\'est pas valide. Vérifiez-la, par exemple prenom@exemple.fr.');
+        if (l.indexOf(v) >= 0) throw new Error('Cette adresse a déjà accès à votre espace.');
+        if (l.length >= 3) throw new Error('Votre espace compte déjà 3 adresses, le maximum. Retirez-en une pour en ajouter une autre.');
+        if (/@flore-festival\.fr$/.test(v)) throw new Error('Cette adresse ne peut pas être ajoutée. Pour toute question, écrivez-nous dans Mes demandes.');
+        l.push(v); return { fiche: copie(fiche) };
+      },
+      retirerAcces: async function (email) {
+        await attendre(250);
+        var v = String(email || '').replace(/\s/g, '').toLowerCase(), l = fiche.exposant.emails_acces;
+        if (v === 'demo@exemple.fr') throw new Error('Vous ne pouvez pas retirer votre propre adresse. Demandez à un collègue de le faire, ou écrivez-nous dans Mes demandes.');
+        if (l.indexOf(v) < 0) throw new Error('Cette adresse n\'a pas accès à votre espace.');
+        fiche.exposant.emails_acces = l.filter(function (x) { return x !== v; }); return { fiche: copie(fiche) };
+      },
       estAdmin: async function () { return false; },
       demande: async function (texte) {
         await attendre(300);
@@ -291,7 +342,7 @@
         fiche.exposant.fiche_site_active = false; fiche.publication.active = false; fiche.publication.modifiee = false;
       },
       urlRessource: async function () {
-        return URL.createObjectURL(new Blob(['<!doctype html><meta charset="utf-8"><body style="font:16px system-ui;padding:24px"><h1>Dossier exposant FLORE 2027</h1><p>Mode démonstration : le vrai dossier s\'affiche ici, page par page, sans téléchargement.</p></body>'], { type: 'text/html' }));
+        return URL.createObjectURL(new Blob(['<!doctype html><meta charset="utf-8"><body style="font:16px system-ui;padding:24px"><h1>Document à lire (exemple)</h1><p>Mode démonstration : le vrai document s\'affiche ici, page par page, sans téléchargement.</p></body>'], { type: 'text/html' }));
       },
       enregistrer: async function (section, d, equipe) {
         await attendre(350);
@@ -363,6 +414,9 @@
           signataire_nom: o.nom, signataire_fonction: o.fonction || null, email: 'demo@exemple.fr', signature_chemin: o.chemin, empreinte: d.empreinte,
           user_agent: (navigator.userAgent || '').slice(0, 500) };
         signature.signatures.unshift(s);
+        // Comme le trigger de la base : la CGV signée vaut acceptation, la charte signée vaut déclaration sur l'honneur
+        if (d.code === 'cgv') fiche.exposant.cgv_acceptees = true;
+        if (d.code === 'charte_alimentaire' && !fiche.exposant.declaration_honneur) { fiche.exposant.declaration_honneur = true; fiche.exposant.declaration_le = s.signe_le; }
         return copie(s);
       }
     };

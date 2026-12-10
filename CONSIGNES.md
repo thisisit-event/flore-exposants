@@ -43,15 +43,18 @@ Conséquences :
 
 ## 3. L'offre exposant (règles métier)
 
-- **Un seul format pour tous** : emplacement de **3 m de façade × 3 m**, présenté comme **3 × 2 m de stand + une bande arrière de 1 × 3 m** pour le stock et la préparation.
-- **Prix unique** : 99 € HT (valeur dans `parametres.prix_ticket_ht`, modifiable), pour le Jardin des Saveurs, la Boutique Flore et les food trucks. TVA 20 %.
+- **Un seul format pour tous** : l'emplacement fait **3 m de large × 2 m de profondeur**, partout.
+- **Jardin des Saveurs seulement** : une **bande de préparation de 1 × 3 m** s'ajoute à l'arrière, comprise et sans surcoût. L'emprise réelle y est donc de 3 × 3 m, mais l'emplacement est vendu 3 × 2 m, comme tous les autres (rectification de Morgan du 10/12/2026 ; l'ancienne bande arrière pour tous n'existe plus).
+- **Prix unique** : 99 € HT (valeur dans `parametres.prix_ticket_ht`, modifiable), pour le Jardin des Saveurs et la Boutique Flore. TVA 20 %.
+- **Pas de food truck en 2027** (décision de Morgan du 10/12/2026) : l'espace n'est plus proposé. La valeur `foodtruck` reste admise en base pour pouvoir revenir en arrière ; dans l'espace exposant, tout est derrière la constante `FOODTRUCK_2027 = false` de `assets/app.js` (espace, questions `ft_*`, textes, règles de cuisine).
+- **Dégustation** : autorisée dans tous les espaces, Boutique comprise, aux mêmes conditions (décision du 10/12/2026) : une pince pour servir, les produits à goûter sous cloche ou support fermé, le frais en vitrine réfrigérée. L'exposant qui la propose coche ces trois engagements (questions `degustation_pince`, `degustation_cloche`, `degustation_froid`).
 - **Rien d'autre n'est inclus** : ni structure, ni raidisseur, ni enseigne, ni éclairage, ni mobilier, ni électricité. Le panneau au nom de l'exposant fourni par FLORE dépend de `parametres.panneau_inclus` (vrai par défaut).
 - **Options** au choix de l'exposant (catalogue, section 6), avec un prix HT fixé par FLORE.
 - **Facturation en deux fois (dans Pennylane)** :
   - facture 1 en janvier 2027 : le ticket. Payée, elle confirme la place ;
   - facture 2 après la date de verrouillage : les options figées.
 - **Trois dates (décision de Morgan du 10/12/2026, réglables dans `parametres`)** : paiement de l'emplacement (99 € HT, sur devis, par virement) **à partir du 1er janvier 2027**, c'est ce paiement qui confirme la place ; **options et stand définitif figés le 15 mars 2027**, facture d'options juste après ; **fiche modifiable par l'exposant jusqu'au 31 mars 2027 inclus**, ensuite lecture seule pour lui, **sauf les demandes** (FLORE et le comité en écriture modifient toujours). Pas d'envoi ni de validation du dossier : il se remplit au fur et à mesure.
-- **Espaces** : `jardin` (Jardin des Saveurs, hall A, on mange sur place, 100 % sans gluten et sans lactose), `boutique` (Boutique Flore, hall B, vente à emporter, sans gluten et/ou sans lactose), `foodtruck` (100 % sans gluten et sans lactose), `cocon` (espace bien-être, interventions).
+- **Espaces** : `jardin` (Jardin des Saveurs, hall A, on mange sur place, entièrement sans gluten et sans lactose), `boutique` (Boutique Flore, hall B, vente à emporter, sans gluten et/ou sans lactose), `cocon` (espace bien-être, interventions). `foodtruck` reste en base, sans usage en 2027.
 - **Remboursement** (texte des CGV, aucune logique dans l'outil) : faute de l'exposant (fausse déclaration, pièces non fournies, manquement le jour J), aucun remboursement. Refus par FLORE sans faute de l'exposant : ticket remboursé, hors options déjà engagées.
 
 ---
@@ -111,7 +114,7 @@ Projet Supabase sur l'**offre Pro**, région **Europe (Paris, eu-west-3)**. Noms
 - `id` (uuid), `slug` (text, unique, même identifiant que le tableau de bord de Claude, par exemple `wibon-eada2`).
 - Accès : `emails_acces` (text[], 1 à 3 adresses en minuscules, index GIN). Une même adresse ne peut appartenir qu'à un seul exposant (contrainte vérifiée par trigger).
 - Identité : `nom_affiche`, `raison_sociale`, `statut_juridique`, `siret`, `tva_intra`, `responsable`, `email` (adresse de contact principale), `telephone`, `adresse_facturation`, `ville`.
-- Stand : `espace` (`jardin` | `boutique` | `foodtruck` | `cocon` | null), `numero_emplacement` (text, attribué par FLORE, visible par l'exposant seulement une fois rempli).
+- Stand : `espace` (`jardin` | `boutique` | `cocon` | null ; `foodtruck` admis en base mais plus proposé en 2027), `numero_emplacement` (text, attribué par FLORE, visible par l'exposant seulement une fois rempli).
 - Suivi FLORE : `etape` (`appele` | `devis_envoye` | `signe` | `paye` | `fiche_recue` | `conforme` | `refuse` | `desiste`), `facture_ticket` (`a_faire` | `envoyee` | `payee`), `facture_options` (`a_faire` | `envoyee` | `payee`), `couleur_conformite` (`vert` | `orange` | `rouge` | null, calculée, section 8), `membre_comite` (email), `note_interne` (jamais visible par l'exposant), `derniere_connexion` (timestamptz).
 - Communication : `texte_court` (max 300), `texte_long` (max 800), `instagram`, `site`, `facebook`.
 - Logistique : `equipe` (jsonb, liste de 2 à 4 `{prenom, nom}`), `vehicules` (jsonb, liste de 1 ou 2 `{type, plaque}`), `materiel_apporte` (text), `arrivee` (`vendredi_14_18` | `samedi_7_9`), `heure_arrivee_precise` (text), `tel_jour_j`.
@@ -166,12 +169,12 @@ Français, vouvoiement, ton chaleureux et simple. **Aucun emoji, aucun tiret lon
 
 0. **Connexion** : « Votre espace exposant FLORE ». Champ e-mail, bouton « Recevoir mon code », puis champ code à 6 chiffres. Lien « Je n'ai pas reçu le code » (renvoi après 60 secondes, et rappel de regarder les indésirables).
 1. **Accueil** : « Bonjour <prénom>, voici votre espace FLORE ». Barre de progression : réservation, communication, produits, documents, logistique. En haut, ce qui reste à faire avec la date limite (« Il vous reste 2 éléments avant le 15 mars »).
-2. **Mon stand** : son espace et le format (3 × 2 m + bande arrière de 1 m). Les options du catalogue avec leur prix et la quantité. Le total estimé HT et TTC (ticket + options). L'état des factures. Message : « Les options sont facturées après le 15 mars. Vous pouvez les modifier jusque-là. »
-3. **Ma communication** : nom affiché, texte court (300 caractères, compteur), texte long (800), Instagram, site. Envoi du logo et de **4 photos au maximum**. Aperçu de la carte telle qu'elle apparaîtra sur le site.
-4. **Mes produits** : liste de produits (ajouter, modifier, supprimer), et pour chacun les cases sans gluten, sans lactose, vegan, la provenance, les allergènes (14 cases), « à conserver au froid ». Question unique pour le stand : atelier partagé. Envoi des photos d'étiquettes et d'une photo de présentoir. Case de **déclaration sur l'honneur** (texte section 9), obligatoire pour passer l'étape.
+2. **Mon stand** : son espace et le format, avec un schéma coté vu de dessus : 3 m de large × 2 m de profondeur ; au Jardin des Saveurs, plus la bande de préparation de 1 × 3 m à l'arrière (emprise 3 × 3 m, vendu 3 × 2 m). Ce qui est fourni et ce qui ne l'est pas. Les options du catalogue en petite boutique (cartes avec quantité) et un panier toujours visible : emplacement, options, total estimé HT et TTC ; une option sans prix affiche « Prix à confirmer » et sort du total. L'état des factures. Message : « Les options sont facturées après le 15 mars. Vous pouvez les modifier jusque-là. »
+3. **Ma communication** : nom affiché (aperçu du panneau en direct, case obligatoire « J'ai vérifié l'orthographe exacte de mon nom affiché »), un seul texte de présentation (800 caractères, compteur ; la version courte `texte_court` en est tirée automatiquement), Instagram, site. Envoi du logo et de **4 photos au maximum**. Aperçu de la carte telle qu'elle apparaîtra sur le site.
+4. **Mes produits** : liste de produits (ajouter, modifier, supprimer), et pour chacun les cases sans gluten, sans lactose, vegan, la provenance, les allergènes (14 cases), « à conserver au froid ». Question unique pour le stand : atelier partagé. Envoi des photos d'étiquettes et d'une photo de présentoir. Case de **déclaration sur l'honneur** (texte section 9), obligatoire pour passer l'étape. Quand la charte alimentaire est à signer dans Mes engagements, la signature la remplace (plus de case en double).
    - Alerte bloquante : un produit annoncé sans gluten avec un atelier partagé, sans analyse ni certification, n'est pas accepté. Afficher : « Avec un atelier partagé, ce produit ne peut pas être annoncé sans gluten, sauf analyse ou certification. »
-   - Alerte : au Jardin des Saveurs et en food truck, chaque produit doit être sans gluten **et** sans lactose.
-5. **Mes documents** : assurance responsabilité civile valable le 17 avril 2027, Kbis de moins de 6 mois, et selon les cas une attestation d'hygiène (Jardin et food truck) ou une certification. État de chaque pièce : reçue, validée, à refaire (avec le commentaire FLORE).
+   - Alerte : au Jardin des Saveurs, chaque produit doit être sans gluten **et** sans lactose.
+5. **Mes documents** : assurance responsabilité civile valable le 17 avril 2027, Kbis de moins de 6 mois, et selon les cas une attestation d'hygiène (Jardin des Saveurs, dégustation ou fait maison) ou une certification. Jamais de pièce d'identité. Au téléphone, un bouton « Prendre en photo » s'ajoute à « Choisir un fichier ». État de chaque pièce : reçue, validée, à refaire (avec le commentaire FLORE).
 6. **Ma logistique** : équipe (2 à 4 personnes, pour les badges), véhicule et plaque, matériel apporté, créneau d'arrivée (vendredi 16 avril 14h-18h ou samedi 17 avril 7h-9h), téléphone joignable le jour J.
 7. **Mes demandes** : bouton « Poser une question ou faire une demande », liste avec statut et réponse. Toujours ouvert, même après le verrouillage.
 8. **Infos pratiques** : règles (section 9), horaires, CGV (lien), contact par e-mail. **Aucun numéro de téléphone de FLORE affiché.**
@@ -191,7 +194,7 @@ Après le 15 mars : la page Mon stand (options et questions du stand) passe en l
 ## 8. La conformité : calcul de la couleur
 
 Calculée à chaque enregistrement (fonction ou trigger), stockée dans `exposants.couleur_conformite` :
-- **rouge** : espace `jardin` ou `foodtruck` (cuisine sur place) ;
+- **rouge** : espace `jardin` (cuisine sur place ; `foodtruck` aussi en base, sans usage en 2027) ;
 - sinon **orange** : au moins un produit `fait_maison`, ou `atelier_partage` = vrai, ou au moins un produit `frais` ;
 - sinon **vert** : produits certifiés ou emballés avec la mention, rien au frais, atelier non partagé ;
 - null tant qu'aucun produit n'est déclaré.
@@ -209,7 +212,7 @@ Usage pour le comité : vert = vérification rapide (étiquettes) ; orange = ét
 1. Ce qui est annoncé sans gluten l'est vraiment : jamais de mention « peut contenir des traces de gluten ».
 2. Un produit présenté déballé (sous cloche ou vitrine fermée, servi à la pince) est sans gluten et sans lactose. Sinon, il reste emballé.
 3. Chaque produit affiche ses mentions (sans gluten, sans lactose) et ses allergènes.
-4. Au Jardin des Saveurs et en food truck, tout est sans gluten et sans lactose, avec un plan de travail et une friteuse dédiés.
+4. Au Jardin des Saveurs, tout est sans gluten et sans lactose, avec un plan de travail et une friteuse dédiés.
 5. Produits frais : votre propre froid (ou l'option vitrine), thermomètre visible, 4 °C maximum.
 6. Une pince par produit, mains lavées ou gel avant de servir.
 7. Contrôle le jour J entre 9h et 11h : un produit non déclaré ne se vend pas. Une erreur se corrige, une tromperie entraîne l'exclusion.
@@ -217,7 +220,7 @@ Usage pour le comité : vert = vérification rapide (étiquettes) ; orange = ét
 9. Pas de vente de boissons sur les stands (réservée à la buvette de l'association).
 10. Présence de 11h à 22h, sans démontage avant la fermeture.
 
-Ne jamais écrire que tout le festival est « 100 % sans gluten et sans lactose » : seuls le Jardin des Saveurs et les food trucks le sont. On écrit « sans lactose », jamais « sans lait ». On parle de « demande d'inscription », jamais de « candidature ».
+Ne jamais écrire que tout le festival est « 100 % sans gluten et sans lactose » : seul le Jardin des Saveurs l'est (avec les bars). On écrit « sans lactose », jamais « sans lait ». On parle de « demande d'inscription », jamais de « candidature ».
 
 ---
 
@@ -341,7 +344,7 @@ Reprend le fonctionnement de l'ancien artefact « FLORE Exposants » de Morgan, 
   - `acces_ouvert` (bool, **faux par défaut**, décision de Morgan) : l'accès s'ouvre fiche par fiche. Accès fermé : pas de création de compte, pas de fiche, pas de fichiers. Ouvrir l'accès exige au moins une adresse dans `emails_acces` (0 à 3 adresses). Créer un exposant prêt à se connecter = insert avec `emails_acces` **et** `acces_ouvert = true`.
   - `categorie_offre` (onglet Offre) et `activite` (une phrase).
 - `relances` : `exposant_id`, `motif` (`sans_nouvelles` | `pieces_manquantes` | `ticket_non_paye` | `invitation` | `autre`), `objet`, `groupee`, `par` (rempli automatiquement : e-mail de l'admin ou `claude`), `le`. Lecture et ajout par l'équipe (admin et comité), suppression par un admin.
-- `parametres` : `capacite_jardin`, `capacite_boutique`, `capacite_foodtruck`, `capacite_cocon` (vide : à définir).
+- `parametres` : `capacite_jardin`, `capacite_boutique`, `capacite_foodtruck` (sans usage en 2027), `capacite_cocon` (vide : à définir).
 - `vue_suivi` : colonnes ajoutées `acces_ouvert`, `email`, `telephone`, `categorie_offre`, `derniere_relance`, `nb_relances`, `type_contact`.
 
 ### Accueil : une grille

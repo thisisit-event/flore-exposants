@@ -1,4 +1,6 @@
-// FLORE 2027 · Espace exposant · Documents à signer (rubrique « À signer », adresses #/signer et #/signer/<code>)
+// FLORE 2027 · Espace exposant · Documents à signer, en tête de « Mes engagements » (#/engagements et #/engagements/<code> ;
+// les anciennes adresses #/signer et #/signer/<code> y mènent). Une seule façon de s'engager sur chaque point :
+// la CGV signée vaut acceptation des CGV, la charte alimentaire signée vaut déclaration sur l'honneur (trigger en base).
 // L'exposant lit le document (texte ou PDF), coche « J'ai lu et j'accepte », signe au doigt ou à la souris, puis « Signer ».
 // La base (migration signatures_documents) vérifie la version et l'empreinte SHA-256 lues, garde la signature inaltérable.
 // Après la signature : « Signé le … par … » et le PDF signé, généré dans le navigateur (assets/signature-pdf.js).
@@ -25,6 +27,10 @@ window.FLORE_SIGNATURES = (function () {
   function precedente(doc) { return D.signatures.filter(function (s) { return s.document_id === doc.id && s.version < doc.version; })[0] || null; }
   function aSigner() { return D ? documents().filter(function (d) { return !signatureDe(d); }) : []; }
   function nbASigner() { return aSigner().length; }
+  // Un document actif de ce code (cgv, charte_alimentaire…) ?
+  function actif(code) { return !!(D && D.documents.some(function (d) { return d.code === code; })); }
+  // Documents obligatoires, signés ou non (pour l'avancement de « Mes engagements »)
+  function obligatoires() { return D ? documents().filter(function (d) { return d.obligatoire; }).map(function (d) { return { code: d.code, titre: d.titre, signe: !!signatureDe(d) }; }) : []; }
 
   // ------------------------------------------------------------------ Dates
   function jourHeure(iso) {
@@ -98,42 +104,29 @@ window.FLORE_SIGNATURES = (function () {
     bouton.disabled = false; bouton.textContent = texte;
   }
 
-  // ------------------------------------------------------------------ Accueil : la carte « À signer »
-  function carteAccueil() {
-    if (!D) return null;
-    var liste = aSigner(), h = K.h;
-    if (!liste.length) return null;
-    return h('section', { class: 'carte sig-accueil', 'aria-labelledby': 't-sig-accueil' },
-      h('h2', { id: 't-sig-accueil' }, 'À signer', h('span', { class: 'sig-nb', text: String(liste.length) })),
-      h('ul', { class: 'etapes' }, liste.map(function (d) {
-        return h('li', null, h('a', { href: '#/signer/' + d.code }, h('span', { text: d.titre }),
-          K.pastille(d.obligatoire ? 'alerte' : 'neutre', d.obligatoire ? 'Obligatoire' : 'Facultatif')));
-      })),
-      h('div', { class: 'actions' }, h('a', { class: 'bouton bouton-principal', href: '#/signer/' + liste[0].code, text: liste.length > 1 ? 'Lire et signer le premier' : 'Lire et signer' })));
-  }
+  // ------------------------------------------------------------------ Dans « Mes engagements » : les documents à signer, en tête
+  function codeDemande() { var m = location.hash.match(/^#\/(?:engagements|signer)\/([a-z0-9_]+)/); return m ? m[1] : null; }
 
-  // ------------------------------------------------------------------ Page « À signer »
-  function codeDemande() { var m = location.hash.match(/^#\/signer\/([a-z0-9_]+)/); return m ? m[1] : null; }
-
-  function page() {
+  function blocs() {
     var h = K.h, docs = documents();
-    if (!D) {
-      return h('div', { class: 'pile' }, K.entetePage('Documents', 'À signer'),
-        K.carte(null, h('p', { class: 'discret', text: 'Les documents à signer ne peuvent pas être affichés pour le moment. Réessayez dans un instant.' })));
-    }
+    if (!D) return null;
+    if (!docs.length && !D.signatures.length) return null;
     var code = codeDemande();
     var choisi = docs.find(function (d) { return d.code === code; }) || aSigner()[0] || docs[0] || null;
     var reste = aSigner().length;
     var intro = !docs.length ? 'Aucun document à signer pour le moment.'
-      : reste ? 'Lisez le document, cochez « J\'ai lu et j\'accepte », signez dans le cadre, puis « Signer ».'
+      : reste ? 'Lisez le document, cochez « J\'ai lu et j\'accepte », signez dans le cadre, puis « Signer ». Signer reste possible à toute date.'
       : 'Tous vos documents sont signés. Vous pouvez télécharger chaque document signé.';
+    if (code && choisi) setTimeout(function () { var el = document.getElementById('t-sig-doc'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); }, 40);
 
-    var liste = docs.length > 1 ? K.carte('Vos documents', h('ul', { class: 'etapes sig-liste' }, docs.map(function (d) {
-      var s = signatureDe(d);
-      return h('li', null, h('a', { href: '#/signer/' + d.code, 'aria-current': choisi && d.id === choisi.id ? 'true' : null },
-        h('span', { class: 'sig-liste-titre' }, h('span', { text: d.titre }), h('small', { class: 'discret', text: d.obligatoire ? 'Obligatoire' : 'Facultatif' })),
-        s ? K.pastille('ok', 'Signé le ' + jourCourt(s.signe_le)) : K.pastille('alerte', 'À signer')));
-    }))) : null;
+    var liste = K.carte('Vos documents à signer', [
+      h('p', { class: 'discret', text: intro }),
+      docs.length > 1 ? h('ul', { class: 'etapes sig-liste' }, docs.map(function (d) {
+        var s = signatureDe(d);
+        return h('li', null, h('a', { href: '#/engagements/' + d.code, 'aria-current': choisi && d.id === choisi.id ? 'true' : null },
+          h('span', { class: 'sig-liste-titre' }, h('span', { text: d.titre }), h('small', { class: 'discret', text: d.obligatoire ? 'Obligatoire' : 'Facultatif' })),
+          s ? K.pastille('ok', 'Signé le ' + jourCourt(s.signe_le)) : K.pastille('alerte', 'À signer')));
+      })) : null]);
 
     // Signatures de documents retirés ou de versions précédentes
     var actifs = {}; docs.forEach(function (d) { actifs[d.id] = d; });
@@ -146,11 +139,7 @@ window.FLORE_SIGNATURES = (function () {
       })),
       h('p', { class: 'discret', text: 'Une signature est définitive : elle reste dans votre historique, même quand le document change.' })]) : null;
 
-    return h('div', { class: 'pile' },
-      K.entetePage('Documents', 'À signer', intro),
-      liste,
-      choisi ? detail(choisi) : null,
-      historique);
+    return h('div', { class: 'pile sig-zone' }, liste, choisi ? detail(choisi) : null, historique);
   }
 
   function detail(doc) {
@@ -187,7 +176,7 @@ window.FLORE_SIGNATURES = (function () {
     var h = K.h;
     var img = h('img', { class: 'sig-image', alt: 'Signature de ' + s.signataire_nom });
     urlImage(s.signature_chemin).then(function (u) { img.src = u; }).catch(function () { img.replaceWith(h('span', { class: 'discret', text: 'Image de la signature indisponible.' })); });
-    var b = h('button', { type: 'button', class: 'bouton bouton-principal', text: 'Télécharger le document signé' });
+    var b = h('button', { type: 'button', class: 'bouton bouton-secondaire sig-telecharger', text: 'Télécharger le document signé' });
     b.addEventListener('click', function () { telechargerPdf(s, doc, b); });
     return h('div', { class: 'sig-signe' },
       h('div', { class: 'message message-ok', role: 'status', text: signePar(s) }),
@@ -215,7 +204,7 @@ window.FLORE_SIGNATURES = (function () {
         etatPad.textContent = m.image ? 'Signature tracée.' : 'Signez au doigt ou à la souris dans le cadre.';
       });
     }, 0);
-    var bouton = h('button', { type: 'button', class: 'bouton bouton-principal', text: 'Signer' });
+    var bouton = h('button', { type: 'button', class: 'bouton bouton-signer', text: 'Signer' });
     bouton.addEventListener('click', function () { signer(doc, m, bouton, msg, cleFonction); });
     return h('div', { class: 'sig-form' },
       h('label', { class: 'case sig-accepte' },
@@ -259,6 +248,7 @@ window.FLORE_SIGNATURES = (function () {
       await K.api.signer({ document_id: doc.id, version: doc.version, empreinte: emp, nom: m.nom.trim(), fonction: (m.fonction || '').trim() || null, chemin: chemin, accepte: true });
       ecrire(cleFonction, (m.fonction || '').trim());
       await charger();
+      if (K.rechargerFiche) await K.rechargerFiche();
       K.toast('Document signé');
       K.afficher(true);
     } catch (er) {
@@ -267,5 +257,5 @@ window.FLORE_SIGNATURES = (function () {
     }
   }
 
-  return { brancher: brancher, charger: charger, disponible: disponible, nbASigner: nbASigner, carteAccueil: carteAccueil, page: page };
+  return { brancher: brancher, charger: charger, disponible: disponible, nbASigner: nbASigner, actif: actif, obligatoires: obligatoires, blocs: blocs };
 })();
