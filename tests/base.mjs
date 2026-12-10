@@ -312,5 +312,30 @@ vrai((await erreur('admin@test.fr', () => q(`insert into public.exposants (slug,
 const vt = (await comme('admin@test.fr', () => q(`select type_contact from public.vue_suivi where slug='partenaire-s'`)))[0];
 vrai(vt && vt.type_contact === 'partenaire', 'vue_suivi : type de contact');
 
+
+console.log('\n17. Vue exposant pour l\'équipe');
+const [FA] = await q(`select id from public.exposants where slug='test-a'`);
+const [FP] = await q(`select id from public.exposants where slug='prospect-p'`);
+let va = (await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f;
+let vadm = (await comme('admin@test.fr', () => q(`select public.admin_espace_lire($1) f`, [FA.id])))[0].f;
+vrai(vadm && vadm.exposant.slug === 'test-a', 'l\'admin lit la fiche de A comme A la voit');
+vrai(JSON.stringify(Object.keys(vadm).sort()) === JSON.stringify(Object.keys(va).sort()), 'même structure que la fiche vue par l\'exposant');
+vrai(!('note_interne' in vadm.exposant) && !('etape' in vadm.exposant), 'champs internes absents, comme côté exposant');
+vrai((await comme('comite@test.fr', () => q(`select public.admin_espace_lire($1) f`, [FA.id])))[0].f !== null, 'le comité lit aussi la fiche');
+vrai((await comme('admin@test.fr', () => q(`select public.admin_espace_lire($1) f`, [FP.id])))[0].f.exposant.slug === 'prospect-p', 'l\'admin lit aussi une fiche à l\'accès fermé');
+vrai((await erreur('a@test.fr', () => q(`select public.admin_espace_lire($1)`, [FP.id]))) !== null, 'un exposant ne lit pas la fiche d\'un autre');
+vrai((await erreur(null, () => q(`select public.admin_espace_lire($1)`, [FA.id]))) !== null, 'anon ne lit aucune fiche');
+vrai((await q(`select has_function_privilege('anon', 'public.admin_espace_lire(uuid)', 'execute') p`))[0].p === false, 'anon n\'a même pas le droit d\'appeler admin_espace_lire');
+vrai((await erreur('a@test.fr', () => q(`select prive.fiche_json($1)`, [FA.id]))) !== null, 'la fonction interne n\'est pas appelable par un compte connecté');
+vrai((await erreur(null, () => q(`select prive.fiche_json($1)`, [FA.id]))) !== null, 'ni par anon');
+const [cx] = await q(`select derniere_connexion from public.exposants where slug='test-a'`);
+await q(`update public.exposants set derniere_connexion = now() - interval '1 hour' where slug='test-a'`);
+await comme('admin@test.fr', () => q(`select public.admin_espace_lire($1)`, [FA.id]));
+const [cx2] = await q(`select derniere_connexion < now() - interval '30 minutes' as ancienne from public.exposants where slug='test-a'`);
+vrai(cx2.ancienne === true, 'la consultation par l\'équipe ne compte pas comme une connexion de l\'exposant');
+await comme('a@test.fr', () => q(`select public.espace_lire()`));
+const [cx3] = await q(`select derniere_connexion > now() - interval '1 minute' as recente from public.exposants where slug='test-a'`);
+vrai(cx3.recente === true, 'la connexion de l\'exposant reste notée');
+
 console.log(`\nRésultat : ${ok} OK, ${ko} échec(s)`);
 process.exit(ko ? 1 : 0);
