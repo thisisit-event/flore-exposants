@@ -864,7 +864,7 @@ console.log('\nCompta : notes de frais');
   let st = (await q(`select statut, signe_le from public.notes_de_frais where id = $1`, [n1.id]))[0];
   vrai(st.statut === 'signee' && st.signe_le !== null, 'étape signée : date de signature posée');
   { const e = await erreur(W, () => q(`update public.notes_de_frais set total_ttc = 20, part_flore = 20 where id = $1`, [n1.id])); vrai(!!e && e.includes('signée'), 'note signée : montants figés'); }
-  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set note = 'Vu', pennylane_exporte_le = now() where id = $1`, [n1.id]))), 'note signée : note interne et export Pennylane restent modifiables');
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set note = 'Vu' where id = $1`, [n1.id]))), 'note signée : la note interne reste modifiable');
   await comme(W, () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [n1.id]));
   st = (await q(`select statut, signe_le from public.notes_de_frais where id = $1`, [n1.id]))[0];
   vrai(st.statut === 'brouillon' && st.signe_le === null, 'retour en brouillon : dates d\'étape effacées');
@@ -872,10 +872,10 @@ console.log('\nCompta : notes de frais');
   st = (await q(`select signe_le, valide_le, paye_le, reference_virement from public.notes_de_frais where id = $1`, [n1.id]))[0];
   vrai(st.signe_le && st.valide_le && st.paye_le && st.reference_virement === 'NDF-2026-001', 'étape payée : dates posées, référence nettoyée');
   vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [n1.id]))), 'note payée : pas de retour en brouillon sans l\'admin');
-  vrai((await comme(W, () => q(`delete from public.notes_de_frais where id = $1 returning id`, [n1.id]))).length === 0, 'note payée : non supprimable en écriture compta');
+  { const e = await erreur(W, () => q(`delete from public.notes_de_frais where id = $1 returning id`, [n1.id])); vrai(!!e && e.includes('seule une note au brouillon se supprime'), 'note payée : non supprimable en écriture compta (message clair)'); }
   const imp = (await comme(W, () => q(`insert into public.notes_de_frais (numero, origine, statut, paye_le, total_ttc, part_flore, part_asso) values ('NDF-2025-004', 'importee', 'payee', '2025-12-01', 5, 0, 5) returning id`)))[0];
   vrai(!(await erreur(W, () => q(`update public.notes_de_frais set total_ttc = 6, part_asso = 6 where id = $1`, [imp.id]))), 'note importée : montants encore corrigeables');
-  vrai(!(await erreur('admin@test.fr', () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [n1.id]))), 'admin : rouvre une note payée');
+  { const e = await erreur('admin@test.fr', () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [n1.id])); vrai(!!e && e.includes('ne repasse plus en brouillon'), 'admin : une note payée ne repasse plus en brouillon (verrou du 11/12)'); }
 
   // Lecture seule
   vrai((await comme(R, () => q(`select numero from public.notes_de_frais`))).length >= 3, 'lecture seule : lit le registre');
@@ -905,6 +905,105 @@ console.log('\nCompta : notes de frais');
   vrai(jr.length >= 5 && jr.every(j => !('lignes' in j.details) && !('total_ttc' in j.details) && !JSON.stringify(j.details).includes('Fournisseur exemple')), 'journal : numéro, étape et champs modifiés, jamais les montants ni les lignes');
   vrai((await comme(W, () => q(`select id from public.journal where section = 'notes_de_frais'`))).length === 0, 'journal des notes : lu par l\'admin complet seulement');
   vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'notes_de_frais'`))[0].n === 1, 'temps réel : notes_de_frais publié');
+
+  // --- Verrou (migration ndf_verrou) : suppression au brouillon seulement, justificatifs ajoutables après la signature
+  console.log('\nCompta : verrou des notes de frais');
+  const A_ = 'admin@test.fr';
+  const ligne = '[{"date":"2026-12-01","four":"Fournisseur fictif","motif":"Exemple","projet":"FLORE","cat":"Autre","ttc":12}]';
+  const nouv = async (numero) => (await ins(W, [numero, ligne, 12, 12, 0, null]))[0].id;
+  const fichier = async (id, nom) => { const c = `ndf/${id}/${nom}`; await comme(W, () => q(`insert into storage.objects (bucket_id, name) values ('compta', $1)`, [c])); return c; };
+  const js = (...chemins) => JSON.stringify(chemins.map((c, k) => ({ code: 'J' + (k + 1), titre: 'Pièce fictive ' + (k + 1), chemin: c, type_mime: c.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg' })));
+  const setJ = (who, id, liste) => erreur(who, () => q(`update public.notes_de_frais set justificatifs = $1 where id = $2`, [liste, id]));
+  const statut = async id => (await q(`select statut from public.notes_de_frais where id = $1`, [id]))[0];
+  const existe = async id => (await q(`select count(*)::int n from public.notes_de_frais where id = $1`, [id]))[0].n === 1;
+
+  vrai((await q(`select count(*)::int n from pg_trigger where tgname = 'notes_de_frais_suppression' and tgrelid = 'public.notes_de_frais'::regclass`))[0].n === 1, 'verrou : trigger avant suppression en place');
+  for (const f of ['droits.ndf_avant_suppression()', 'droits.ndf_fichier_fige(text, boolean)'])
+    vrai((await q(`select has_function_privilege('anon', '${f}', 'execute') p`))[0].p === false, `verrou : anon n'exécute pas ${f}`);
+  vrai((await q(`select count(*)::int n from pg_policies where policyname in ('notes_de_frais_suppr', 'flore_compta_modif', 'flore_compta_suppr') and roles = '{authenticated}'`))[0].n === 3, 'verrou : règles de suppression et de fichiers réservées aux comptes connectés');
+
+  // Brouillon : supprimable (écriture compta et admin), fichiers compris
+  const b1 = await nouv('NDF-2026-041'); const fb1 = await fichier(b1, 'ticket.jpg');
+  vrai(!(await setJ(W, b1, js(fb1))), 'brouillon : justificatif joint');
+  vrai(!(await setJ(W, b1, '[]')), 'brouillon : justificatif retiré de la liste');
+  vrai((await comme(W, () => q(`delete from storage.objects where name = $1 returning id`, [fb1]))).length === 1, 'brouillon : fichier supprimable');
+  vrai((await comme(A_, () => q(`delete from public.notes_de_frais where id = $1 returning id`, [b1]))).length === 1, 'admin : supprime un brouillon');
+
+  // Validée : ni supprimable (admin, clé secrète), ni justificatif retiré ; corrigeable par le retour en brouillon
+  const v1 = await nouv('NDF-2026-042'); const fv1 = await fichier(v1, 'facture.pdf');
+  await setJ(W, v1, js(fv1));
+  await comme(W, () => q(`update public.notes_de_frais set statut = 'validee' where id = $1`, [v1]));
+  for (const [who, lib] of [[W, 'écriture compta'], [A_, 'admin complet']]) {
+    const e = await erreur(who, () => q(`delete from public.notes_de_frais where id = $1`, [v1]));
+    vrai(!!e && e.includes('seule une note au brouillon se supprime'), `validée : suppression refusée (${lib}), message clair`);
+  }
+  { let e = null; try { await q(`delete from public.notes_de_frais where id = $1`, [v1]); } catch (x) { e = x.message; } vrai(!!e && await existe(v1), 'validée : suppression refusée même avec la clé secrète'); }
+  vrai((await comme(W, () => q(`delete from public.notes_de_frais where statut <> 'brouillon' returning id`).catch(() => []))).length === 0 && await existe(v1), 'validée : une suppression groupée ne l\'emporte pas');
+  const fv2 = await fichier(v1, 'photo-telephone.jpg');
+  vrai(!(await setJ(W, v1, js(fv1, fv2))), 'validée : un justificatif s\'ajoute (J2)');
+  { const e = await setJ(W, v1, js(fv2)); vrai(!!e && e.includes('ne se retire pas'), 'validée : un justificatif ne se retire pas'); }
+  vrai(!!(await setJ(W, v1, js(fv2, fv1))), 'validée : les justificatifs ne changent pas de place');
+  vrai(!!(await setJ(A_, v1, js(fv1))), 'validée : l\'admin ne retire pas non plus un justificatif');
+  vrai((await comme(W, () => q(`delete from storage.objects where name = $1 returning id`, [fv1]))).length === 0, 'validée : le fichier d\'un justificatif ne se supprime pas');
+  vrai((await comme(W, () => q(`update storage.objects set owner = null where name = $1 returning id`, [fv2]))).length === 0, 'validée : le fichier d\'un justificatif ne se remplace pas');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set total_ttc = 99, part_flore = 99 where id = $1`, [v1]))), 'validée : les montants restent figés');
+  // Correction : brouillon, puis suppression
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set statut = 'brouillon', pdf_chemin = null where id = $1`, [v1]))), 'validée pas encore payée : repasse en brouillon');
+  vrai((await comme(W, () => q(`delete from public.notes_de_frais where id = $1 returning id`, [v1]))).length === 1, 'validée corrigée : supprimable une fois au brouillon');
+
+  // Payée : verrouillée pour tout le monde, justificatifs ajoutables
+  const p1 = await nouv('NDF-2026-043'); const fp1 = await fichier(p1, 'facture.pdf');
+  await setJ(W, p1, js(fp1));
+  await comme(W, () => q(`update public.notes_de_frais set statut = 'validee', pdf_chemin = $2 where id = $1`, [p1, `ndf/${p1}/note.pdf`]));
+  await fichier(p1, 'note.pdf'); await fichier(p1, 'signature-demandeur.png');
+  await comme(W, () => q(`update public.notes_de_frais set statut = 'payee', paye_le = '2026-12-09', reference_virement = 'NDF-2026-043' where id = $1`, [p1]));
+  const fp2 = await fichier(p1, 'ticket-ajoute-apres-paiement.jpg');
+  vrai(!(await setJ(W, p1, js(fp1, fp2))), 'payée : un justificatif s\'ajoute après le paiement');
+  vrai(JSON.parse(JSON.stringify((await q(`select justificatifs from public.notes_de_frais where id = $1`, [p1]))[0].justificatifs)).length === 2, 'payée : J2 enregistré');
+  vrai(!!(await setJ(A_, p1, js(fp1))), 'payée : un justificatif ne se retire pas (admin compris)');
+  for (const [sql, lib] of [
+    [`update public.notes_de_frais set total_ttc = 50, part_flore = 50 where id = $1`, 'montants'],
+    [`update public.notes_de_frais set signe_le = '2026-01-01' where id = $1`, 'date de signature'],
+    [`update public.notes_de_frais set paye_le = '2026-01-01' where id = $1`, 'date de paiement'],
+    [`update public.notes_de_frais set pdf_chemin = null where id = $1`, 'PDF de la note'],
+    [`update public.notes_de_frais set origine = 'importee' where id = $1`, 'origine']]) {
+    vrai(!!(await erreur(A_, () => q(sql, [p1]))), `payée : changement refusé à l'admin (${lib})`);
+  }
+  vrai(!!(await erreur(A_, () => q(`update public.notes_de_frais set statut = 'validee' where id = $1`, [p1]))), 'payée : ne revient pas à « validée » (admin)');
+  { let e = null; try { await q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [p1]); } catch (x) { e = x.message; } vrai(!!e && e.includes('ne repasse plus en brouillon'), 'payée : ne repasse pas en brouillon, même avec la clé secrète'); }
+  { const e = await erreur(A_, () => q(`delete from public.notes_de_frais where id = $1`, [p1])); vrai(!!e && e.includes('reste au registre'), 'payée : suppression refusée à l\'admin complet'); }
+  vrai((await comme(W, () => q(`delete from storage.objects where name = any($1) returning id`, [[fp1, fp2, `ndf/${p1}/note.pdf`, `ndf/${p1}/signature-demandeur.png`]]))).length === 0, 'payée : ni justificatifs, ni PDF, ni signature supprimables');
+  const orphelin = await fichier(p1, 'envoi-interrompu.jpg');
+  vrai((await comme(W, () => q(`delete from storage.objects where name = $1 returning id`, [orphelin]))).length === 1, 'payée : un fichier hors de la note (envoi interrompu) se nettoie');
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set note = 'Vu', pennylane_exporte_le = now() where id = $1`, [p1]))), 'payée : export Pennylane noté, note interne modifiable');
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set statut = 'archivee' where id = $1`, [p1]))) && (await statut(p1)).statut === 'archivee', 'payée : archivée');
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set statut = 'payee' where id = $1`, [p1]))), 'archivée : peut revenir à « payée »');
+  vrai(!!(await erreur(A_, () => q(`update public.notes_de_frais set pennylane_exporte_le = null where id = $1`, [p1]))), 'exportée : l\'export reste noté');
+
+  // Exportée avant paiement : plus de retour en brouillon ni de suppression
+  const x1 = await nouv('NDF-2026-044');
+  vrai(!!(await erreur(W, () => q(`update public.notes_de_frais set pennylane_exporte_le = now() where id = $1`, [x1]))), 'brouillon : pas d\'export Pennylane');
+  await comme(W, () => q(`update public.notes_de_frais set statut = 'validee' where id = $1`, [x1]));
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set pennylane_exporte_le = now() where id = $1`, [x1]))), 'validée : export Pennylane accepté');
+  { const e = await erreur(A_, () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [x1])); vrai(!!e && e.includes('exportée vers Pennylane ne repasse plus en brouillon'), 'exportée : ne repasse plus en brouillon (admin)'); }
+  vrai(!!(await erreur(A_, () => q(`delete from public.notes_de_frais where id = $1`, [x1]))) && await existe(x1), 'exportée : suppression refusée');
+  vrai(!!(await erreur(A_, () => q(`update public.notes_de_frais set total_ttc = 1, part_flore = 1 where id = $1`, [x1]))), 'exportée : montants figés pour l\'admin');
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set statut = 'payee' where id = $1`, [x1]))), 'exportée : se marque payée ensuite');
+
+  // Note importée payée : contenu corrigeable, mais ni brouillon ni suppression
+  const i1 = (await comme(W, () => q(`insert into public.notes_de_frais (numero, origine, statut, paye_le, total_ttc, part_flore, part_asso) values ('NDF-2025-008', 'importee', 'payee', '2025-12-01', 5, 0, 5) returning id`)))[0].id;
+  vrai(!(await erreur(W, () => q(`update public.notes_de_frais set total_ttc = 7, part_asso = 7 where id = $1`, [i1]))), 'importée payée : montants corrigeables');
+  vrai(!!(await erreur(A_, () => q(`update public.notes_de_frais set statut = 'brouillon' where id = $1`, [i1]))), 'importée payée : pas de retour en brouillon');
+  vrai(!!(await erreur(A_, () => q(`delete from public.notes_de_frais where id = $1`, [i1]))), 'importée payée : suppression refusée');
+  const fi1 = await fichier(i1, 'ancien-ticket.png');
+  vrai(!(await setJ(W, i1, JSON.stringify([{ code: 'J1', titre: 'Ticket', chemin: fi1, type_mime: 'image/png' }]))), 'importée payée : un justificatif s\'ajoute');
+  vrai(!!(await setJ(W, i1, '[]')), 'importée payée : un justificatif ne se retire pas');
+
+  // Lecture seule et anon : rien
+  vrai((await comme(R, () => q(`delete from public.notes_de_frais returning id`))).length === 0, 'lecture seule : toujours aucune suppression');
+  vrai((await comme(R, () => q(`update public.notes_de_frais set justificatifs = justificatifs where id = $1 returning id`, [p1]))).length === 0, 'lecture seule : aucun ajout de justificatif');
+  vrai(!!(await erreur(null, () => q(`delete from public.notes_de_frais`))), 'anon : suppression refusée');
+  vrai(!!(await erreur(null, () => q(`select droits.ndf_fichier_fige('ndf/x/y.pdf', true)`))), 'anon : fonction du verrou inaccessible');
 
   // Contrôle anonyme global (scripts/verifier-anon.sql) : aucune ligne
   const anonRestes = await q(fs.readFileSync(new URL('../scripts/verifier-anon.sql', import.meta.url), 'utf8'));
