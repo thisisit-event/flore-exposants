@@ -21,7 +21,7 @@ Pour l'espace exposant, lire et suivre CONSIGNES.md (fait foi).
 - Toujours en français, vouvoiement côté exposant, aucun emoji, aucun tiret long ou moyen dans les textes.
 - Jamais « 100 % » : « entièrement sans gluten et sans lactose » seulement pour le Jardin des Saveurs et les food trucks. « Sans lactose », jamais « sans lait ». « Demande d'inscription », jamais « candidature ».
 - Jamais de clé `service_role`, de mot de passe ou de donnée d'exposant dans le dépôt (public). Le hook `.githooks/pre-commit` bloque les clés secrètes ; activer avec `git config core.hooksPath .githooks`.
-- Avant de livrer un changement de base : `cd tests && npm install && npm test` (PGlite, 332 contrôles, sans droits automatiques comme le projet réel), puis `./scripts/assembler-installation.sh`. Le projet Supabase n'expose pas automatiquement les nouvelles tables : chaque migration donne ses GRANT à `authenticated`, rien à `anon`.
+- Avant de livrer un changement de base : `cd tests && npm install && npm test` (PGlite, 335 contrôles, sans droits automatiques comme le projet réel), puis `./scripts/assembler-installation.sh`. Le projet Supabase n'expose pas automatiquement les nouvelles tables : chaque migration donne ses GRANT à `authenticated`, rien à `anon`.
 
 ## Connexion à Supabase (depuis le 10/12/2026)
 - Projet `flore-exposants`, ref `pgynroiarvigymgteoch`, accessible par le connecteur **claude.ai Supabase** (compte Supabase de Morgan, connexion OAuth). Aucune clé secrète dans le dépôt ni dans la conversation. Ce connecteur voit tout le compte : ne toucher qu'au projet `pgynroiarvigymgteoch`.

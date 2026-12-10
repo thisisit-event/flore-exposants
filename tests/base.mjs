@@ -679,5 +679,13 @@ vrai(!!(await erreur('equipe@test.fr', () => q(`select public.budget_reel()`))),
 vrai(!!(await erreur(null, () => q(`select public.budget_reel()`))), 'budget réel : anon refusé');
 vrai((await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename in ('partenaires', 'partenaires_docs', 'livrables', 'invites', 'artistes', 'artistes_couts', 'budget_lignes')`))[0].n === 7, 'temps réel : tables du socle publiées');
 
+// --- Lien partenaire → BP : le montant de la fiche alimente la ligne du budget ---
+await db.exec(`insert into public.budget_lignes (code, bloc, poste, pu_ht, source, donnees) values ('L16', 'Recette', 'Schär', 1, 'partenaires', '{"partenaire": "schar"}')`);
+await comme('parte@test.fr', () => q(`update public.partenaires set montant_ht = 52000 where slug = 'schar'`));
+const l16 = (await q(`select pu_ht, maj_par from public.budget_lignes where code = 'L16'`))[0];
+vrai(Number(l16.pu_ht) === 52000, 'lien BP : le montant du partenaire passe dans sa ligne du budget');
+vrai(l16.maj_par === 'parte@test.fr', 'lien BP : auteur de la modification noté sur la ligne');
+vrai(Number((await q(`select pu_ht from public.budget_lignes where code = 'L10'`))[0].pu_ht) === 99, 'lien BP : les autres lignes ne bougent pas');
+
 console.log(`\nRésultat : ${ok} OK, ${ko} échec(s)`);
 process.exit(ko ? 1 : 0);
