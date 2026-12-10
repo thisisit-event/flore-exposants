@@ -431,3 +431,37 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .code-promo-bientot { font-weight: 600; color: var(--marine); }
 @media (min-width: 720px) { .code-promo-code { font-size: 36px; } }
 @media (max-width: 559px) { .code-promo .actions .bouton { flex: 1 1 100%; } }
+
+/* À signer : documents de FLORE, lus, acceptés et signés au doigt ou à la souris */
+.sig-accueil > h2:first-child { display: flex; align-items: center; gap: 10px; }
+.sig-nb { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--alerte); color: #fff; font: 600 12px/22px var(--police-chiffres); text-align: center; font-variant-numeric: tabular-nums; }
+.sig-liste a[aria-current="true"] { color: var(--marine); box-shadow: inset 3px 0 0 var(--marine); padding-left: 10px; }
+.sig-liste-titre { display: flex; flex-direction: column; min-width: 0; }
+.sig-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.sig-texte { max-height: min(60vh, 560px); overflow-y: auto; padding: 14px 16px; background: var(--zone); border: 1px solid var(--ligne); border-radius: var(--rayon-petit); }
+.sig-texte:focus-visible { outline: 2px solid var(--marine); outline-offset: 2px; }
+.sig-pdf { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.sig-pdf-cadre { width: 100%; height: min(70vh, 760px); border: 1px solid var(--ligne); border-radius: var(--rayon-petit); background: #fff; }
+.sig-form { display: flex; flex-direction: column; gap: 14px; border-top: 1px solid var(--ligne); padding-top: 14px; }
+.sig-accepte { font-weight: 600; }
+.sig-champs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sig-pad-tete { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.sig-pad-tete label { font-weight: 500; font-size: var(--t3); color: var(--encre-douce); }
+.sig-pad { display: block; width: 100%; height: 170px; border: 1px dashed var(--ligne-forte); border-radius: var(--rayon-petit); background: #fff; touch-action: none; cursor: crosshair;
+  background-image: linear-gradient(to right, var(--ligne) 0, var(--ligne) 100%); background-size: calc(100% - 40px) 1px; background-position: 20px 75%; background-repeat: no-repeat; }
+.sig-pad:focus-visible { outline: 2px solid var(--marine); outline-offset: 2px; }
+.sig-signe { display: flex; flex-direction: column; gap: 12px; }
+.sig-signe-corps { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.sig-image { width: 220px; height: 80px; object-fit: contain; border: 1px solid var(--ligne); border-radius: var(--rayon-petit); background: #fff; }
+.sig-empreinte { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.sig-relire { border-top: 1px solid var(--ligne); padding-top: 10px; }
+.sig-relire summary { cursor: pointer; color: var(--marine); font-weight: 500; min-height: 32px; }
+.sig-relire[open] summary { margin-bottom: 10px; }
+.sig-histo { list-style: none; margin: 0; padding: 0; }
+.sig-histo li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; padding: 8px 0; }
+.sig-histo li + li { border-top: 1px solid var(--ligne); }
+@media (max-width: 559px) {
+  .sig-champs { grid-template-columns: 1fr; }
+  .sig-pad { height: 150px; }
+  .sig-form .actions .bouton, .sig-signe .actions .bouton, .sig-accueil .actions .bouton { flex: 1 1 100%; }
+}

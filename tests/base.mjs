@@ -1167,6 +1167,162 @@ vrai(!!(await erreur(null, () => q(`select public.espace_enregistrer('communicat
 vrai((await q(`select has_function_privilege('authenticated', 'prive.exposants_code_promo()', 'execute') p`))[0].p === false, 'code promo : fonction du trigger fermée aux comptes connectés');
 vrai((await q(`select has_column_privilege('anon', 'public.exposants', 'code_promo', 'select') p`))[0].p === false, 'code promo : aucun droit de colonne pour anon');
 
+// --- Signature électronique des documents (migration signatures_documents) ---
+console.log('\nSignature électronique des documents');
+{
+  const { createHash } = await import('node:crypto');
+  const sha = (t) => createHash('sha256').update(t, 'utf8').digest('hex');
+  const idDe = async (email) => (await comme(email, () => q(`select public.mon_exposant_id() i`)))[0].i;
+  const XA = await idDe('a@test.fr'), XB = await idDe('b@test.fr');
+  vrai(!!XA && !!XB && XA !== XB, 'signatures : deux exposants de test connectés');
+
+  // Les deux documents créés par la migration : vides, inactifs, invisibles pour les exposants
+  const seeds = await q(`select code, titre, actif, contenu, version, obligatoire from public.documents_a_signer order by ordre`);
+  vrai(seeds.length === 2 && seeds.every(d => !d.actif && d.contenu === null && d.version === 1), 'documents de la migration : vides et inactifs');
+  vrai(seeds.map(d => d.titre).join('|') === 'Conditions générales de vente exposants|Charte alimentaire FLORE', 'documents de la migration : CGV exposants et charte alimentaire');
+  vrai((await comme('a@test.fr', () => q(`select id from public.documents_a_signer`))).length === 0, 'document inactif : invisible pour l\'exposant');
+  m = await erreur('equipe@test.fr', () => q(`update public.documents_a_signer set actif = true where code = 'cgv'`));
+  vrai(!!m, 'document vide : impossible à activer');
+
+  // Rédaction et activation par l'équipe en écriture ; refus pour les autres
+  await comme('equipe@test.fr', () => q(`update public.documents_a_signer set contenu = $1, actif = true where code = 'cgv'`, ['\r\n# CGV exposants\r\n\r\nArticle 1. Texte fictif.  \r\n\r\n']));
+  let [cgv] = await q(`select id, version, empreinte, contenu, maj_par from public.documents_a_signer where code = 'cgv'`);
+  vrai(cgv.contenu === '# CGV exposants\n\nArticle 1. Texte fictif.' && cgv.empreinte === sha(cgv.contenu), 'empreinte SHA-256 du texte exact (fins de ligne unifiées, blancs retirés aux bouts)');
+  vrai(cgv.version === 1 && cgv.maj_par === 'equipe@test.fr', 'activation : version 1, auteur noté');
+  vrai((await comme('comite@test.fr', () => db.query(`update public.documents_a_signer set titre = 'Pirate' where id = $1`, [cgv.id]))).affectedRows === 0, 'documents : la lecture seule ne modifie rien');
+  vrai(!!(await erreur('plan@test.fr', () => q(`insert into public.documents_a_signer (code, titre) values ('pirate', 'Pirate')`))), 'documents : sans accès aux exposants, aucun ajout');
+  vrai(!!(await erreur('a@test.fr', () => q(`insert into public.documents_a_signer (code, titre) values ('pirate', 'Pirate')`))), 'documents : l\'exposant n\'ajoute rien');
+  vrai((await comme('a@test.fr', () => db.query(`update public.documents_a_signer set contenu = 'Pirate' where id = $1`, [cgv.id]))).affectedRows === 0, 'documents : l\'exposant ne modifie rien');
+  vrai((await comme('a@test.fr', () => q(`select id from public.documents_a_signer`))).map(r => r.id).join() === cgv.id, 'l\'exposant lit seulement le document actif');
+  vrai((await comme('comite@test.fr', () => q(`select id from public.documents_a_signer`))).length === 2, 'l\'équipe exposants (lecture) lit tous les documents');
+
+  // L'image de la signature : dans son dossier seulement, jamais remplacée
+  const sigA1 = `exposants/${XA}/cgv-v1-a.png`;
+  vrai((await erreur('a@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('signatures', $1)`, [sigA1]))) === null, 'image de signature : l\'exposant la dépose dans son dossier');
+  vrai(!!(await erreur('a@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('signatures', $1)`, [`exposants/${XB}/pirate.png`]))), 'image de signature : refusée dans le dossier d\'un autre exposant');
+  vrai(!!(await erreur('a@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('signatures', $1)`, [`documents/${cgv.id}/pirate.pdf`]))), 'l\'exposant ne dépose pas de document à signer');
+  vrai(!!(await erreur('a@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('signatures', $1)`, [`exposants/${XA}/pirate.pdf`]))), 'image de signature : PNG seulement');
+
+  // Signer : contrôles
+  const signer = (email, o) => comme(email, () => q(`select public.espace_signer($1, $2, $3, $4, $5, $6, $7, $8) s`,
+    [o.doc, o.version, o.emp, o.nom, o.fonction, o.chemin, o.accepte, 'Navigateur de test/1.0']));
+  const base = { doc: cgv.id, version: 1, emp: cgv.empreinte, nom: 'Alice Martin', fonction: 'Gérante', chemin: sigA1, accepte: true };
+  m = await erreur('a@test.fr', () => signer('a@test.fr', Object.assign({}, base, { accepte: false })));
+  vrai(m && m.includes('J\'ai lu et j\'accepte'), 'signer : la case « J\'ai lu et j\'accepte » est obligatoire');
+  m = await erreur('a@test.fr', () => signer('a@test.fr', Object.assign({}, base, { version: 2 })));
+  vrai(m && m.includes('mis à jour'), 'signer : une autre version que celle en ligne est refusée');
+  m = await erreur('a@test.fr', () => signer('a@test.fr', Object.assign({}, base, { emp: sha('autre texte') })));
+  vrai(m && m.includes('mis à jour'), 'signer : une empreinte différente du texte en ligne est refusée');
+  m = await erreur('a@test.fr', () => signer('a@test.fr', Object.assign({}, base, { chemin: `exposants/${XA}/absente.png` })));
+  vrai(m && m.includes('Signature introuvable'), 'signer : l\'image de la signature doit exister');
+  m = await erreur('b@test.fr', () => signer('b@test.fr', base));
+  vrai(m && m.includes('Signature introuvable'), 'signer : impossible avec l\'image d\'un autre exposant');
+  m = await erreur('a@test.fr', () => signer('a@test.fr', Object.assign({}, base, { nom: ' A ' })));
+  vrai(m && m.includes('prénom et le nom'), 'signer : nom du signataire obligatoire');
+  vrai(!!(await erreur('comite@test.fr', () => signer('comite@test.fr', base))), 'signer : réservé aux exposants (l\'équipe ne signe pas à leur place)');
+
+  // L'exposant signe
+  const s1 = (await signer('a@test.fr', base))[0].s;
+  vrai(s1.version === 1 && s1.exposant_id === XA && s1.email === 'a@test.fr' && s1.empreinte === cgv.empreinte && s1.signataire_nom === 'Alice Martin'
+    && s1.signataire_fonction === 'Gérante' && s1.user_agent === 'Navigateur de test/1.0' && !!s1.signe_le && s1.titre === 'Conditions générales de vente exposants',
+    'l\'exposant signe : version, empreinte, compte, fonction, date et navigateur notés');
+  m = await erreur('a@test.fr', () => signer('a@test.fr', base));
+  vrai(m && m.includes('déjà signé'), 'signer : une seule signature par version');
+  vrai((await q(`select count(*)::int n from public.journal where exposant_id = $1 and section = 'signatures' and action = 'signature'`, [XA]))[0].n === 1, 'signature notée au journal');
+
+  // Chacun ne voit que ses signatures
+  vrai((await comme('a@test.fr', () => q(`select id from public.signatures`))).map(r => r.id).join() === s1.id, 'l\'exposant voit sa signature');
+  vrai((await comme('b@test.fr', () => q(`select id from public.signatures`))).length === 0, 'un autre exposant ne voit pas cette signature');
+  vrai((await comme('b@test.fr', () => q(`select name from storage.objects where bucket_id = 'signatures'`))).length === 0, 'un autre exposant ne voit pas l\'image de la signature');
+  vrai((await comme('b@test.fr', () => q(`select version from public.documents_a_signer_versions`))).length === 0, 'un autre exposant ne lit pas les versions signées par A');
+  vrai((await comme('a@test.fr', () => q(`select version from public.documents_a_signer_versions`))).length === 1, 'l\'exposant relit la version qu\'il a signée');
+  vrai((await comme('comite@test.fr', () => q(`select id from public.signatures`))).length === 1, 'l\'équipe exposants (lecture) voit les signatures');
+  vrai((await comme('plan@test.fr', () => q(`select id from public.signatures`))).length === 0, 'sans accès aux exposants : aucune signature visible');
+
+  // Inaltérable
+  vrai(!!(await erreur('a@test.fr', () => q(`update public.signatures set signataire_nom = 'Pirate' where id = $1`, [s1.id]))), 'l\'exposant ne modifie pas sa signature');
+  vrai((await comme('a@test.fr', () => db.query(`delete from public.signatures where id = $1`, [s1.id]))).affectedRows === 0, 'l\'exposant ne supprime pas sa signature');
+  vrai(!!(await erreur('a@test.fr', () => q(`insert into public.signatures (exposant_id, document_id, version, titre, signataire_nom, email, signature_chemin, empreinte) values ($1, $2, 1, 'x', 'Pirate', 'a@test.fr', $3, $4)`, [XA, cgv.id, sigA1, cgv.empreinte]))), 'aucune signature écrite en direct');
+  vrai((await comme('equipe@test.fr', () => db.query(`delete from public.signatures where id = $1`, [s1.id]))).affectedRows === 0, 'l\'équipe en écriture ne supprime pas une signature');
+  m = await erreur('admin@test.fr', () => q(`update public.signatures set signataire_nom = 'Pirate' where id = $1`, [s1.id]));
+  vrai(!!m, 'même l\'admin complet ne modifie pas une signature');
+  m = null; try { await q(`update public.signatures set signe_le = now() - interval '1 year' where id = $1`, [s1.id]); } catch (e) { m = e.message; }
+  vrai(m && m.includes('inaltérable'), 'en SQL direct non plus : une signature ne se modifie pas');
+  vrai((await comme('a@test.fr', () => db.query(`delete from storage.objects where bucket_id = 'signatures' and name = $1`, [sigA1]))).affectedRows === 0, 'l\'exposant ne supprime pas l\'image de sa signature');
+  vrai((await comme('a@test.fr', () => db.query(`update storage.objects set name = name || 'x' where bucket_id = 'signatures' and name = $1`, [sigA1]))).affectedRows === 0, 'l\'image de la signature ne se remplace pas');
+
+  // Nouvelle version : à signer de nouveau, l'ancienne reste dans l'historique
+  await comme('equipe@test.fr', () => q(`update public.documents_a_signer set contenu = $1 where id = $2`, ['# CGV exposants\n\nArticle 1. Texte fictif modifié.', cgv.id]));
+  let [cgv2] = await q(`select version, empreinte, contenu from public.documents_a_signer where id = $1`, [cgv.id]);
+  vrai(cgv2.version === 2 && cgv2.empreinte === sha(cgv2.contenu), 'texte modifié après une signature : version 2, nouvelle empreinte');
+  const vers = await q(`select version, contenu, empreinte from public.documents_a_signer_versions where document_id = $1 order by version`, [cgv.id]);
+  vrai(vers.length === 2 && vers[0].contenu === cgv.contenu && vers[0].empreinte === cgv.empreinte, 'la version 1 signée reste intacte dans l\'historique');
+  const aSigner = (email) => comme(email, () => q(`select d.id from public.documents_a_signer d where not exists (select 1 from public.signatures s where s.document_id = d.id and s.version = d.version)`));
+  vrai((await aSigner('a@test.fr')).length === 1, 'nouvelle version : de nouveau à signer');
+  m = await erreur('a@test.fr', () => signer('a@test.fr', base));
+  vrai(m && m.includes('mis à jour'), 'nouvelle version : signer l\'ancienne est refusé');
+  await comme('equipe@test.fr', () => q(`update public.documents_a_signer set titre = 'Conditions générales de vente exposants 2027' where id = $1`, [cgv.id]));
+  vrai((await q(`select version from public.documents_a_signer where id = $1`, [cgv.id]))[0].version === 2 && (await q(`select titre from public.documents_a_signer_versions where document_id = $1 and version = 1`, [cgv.id]))[0].titre === 'Conditions générales de vente exposants', 'titre changé : pas de nouvelle version, la version signée garde son titre');
+  const sigA2 = `exposants/${XA}/cgv-v2-a.png`;
+  await comme('a@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('signatures', $1)`, [sigA2]));
+  const s2 = (await signer('a@test.fr', Object.assign({}, base, { version: 2, emp: cgv2.empreinte, chemin: sigA2 })))[0].s;
+  vrai(s2.version === 2 && s2.titre === 'Conditions générales de vente exposants 2027', 'l\'exposant signe la version 2');
+  vrai((await comme('a@test.fr', () => q(`select version from public.signatures order by version`))).map(r => r.version).join() === '1,2', 'les deux signatures restent dans l\'historique');
+  vrai((await aSigner('a@test.fr')).length === 0, 'version 2 signée : plus rien à signer');
+  m = null; try { await q(`update public.documents_a_signer_versions set contenu = 'Réécrit' where document_id = $1 and version = 1`, [cgv.id]); } catch (e) { m = e.message; }
+  vrai(m && m.includes('ne change plus'), 'une version signée ne se réécrit pas, même en SQL direct');
+
+  // Correction sur place tant que personne n'a signé
+  await comme('equipe@test.fr', () => q(`update public.documents_a_signer set contenu = 'Charte, premier jet.', actif = true where code = 'charte_alimentaire'`));
+  await comme('equipe@test.fr', () => q(`update public.documents_a_signer set contenu = 'Charte, texte corrigé.' where code = 'charte_alimentaire'`));
+  const [ch] = await q(`select id, version, empreinte from public.documents_a_signer where code = 'charte_alimentaire'`);
+  vrai(ch.version === 1 && ch.empreinte === sha('Charte, texte corrigé.') && (await q(`select count(*)::int n from public.documents_a_signer_versions where document_id = $1`, [ch.id]))[0].n === 1, 'pas encore signé : le texte est corrigé sur place (toujours version 1)');
+
+  // Après la date de fiche figée : signer reste possible
+  await dates(-30, -10, -1);
+  const sigB = `exposants/${XB}/charte-v1-b.png`;
+  vrai((await erreur('b@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('signatures', $1)`, [sigB]))) === null, 'fiche figée : l\'image de la signature se dépose encore');
+  m = await erreur('b@test.fr', () => signer('b@test.fr', { doc: ch.id, version: 1, emp: ch.empreinte, nom: 'Bruno Petit', fonction: null, chemin: sigB, accepte: true }));
+  vrai(m === null, 'fiche figée : l\'exposant signe encore');
+  await dates(10, 20, 30);
+
+  // Suppression : document signé refusé, document jamais signé accepté (corbeille), désactivation
+  m = await erreur('equipe@test.fr', () => q(`delete from public.documents_a_signer where id = $1`, [cgv.id]));
+  vrai(m && m.includes('Désactivez-le'), 'document signé : suppression refusée avec un message clair');
+  await comme('equipe@test.fr', () => q(`insert into public.documents_a_signer (code, titre, contenu) values ('essai', 'Document d''essai', 'Texte.')`));
+  vrai((await comme('equipe@test.fr', () => q(`delete from public.documents_a_signer where code = 'essai' returning id`))).length === 1, 'document jamais signé : supprimé');
+  vrai((await q(`select count(*)::int n from public.documents_a_signer_versions v where not exists (select 1 from public.documents_a_signer d where d.id = v.document_id)`))[0].n === 0, 'ses versions partent avec lui');
+  await comme('equipe@test.fr', () => q(`update public.documents_a_signer set actif = false where id = $1`, [cgv.id]));
+  vrai((await comme('a@test.fr', () => q(`select id from public.documents_a_signer where id = $1`, [cgv.id]))).length === 0 && (await comme('a@test.fr', () => q(`select id from public.signatures`))).length === 2, 'document désactivé : plus proposé, les signatures restent visibles');
+  m = await erreur('a@test.fr', () => signer('a@test.fr', Object.assign({}, base, { version: 2, emp: cgv2.empreinte, chemin: sigA2 })));
+  vrai(m && m.includes('plus à signer'), 'document désactivé : plus de signature possible');
+  await comme('equipe@test.fr', () => q(`update public.documents_a_signer set actif = true where id = $1`, [cgv.id]));
+
+  // PDF : rangé dans le dossier du document, avec son empreinte
+  const pdf = `documents/${cgv.id}/cgv-2027.pdf`;
+  vrai(!!(await erreur('equipe@test.fr', () => q(`update public.documents_a_signer set contenu = null, pdf_chemin = $1 where id = $2`, [pdf, cgv.id]))), 'PDF sans empreinte : refusé');
+  vrai(!!(await erreur('equipe@test.fr', () => q(`update public.documents_a_signer set contenu = null, pdf_chemin = $1, pdf_empreinte = $2 where id = $3`, [`documents/${ch.id}/x.pdf`, sha('pdf'), cgv.id]))), 'PDF rangé ailleurs que dans le dossier du document : refusé');
+  vrai((await erreur('equipe@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('signatures', $1)`, [pdf]))) === null, 'l\'équipe en écriture dépose le PDF du document');
+  await comme('equipe@test.fr', () => q(`update public.documents_a_signer set contenu = null, pdf_chemin = $1, pdf_empreinte = $2 where id = $3`, [pdf, sha('pdf fictif'), cgv.id]));
+  const [cgv3] = await q(`select version, empreinte from public.documents_a_signer where id = $1`, [cgv.id]);
+  vrai(cgv3.version === 3 && cgv3.empreinte === sha('pdf fictif'), 'document passé en PDF : version 3, empreinte du fichier');
+  vrai((await comme('a@test.fr', () => q(`select name from storage.objects where bucket_id = 'signatures' and name = $1`, [pdf]))).length === 1, 'PDF d\'un document actif : lisible par l\'exposant');
+  vrai((await comme('plan@test.fr', () => q(`select name from storage.objects where bucket_id = 'signatures'`))).length === 0, 'sans accès aux exposants : aucun fichier de signature');
+  vrai((await comme('a@test.fr', () => db.query(`delete from storage.objects where bucket_id = 'signatures' and name = $1`, [pdf]))).affectedRows === 0, 'l\'exposant ne supprime pas le PDF');
+
+  // Retrait d'une signature : admin complet seulement, noté au journal
+  vrai((await comme('admin@test.fr', () => q(`delete from public.signatures where id = $1 returning id`, [s1.id]))).length === 1, 'l\'admin complet peut retirer une signature');
+  vrai((await q(`select count(*)::int n from public.journal where section = 'signatures' and action = 'suppression' and details ->> 'id' = $1`, [s1.id]))[0].n === 1, 'retrait de signature noté au journal');
+
+  // anon : rien
+  for (const t of ['documents_a_signer', 'documents_a_signer_versions', 'signatures']) {
+    vrai(!!(await erreur(null, () => q(`select * from public.${t}`))), `anon ne lit pas ${t}`);
+  }
+  vrai(!!(await erreur(null, () => signer(null, base))), 'anon n\'appelle pas espace_signer');
+  vrai((await q(`select has_function_privilege('anon', 'public.espace_signer(uuid, integer, text, text, text, text, boolean, text)', 'execute') p`))[0].p === false, 'espace_signer : aucun droit pour anon');
+  vrai((await q(`select public from storage.buckets where id = 'signatures'`))[0].public === false, 'bucket des signatures privé');
+}
+
 const verifAnon = await q(fs.readFileSync(new URL('../scripts/verifier-anon.sql', import.meta.url), 'utf8'));
 vrai(verifAnon.length === 0, 'scripts/verifier-anon.sql : aucune ligne' + (verifAnon.length ? ' (' + verifAnon.map(x => x.type + ' ' + x.objet).join(' ; ') + ')' : ''));
 
