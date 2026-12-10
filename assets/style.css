@@ -420,3 +420,14 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 
 /* Inter : chiffres alignés partout où la police des chiffres sert */
 .lat-num, .lat-reste, .compteur, .code-saisie, .quantite output, .total span, .chiffre, .date-quand, .etape-num, .jauge-dossier-chiffre, .lat-pourcent { font-variant-numeric: tabular-nums; }
+
+/* Ma communication : code promo de billetterie (créé par FLORE, à partager) */
+.code-promo-bloc { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; background: var(--zone); border: 1px solid var(--marine); border-radius: var(--rayon); }
+.code-promo-code { font: 700 30px/1.15 var(--police-chiffres); letter-spacing: .01em; color: var(--marine-fonce); overflow-wrap: anywhere; user-select: all; font-feature-settings: "case" 1; font-variant-numeric: tabular-nums; }
+.code-promo-note { font-size: 15px; color: var(--encre); }
+.code-promo-message { border-top: 1px solid var(--ligne); padding-top: 12px; }
+.code-promo-message p { font-size: 15px; color: var(--encre); overflow-wrap: anywhere; }
+.code-promo-etiquette { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--encre-douce); }
+.code-promo-bientot { font-weight: 600; color: var(--marine); }
+@media (min-width: 720px) { .code-promo-code { font-size: 36px; } }
+@media (max-width: 559px) { .code-promo .actions .bouton { flex: 1 1 100%; } }

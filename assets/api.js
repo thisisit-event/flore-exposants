@@ -151,6 +151,7 @@
     var auj = jourSimule || new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Paris' }).format(new Date());
     var figee = /verrou/.test(location.search) || auj > DATES.date_fiche_figee;
     var paye = /[?&]paye\b/.test(location.search);
+    var sansCode = /[?&]sanscode\b/.test(location.search);
     var fiche = {
       verrouille: figee, fiche_figee: figee, options_figees: figee || auj > DATES.date_options_figees,
       place_confirmee: paye,
@@ -171,7 +172,9 @@
         dossier: {},
         equipe: [], vehicules: [], materiel_apporte: '', arrivee: null, heure_arrivee_precise: '', tel_jour_j: '',
         atelier_partage: null, analyse_ou_certification: false, declaration_honneur: false, declaration_le: null, cgv_acceptees: false,
-        message_flore: 'Bienvenue à FLORE ! Pensez à envoyer votre logo avant fin janvier pour l\'annonce sur Instagram.', message_flore_le: '2026-12-09T10:00:00Z'
+        message_flore: 'Bienvenue à FLORE ! Pensez à envoyer votre logo avant fin janvier pour l\'annonce sur Instagram.', message_flore_le: '2026-12-09T10:00:00Z',
+        // Code promo fictif ; ?sanscode montre l'attente (« Votre code promo arrive bientôt »)
+        code_promo: sansCode ? null : 'DEMO-FLORE10', code_promo_note: sansCode ? null : '10 % sur le billet adulte'
       },
       catalogue: [
         { code: 'elec_1kw', libelle: 'Électricité 1 kW (bloc partagé)', categorie: 'electricite', prix_ht: 60, unite: 'forfait', quantite_max: 1 },

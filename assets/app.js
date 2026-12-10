@@ -1220,6 +1220,44 @@
     );
   }
 
+  // ================================================================== Code promo de billetterie
+  // Créé par FLORE dans Weezevent pour chaque exposant (exposants.code_promo, lecture seule ici), à partager à sa communauté
+  var LIEN_BILLETTERIE = 'https://flore-festival.fr/#billetterie';
+  function messageCodePromo(code, note) {
+    var n = String(note || '').trim().replace(/[\s.;,:!]+$/, '');
+    return 'Venez me voir au FLORE Festival le samedi 17 avril 2027 à Ainterexpo, Bourg-en-Bresse, le premier festival sans gluten et sans lactose. ' +
+      (n ? 'Avec mon code ' + code + ' : ' + n + '.' : 'Avec mon code ' + code + ' sur la billetterie du festival.') + '\n' + LIEN_BILLETTERIE;
+  }
+  async function copierTexte(texte, ok) {
+    try { await navigator.clipboard.writeText(texte); toast(ok); return; } catch (e) { /* repli ci-dessous */ }
+    var t = h('textarea', { readonly: true, style: 'position:fixed;top:0;left:0;opacity:0' }); t.value = texte;
+    document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); toast(ok); } catch (e2) { toast('Sélectionnez le texte puis copiez-le.'); }
+    t.remove();
+  }
+  function carteCodePromo() {
+    var e = etat.fiche.exposant, code = String(e.code_promo || '').trim(), note = String(e.code_promo_note || '').trim();
+    if (!code) {
+      return h('section', { class: 'carte code-promo code-promo-attente', 'aria-labelledby': 't-code-promo' },
+        h('h2', { id: 't-code-promo', text: 'Votre code promo' }),
+        h('p', { class: 'code-promo-bientot', text: 'Votre code promo arrive bientôt.' }),
+        h('p', { class: 'discret', text: 'L\'équipe FLORE le crée pour vous sur la billetterie. Il s\'affichera ici, avec un message prêt à partager à votre communauté.' }));
+    }
+    var message = messageCodePromo(code, note);
+    return h('section', { class: 'carte code-promo', 'aria-labelledby': 't-code-promo' },
+      h('h2', { id: 't-code-promo', text: 'Votre code promo' }),
+      h('p', { class: 'discret', text: 'Partagez-le à votre communauté : vos clients l\'utilisent en prenant leur billet pour FLORE.' }),
+      h('div', { class: 'code-promo-bloc' },
+        h('span', { class: 'code-promo-code', translate: 'no', text: code }),
+        note ? h('span', { class: 'code-promo-note', text: note }) : null),
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', class: 'bouton bouton-principal', text: 'Copier le code', onclick: function () { copierTexte(code, 'Code copié'); } }),
+        h('button', { type: 'button', class: 'bouton bouton-secondaire', text: 'Copier le message', onclick: function () { copierTexte(message, 'Message copié, prêt à poster'); } })),
+      h('div', { class: 'code-promo-message' },
+        h('span', { class: 'code-promo-etiquette', text: 'Message prêt à poster' }),
+        h('p', { class: 'texte-libre', text: message })));
+  }
+
   function pageCommunication() {
     var f = etat.fiche, e = f.exposant;
     var cles = ['nom_affiche', 'texte_court', 'texte_long', 'instagram', 'site', 'facebook', 'tiktok', 'contact_public_tel', 'contact_public_email'];
@@ -1246,6 +1284,7 @@
       entetePage('Étape 4 · Site et réseaux FLORE', 'Ma communication', 'Ces informations présentent votre stand sur le site de FLORE et dans le post collaboratif Instagram et Facebook. FLORE relit votre fiche avant de la mettre en ligne.'),
       bandeauVerrou(),
       enteteSection('communication'),
+      carteCodePromo(),
       avisBrouillon('communication', s),
       legendeRequis(),
       carte('Aperçu de votre carte', [apercu, h('p', { class: 'discret', text: 'Aperçu indicatif de la présentation sur le site.' })]),
