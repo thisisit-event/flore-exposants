@@ -2,6 +2,11 @@
 select 'fonction' as type, n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as objet
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
  where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')
+   -- Seule exception voulue (migration 20261212010000_qg_equipes) : la candidature bénévole de la page publique
+   -- /benevoles/, et seulement quand Morgan a ouvert les candidatures (parametres.benevoles_candidatures_ouvertes).
+   -- Fermées, anon n'a pas ce droit : si la ligne apparaît alors, c'est une anomalie et elle reste signalée.
+   and not (p.oid is not distinct from to_regprocedure('public.benevole_candidater(text, text, text, text, text[], boolean, boolean, text[], boolean, text, text, text)')
+            and coalesce((select (to_jsonb(x) ->> 'benevoles_candidatures_ouvertes')::boolean from public.parametres x limit 1), false))
 union all
 select 'table', table_schema || '.' || table_name || ' : ' || string_agg(privilege_type, ',')
   from information_schema.role_table_grants
