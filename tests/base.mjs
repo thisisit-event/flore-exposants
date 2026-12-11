@@ -2223,6 +2223,12 @@ console.log('\nEspace Ainterexpo : boutique, questions, plan d\'exploitation (20
                  delete from public.acces where email = 'site@test.fr'; delete from public.membres where email = 'site@test.fr';`);
 }
 
+// Blocs de tests par chantier (tests/blocs/*.mjs, triés) : chaque fichier exporte une fonction qui reçoit les aides
+for (const f of fs.readdirSync(new URL('./blocs/', import.meta.url)).filter(f => f.endsWith('.mjs')).sort()) {
+  const bloc = await import(new URL('./blocs/' + f, import.meta.url));
+  await bloc.default({ db, q, comme, erreur, vrai, A, B, OUVRIR, FIGER, fs });
+}
+
 const verifAnon = await q(fs.readFileSync(new URL('../scripts/verifier-anon.sql', import.meta.url), 'utf8'));
 vrai(verifAnon.length === 0, 'scripts/verifier-anon.sql : aucune ligne' + (verifAnon.length ? ' (' + verifAnon.map(x => x.type + ' ' + x.objet).join(' ; ') + ')' : ''));
 
