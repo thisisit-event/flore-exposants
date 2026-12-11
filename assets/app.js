@@ -2580,6 +2580,10 @@
       var puce = p.num ? h('span', { class: 'lat-num' + (x && x.sans ? ' sans' : x && x.fait ? ' fait' : ''), 'aria-hidden': 'true', text: String(p.num) })
         : h('span', { class: 'lat-num vide', 'aria-hidden': 'true' });
       var reste = x && !x.fait && !x.sans ? h('span', { class: 'lat-reste', text: String(x.manque.length) }) : null;
+      if (p.id === 'demandes' && window.FLORE_ECHANGES && window.FLORE_ECHANGES.nonLus) {
+        var nl = window.FLORE_ECHANGES.nonLus(etat.fiche);
+        if (nl) reste = h('span', { class: 'lat-nouveau', text: String(nl), title: nl > 1 ? nl + ' nouvelles réponses' : 'Nouvelle réponse' });
+      }
       return h('a', { class: 'lat-lien', href: '#/' + p.id, 'aria-current': p.id === courant ? 'page' : null },
         puce, h('span', { class: 'lat-titre', text: p.court || p.titre }), reste,
         x ? h('span', { class: 'sr', text: x.fait ? ' (complet)' : x.sans ? '' : ' (' + x.manque.length + ' à compléter)' }) : null);
@@ -2588,12 +2592,15 @@
     var avecGuide = guideSections().length > 0;
     remplacer(zone,
       lien(PAGES[0]),
+      lien(PAGES.filter(function (p) { return p.id === 'demandes'; })[0]),
       h('div', { class: 'lat-groupe' }, h('span', { text: 'Dossier ' + (etat.fiche.parametres.edition || 2027) }), h('span', { class: 'lat-pourcent', text: b.pourcent + '\u202f%' })),
       h('div', { class: 'lat-jauge', 'aria-hidden': 'true' }, h('span', { style: 'width:' + b.pourcent + '%' })),
       PAGES.filter(function (p) { return p.groupe === 'dossier'; }).map(lien),
       h('div', { class: 'lat-statut lat-statut-' + place.classe, text: place.titre }),
       h('div', { class: 'lat-groupe' }, h('span', { text: 'Ressources' })),
-      PAGES.filter(function (p) { return p.groupe === 'aide' && (p.id !== 'guide' || avecGuide); }).map(lien),
+      PAGES.filter(function (p) { return p.groupe === 'aide' && p.id !== 'demandes' && (p.id !== 'guide' || avecGuide); }).map(lien),
+      h('a', { class: 'lat-lien', href: 'https://flore-festival.fr/dossier/', target: '_blank', rel: 'noopener' },
+        h('span', { class: 'lat-num vide', 'aria-hidden': 'true' }), h('span', { class: 'lat-titre', text: 'Dossier de présentation' }), h('span', { class: 'sr', text: ' (nouvel onglet)' })),
       h('a', { class: 'lat-discret', href: '#/bienvenue', 'aria-current': courant === 'bienvenue' ? 'page' : null, text: 'Comment ça marche' }));
     var nom = document.getElementById('lat-nom');
     if (nom) nom.textContent = etat.fiche.exposant.nom_affiche || '';
@@ -2631,6 +2638,7 @@
     app.dataset.page = id;
     remplacer(app, h('div', { class: 'pile' }, etat.apercu ? bandeauEquipe() : null, bandeauAnnonce(), contenu));
     if (window.FLORE_ECHANGES) window.FLORE_ECHANGES.placer(app, id);
+    if (window.FLORE_ECHANGES && window.FLORE_ECHANGES.chat) window.FLORE_ECHANGES.chat();
     document.body.classList.remove('menu-ouvert');
     document.title = (etat.apercu ? 'Vue FLORE · ' : '') + PAGES.find(function (p) { return p.id === id; }).titre + ' · Espace exposant FLORE';
     if (garderDefilement) window.scrollTo(0, y);

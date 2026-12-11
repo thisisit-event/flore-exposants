@@ -83,6 +83,7 @@
       renfortDemander: function (objet, nombre, motif) { return rpc('renfort_demander', { p_objet: objet, p_nombre: nombre, p_motif: motif }); },
       enregistrer: function (section, donnees) { return rpc('espace_enregistrer', { p_section: section, p_donnees: donnees }); },
       demande: function (texte) { return rpc('espace_demande', { p_texte: texte }); },
+      messagesLus: function () { return rpc('espace_messages_lus'); },
       // Adresses de connexion : l'exposant ajoute ou retire un collègue (3 adresses au plus, migration espace_exposant_refonte)
       ajouterAcces: function (email) { return rpc('espace_ajouter_acces', { p_email: email }); },
       retirerAcces: function (email) { return rpc('espace_retirer_acces', { p_email: email }); },
@@ -336,6 +337,7 @@
         fiche.exposant.emails_acces = l.filter(function (x) { return x !== v; }); return { fiche: copie(fiche) };
       },
       estAdmin: async function () { return false; },
+      messagesLus: async function () { await attendre(50); fiche.demandes.forEach(function (d) { if (d.reponse) d.lu_le = new Date().toISOString(); }); return 1; },
       demande: async function (texte) {
         await attendre(300);
         fiche.demandes.unshift({ id: uuid(), texte: texte, statut: 'recue', reponse: null, cree_le: new Date().toISOString() });

@@ -183,5 +183,102 @@ window.FLORE_ECHANGES = (function () {
         : h('p', { class: 'discret', text: apercu ? 'Aucun message pour le moment.' : 'Vous n\'avez pas encore écrit à FLORE.' })));
   }
 
-  return { page: page, placer: placer, libelleChamp: libelleChamp };
+  // ------------------------------------------------------------------ Fenêtre de discussion (en bas à droite, plein écran sur téléphone)
+  // Les réponses de FLORE non lues : réponse présente et jamais vue depuis (demandes.lu_le, migration messages_lus_avis)
+  function nonLus(f) {
+    f = f || (E() && E().etat.fiche);
+    if (!f) return 0;
+    return (f.demandes || []).filter(function (d) { return d.reponse && (!d.lu_le || (d.repondu_le && d.lu_le < d.repondu_le)); }).length;
+  }
+  var chat = null, ouvert = false, brouillonChat = '';
+  var ICONE = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M12 3C6.5 3 2 6.9 2 11.6c0 2.5 1.3 4.8 3.4 6.4-.1 1.2-.6 2.5-1.6 3.6 2.2-.1 4-.9 5.3-1.9.9.2 1.9.3 2.9.3 5.5 0 10-3.9 10-8.6S17.5 3 12 3z"/></svg>';
+  function filChat(f) {
+    var L = [];
+    (f.demandes || []).forEach(function (d) {
+      L.push({ le: d.cree_le, moi: true, texte: d.texte });
+      if (d.reponse) L.push({ le: d.repondu_le || d.cree_le, moi: false, texte: d.reponse, nouveau: !d.lu_le || (d.repondu_le && d.lu_le < d.repondu_le) });
+    });
+    (f.relances || []).filter(function (r) { return r.message; }).forEach(function (r) { L.push({ le: r.le, moi: false, texte: r.message, titre: 'Question de FLORE' }); });
+    if (f.exposant.message_flore) L.push({ le: f.exposant.message_flore_le, moi: false, texte: f.exposant.message_flore, titre: 'Message de l\'équipe' });
+    L.sort(function (a, b) { return String(a.le || '').localeCompare(String(b.le || '')); });
+    return L;
+  }
+  function rendreChat() {
+    var S = E(), f = S && S.etat.fiche;
+    var visible = !!f && !S.etat.apercu && !S.etat.equipe;
+    if (!visible) { if (chat) chat.racine.hidden = true; return; }
+    if (!chat) {
+      var racine = h('div', { class: 'chat' });
+      var lanceur = h('button', { type: 'button', class: 'chat-lanceur', 'aria-expanded': 'false', 'aria-controls': 'chat-panneau' });
+      lanceur.innerHTML = ICONE;
+      var badge = h('span', { class: 'chat-badge', 'aria-hidden': 'true' });
+      var sr = h('span', { class: 'sr' });
+      lanceur.appendChild(badge); lanceur.appendChild(sr);
+      var corps = h('div', { class: 'chat-corps', role: 'log', 'aria-live': 'polite' });
+      var zone = h('textarea', { rows: 1, maxlength: 5000, placeholder: 'Écrivez votre message', 'aria-label': 'Votre message' });
+      var envoyer = h('button', { type: 'button', class: 'chat-envoyer', text: 'Envoyer' });
+      var info = h('div', { class: 'chat-info', 'aria-live': 'polite' });
+      var panneau = h('section', { id: 'chat-panneau', class: 'chat-panneau', role: 'dialog', 'aria-label': 'Discussion avec FLORE', hidden: true },
+        h('header', { class: 'chat-tete' },
+          h('div', null, h('b', { text: 'L\'équipe FLORE' }), h('span', { text: 'Nous vous répondons ici, et dans Mes messages.' })),
+          h('button', { type: 'button', class: 'chat-fermer', 'aria-label': 'Fermer la discussion', text: '×', onclick: function () { basculer(false); } })),
+        corps, info,
+        h('div', { class: 'chat-saisie' }, zone, envoyer),
+        h('a', { class: 'chat-histo', href: '#/demandes', text: 'Voir tout l\'historique', onclick: function () { basculer(false); } }));
+      racine.appendChild(panneau); racine.appendChild(lanceur);
+      document.body.appendChild(racine);
+      chat = { racine: racine, lanceur: lanceur, badge: badge, sr: sr, corps: corps, zone: zone, panneau: panneau, info: info };
+      lanceur.addEventListener('click', function () { basculer(!ouvert); });
+      zone.addEventListener('input', function () { brouillonChat = zone.value; zone.style.height = 'auto'; zone.style.height = Math.min(zone.scrollHeight, 120) + 'px'; });
+      zone.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); envoyer.click(); } });
+      document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && ouvert) basculer(false); });
+      envoyer.addEventListener('click', async function () {
+        var t = zone.value.trim();
+        if (!t) return;
+        envoyer.disabled = true; chat.info.textContent = 'Envoi…';
+        try {
+          var r = await api.demande(t);
+          brouillonChat = ''; zone.value = ''; zone.style.height = 'auto'; chat.info.textContent = '';
+          E().etat.fiche = r.fiche; E().afficher(true);
+        } catch (e) { chat.info.textContent = (e && e.message) || 'Envoi impossible pour le moment.'; }
+        envoyer.disabled = false; zone.focus();
+      });
+    }
+    chat.racine.hidden = false;
+    var n = nonLus(f);
+    chat.badge.textContent = n ? String(n) : '';
+    chat.badge.hidden = !n;
+    chat.sr.textContent = n ? 'Discussion avec FLORE, ' + n + ' nouvelle' + (n > 1 ? 's' : '') + ' réponse' + (n > 1 ? 's' : '') : 'Discussion avec FLORE';
+    var L = filChat(f);
+    chat.corps.textContent = '';
+    if (!L.length) ajouter(chat.corps, h('p', { class: 'chat-vide', text: 'Une question sur votre stand, vos produits, le jour J ? Écrivez-nous ici.' }));
+    L.forEach(function (m) {
+      ajouter(chat.corps, h('div', { class: 'chat-msg ' + (m.moi ? 'moi' : 'flore') + (m.nouveau ? ' nouveau' : '') },
+        m.titre ? h('b', { text: m.titre }) : null, h('p', { class: 'texte-libre', text: m.texte }), h('span', { class: 'chat-date', text: dateH(m.le) })));
+    });
+    if (chat.zone.value !== brouillonChat) chat.zone.value = brouillonChat;
+    if (ouvert) chat.corps.scrollTop = chat.corps.scrollHeight;
+  }
+  async function basculer(v) {
+    ouvert = v;
+    if (!chat) return;
+    chat.panneau.hidden = !v;
+    chat.lanceur.setAttribute('aria-expanded', String(v));
+    document.body.classList.toggle('chat-ouvert', v);
+    if (v) {
+      chat.corps.scrollTop = chat.corps.scrollHeight;
+      setTimeout(function () { chat.zone.focus(); }, 30);
+      var f = E().etat.fiche;
+      if (nonLus(f) && api.messagesLus) {
+        try {
+          await api.messagesLus();
+          var maint = new Date().toISOString();
+          (f.demandes || []).forEach(function (d) { if (d.reponse) d.lu_le = maint; });
+          setTimeout(function () { E().afficher(true); }, 1500);
+        } catch (e) { /* la pastille reviendra au prochain chargement */ }
+      }
+    }
+  }
+
+  return { page: page, placer: placer, libelleChamp: libelleChamp, chat: rendreChat, nonLus: nonLus, ouvrirChat: function () { rendreChat(); basculer(true); } };
 })();
