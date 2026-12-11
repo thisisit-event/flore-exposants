@@ -57,6 +57,13 @@ async function erreur(email, fn) { try { await comme(email, fn); return null; } 
 const FIGER = `update public.parametres set date_paiement_emplacement = (now() at time zone 'Europe/Paris')::date - 30, date_options_figees = (now() at time zone 'Europe/Paris')::date - 10, date_fiche_figee = (now() at time zone 'Europe/Paris')::date - 1`;
 const OUVRIR = `update public.parametres set date_paiement_emplacement = (now() at time zone 'Europe/Paris')::date + 10, date_options_figees = (now() at time zone 'Europe/Paris')::date + 20, date_fiche_figee = (now() at time zone 'Europe/Paris')::date + 30`;
 
+// Feu vert d'ouverture donné dans la base de test : les tests historiques ouvrent des espaces fictifs.
+// La migration 20261212020000 le met à faux par défaut ; son bloc de tests le referme et le rouvre lui-même.
+await db.exec(`do $$ begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'parametres' and column_name = 'ouverture_exposants')
+  then update public.parametres set ouverture_exposants = true; end if;
+end $$;`);
+
 // --- Données de test (fictives) ---
 await db.exec(`
   -- Membres du QG : écriture sur les exposants, seulement le plan, aucun accès
@@ -1420,6 +1427,8 @@ vrai(!!(await erreur('equipe@test.fr', () => q(`update public.exposants set fich
 vrai(!!(await erreur('a@test.fr', () => q(`select public.fiche_publique_publier($1)`, [A.id]))), 'publication : refusée à l\'exposant');
 vrai(!!(await erreur('comite@test.fr', () => q(`select public.fiche_publique_publier($1)`, [A.id]))), 'publication : refusée en lecture seule');
 vrai(!!(await erreur(null, () => q(`select public.fiche_publique_publier($1)`, [A.id]))), 'publication : refusée à anon');
+// Depuis la migration 20261212020000, une fiche ne se publie que prête : emplacement payé et produits vérifiés (testé dans son bloc)
+await q(`update public.exposants set facture_ticket = 'payee', produits_verifies_le = now() where id = $1`, [A.id]);
 await comme('a@test.fr', () => q(`select public.espace_enregistrer('communication', '{"nom_affiche":"Biscuits A","texte_court":"Version 1","autorisation_visuels":true}')`));
 await comme('equipe@test.fr', () => q(`select public.fiche_publique_publier($1)`, [A.id]));
 let pub = (await q(`select fiche_site_active a, fiche_publique f, fiche_publique_par par, fiche_site_par sp from public.exposants where id = $1`, [A.id]))[0];
