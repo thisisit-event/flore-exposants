@@ -17,7 +17,7 @@
   var pluriel = function (n, mot, motP) { return n + ' ' + (n > 1 ? (motP || mot + 's') : mot); };
   var SANS_NOUVELLES = 10;
 
-  var ESPACES = { jardin: 'Jardin des Saveurs', boutique: 'Boutique Flore', foodtruck: 'Food truck', cocon: 'Cocon Flore', nd: 'Espace à définir' };
+  var ESPACES = { jardin: 'Jardin des Saveurs', boutique: 'Boutique FLORE', foodtruck: 'Food truck', cocon: 'Cocon FLORE', nd: 'Espace à définir' };
   var ETAPES = { prospect: 'Prospect', appele: 'En contact', devis_envoye: 'Devis envoyé', signe: 'Signé', paye: 'Payé', fiche_recue: 'Fiche reçue', conforme: 'Conforme', refuse: 'Refusé', desiste: 'Désisté' };
   var TYPES = { exposant: 'Exposant', partenaire: 'Partenaire', association: 'Association', intervenant: 'Intervenant', presse: 'Presse', prestataire: 'Prestataire', autre: 'Autre' };
   var POINTS = { rouge: 'Bloqué ou sans nouvelles', orange: 'En cours', vert: 'Complet ou validé', gris: 'Prospect' };
@@ -696,7 +696,7 @@
         '<div class="champ"><label for="r-date">Verrouillage des fiches (heure de Paris)</label><input id="r-date" type="datetime-local" value="' + versChampDate(p.date_verrouillage) + '"' + ro + '></div>' +
         num('r-prix', 'Prix du ticket HT', p.prix_ticket_ht) + num('r-tva', 'TVA (0,20 pour 20 %)', p.tva) +
         '<div class="champ"><label for="r-cgv">Lien des CGV exposant</label><input id="r-cgv" type="url" value="' + esc(p.cgv_url || '') + '"' + ro + '></div>' +
-        num('r-cap-jardin', 'Places Jardin des Saveurs', p.capacite_jardin, 'à définir') + num('r-cap-boutique', 'Places Boutique Flore', p.capacite_boutique, 'à définir') +
+        num('r-cap-jardin', 'Places Jardin des Saveurs', p.capacite_jardin, 'à définir') + num('r-cap-boutique', 'Places Boutique FLORE', p.capacite_boutique, 'à définir') +
         num('r-cap-foodtruck', 'Places food trucks', p.capacite_foodtruck, 'à définir') + num('r-cap-cocon', 'Places Cocon Flore', p.capacite_cocon, 'à définir') +
         '<div class="champ large"><label for="r-infos">Infos pratiques (horaires, installation)</label><textarea id="r-infos"' + ro + '>' + esc(p.texte_infos_pratiques || '') + '</textarea></div>' +
       '</div><label class="case-cocher" style="margin-top:10px"><input type="checkbox" id="r-panneau"' + (p.panneau_inclus ? ' checked' : '') + ro + '> Panneau au nom de l\'exposant fourni par FLORE</label>' +

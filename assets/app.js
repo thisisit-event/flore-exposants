@@ -93,7 +93,7 @@
   var FOODTRUCK_2027 = false;
   var ESPACES = {
     jardin: { nom: 'Le Jardin des Saveurs', lieu: 'Hall A, on mange sur place' },
-    boutique: { nom: 'La Boutique Flore', lieu: 'Hall B, vente à emporter' },
+    boutique: { nom: 'La Boutique FLORE', lieu: 'Hall B, vente à emporter' },
     cocon: { nom: 'Le Cocon Flore', lieu: 'Espace bien-être' }
   };
   if (FOODTRUCK_2027) ESPACES.foodtruck = { nom: 'Food truck', lieu: 'Sur le parvis, en plein air' };
@@ -135,7 +135,7 @@
     'Une pince par produit, mains lavées ou gel avant de servir.',
     'Contrôle le jour J entre 9h et 11h : un produit non déclaré ne se vend pas. Une erreur se corrige, une tromperie entraîne l\'exclusion.',
     'Présentation : nappe unie blanche ou naturelle jusqu\'au sol, aucun carton visible, un seul kakémono ou une seule bâche (classés M1, 2,5 m de haut au maximum).',
-    'Pas de vente de boissons sur les stands (réservée à la buvette de l\'association).',
+    'Pas de vente de boissons sur les stands : les bars sont tenus par FLORE.',
     'Présence de 11h à 22h, sans démontage avant la fermeture.'
   ];
   var DECLARATION = 'Je certifie l\'exactitude de mes déclarations (sans gluten, sans lactose, allergènes, conservation au froid). Je m\'engage à respecter les règles de vente de FLORE et je reste responsable de mes produits, couverts par mon assurance. Je sais qu\'une fausse déclaration ou un manquement grave entraîne le retrait des produits concernés ou l\'exclusion, sans remboursement.';
@@ -979,11 +979,12 @@
       etapesCarte,
       carte('Les règles FLORE', h('a', { class: 'lien-regles', href: '#/regles' }, h('span', null, h('b', { text: 'Ce qu\'on attend de vous, en questions courtes' }), h('span', { class: 'discret', text: 'Produits, dégustation, cuisson, jour J : tout ce qu\'il faut savoir avant de venir.' })), h('span', { class: 'lien-regles-fleche', 'aria-hidden': 'true', text: '\u2192' }))),
       carteDates(f),
-      carte('Paiement', blocFactures(f)),
+      // Paiement sur l'accueil seulement quand une facture attend un règlement (sinon : statut et dates le disent déjà, détail dans Mon stand)
+      (e.facture_ticket === 'envoyee' || e.facture_options === 'envoyee') ? carte('Paiement', blocFactures(f)) : null,
       carte('Votre stand', h('div', { class: 'resume-stand' },
         h('div', null, h('b', { text: esp ? esp.nom : 'Espace à confirmer' }), h('span', { text: esp ? esp.lieu : 'Confirmé par FLORE' })),
         h('div', null, h('b', { text: e.numero_emplacement ? 'Emplacement ' + e.numero_emplacement : 'Emplacement à venir' }), h('span', { text: e.numero_emplacement ? 'Attribué par FLORE' : 'Attribué par FLORE avant le festival' })),
-        h('div', null, h('b', { text: 'Samedi 17 avril 2027' }), h('span', { text: '11h-22h, Ainterexpo, Bourg-en-Bresse' })))),
+        h('div', null, h('b', { text: 'Samedi 17 avril 2027' }), h('span', { text: 'De 11h à 22h, Ainterexpo, Bourg-en-Bresse' })))),
       guideSections().length ? carte('À lire', h('ul', { class: 'etapes' },
         h('li', null, h('a', { href: '#/guide' }, h('span', { text: 'Le guide exposant FLORE' }), pastille('attente', 'Lire en ligne'))))) : null
     );
@@ -1377,7 +1378,7 @@
     var e = f.exposant, p = f.parametres, esp = ESPACES[e.espace], jardin = e.espace === 'jardin';
     var fourni = [jardin ? 'L\'emplacement au sol de 3 × 2 m, et la bande de préparation de 1 × 3 m à l\'arrière' : 'L\'emplacement au sol de 3 × 2 m']
       .concat(p.panneau_inclus ? ['Un panneau à votre nom'] : [])
-      .concat(['Les badges de votre équipe (2 à 4 personnes)']);
+      .concat(['Les badges de votre équipe (2 personnes, plus sur demande)']);
     var pasFourni = ['Structure, cloisons, enseigne et éclairage', 'Mobilier, électricité, eau et froid : à choisir en option ci-dessous'];
     var liste = function (items, classe) { return h('ul', { class: 'liste-fourni ' + classe }, items.map(function (t) { return h('li', { text: nb(t) }); })); };
     if (FOODTRUCK_2027 && e.espace === 'foodtruck') {
@@ -1408,9 +1409,9 @@
 
   // ---- Votre espace : la différence entre le Jardin et la Boutique, et la demande de changement (validée par FLORE)
   var COMPARAISON = {
-    jardin: ['On mange sur place : plats, parts, desserts, boissons à consommer tout de suite.', 'Tout est sans gluten et sans lactose, sans exception.',
+    jardin: ['On mange sur place : plats, parts et desserts à consommer tout de suite.', 'Tout est sans gluten et sans lactose, sans exception.',
       'Un format mini à petit prix est obligatoire, pour que le public goûte partout.', 'Cuisson possible sur le stand, dans les règles de sécurité.'],
-    boutique: ['Vente à emporter : épicerie, biscuits, pâtes, farines, boissons, produits emballés.', 'Sans gluten, sans lactose, ou les deux : l\'un des deux suffit.',
+    boutique: ['Vente à emporter : épicerie, biscuits, pâtes, farines, produits emballés.', 'Sans gluten, sans lactose, ou les deux : l\'un des deux suffit.',
       'Dégustation possible, servie à la pince, sous cloche ou en vitrine réfrigérée.', 'Le public repart avec vos produits et vous retrouve après le festival.']
   };
   function carteEspace(e) {
