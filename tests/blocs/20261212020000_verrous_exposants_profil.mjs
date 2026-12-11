@@ -206,7 +206,7 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
     // ------------------------------------------------------------------ 3. mon_profil()
     const cles = (o) => JSON.stringify(Object.keys(o || {}).sort());
     let pr = (await comme('equipe@test.fr', () => q(`select public.mon_profil() p`)))[0].p;
-    vrai(pr && pr.email === 'equipe@test.fr' && pr.nom === 'Équipe' && pr.fonction === 'Bénévole exposants' && pr.admin === false && cles(pr) === '["admin","email","fonction","nom"]',
+    vrai(pr && pr.email === 'equipe@test.fr' && pr.nom === 'Équipe' && pr.fonction === 'Bénévole exposants' && pr.admin === false && cles(pr) === '["admin","email","fonction","nom","preferences","telephone"]', // téléphone et préférences : migration 20261213060000
       'mon_profil : membre (e-mail, nom, fonction, pas admin)');
     pr = (await comme('Admin@Test.fr', () => q(`select public.mon_profil() p`)))[0].p;
     vrai(pr && pr.email === 'admin@test.fr' && pr.admin === true && pr.nom === 'Admin', 'mon_profil : admin complet (nom repris de admins, adresse en minuscules)');
