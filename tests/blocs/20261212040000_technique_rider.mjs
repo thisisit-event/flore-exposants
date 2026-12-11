@@ -4,21 +4,29 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
   console.log('\nTechnique : rider modifiable, riders des artistes, bilan de puissance (20261212040000)');
 
   const DT = 'dt-rider@test.fr', LIT = 'dt-lit@test.fr', EXPO = 'expo-rider@test.fr', PLAN = 'plan-rider@test.fr',
-        LOGI = 'logi-rider@test.fr', ART = 'art-rider@test.fr';
+        LOGI = 'logi-rider@test.fr', ART = 'art-rider@test.fr', INACTIF = 'dt-inactif@test.fr', CIBLE = 'dt-cible@test.fr';
+  const TOUS = [DT, LIT, EXPO, PLAN, LOGI, ART, INACTIF, CIBLE].map(e => `'${e}'`).join(', ');
   const riderAvant = (await q(`select * from public.technique_rider`))[0];
   vrai(!!riderAvant && riderAvant.id === 'vigueur', 'la ligne unique du rider existe');
 
   await db.exec(`
     insert into public.membres (email, nom) values ('${DT}', 'DT'), ('${LIT}', 'DT lecture'), ('${EXPO}', 'Équipe exposants'),
-      ('${PLAN}', 'Plan lecture'), ('${LOGI}', 'Chargé des artistes'), ('${ART}', 'Artistes lecture');
+      ('${PLAN}', 'Plan lecture'), ('${LOGI}', 'Chargé des artistes'), ('${ART}', 'Artistes lecture'),
+      ('${INACTIF}', 'DT désactivé'), ('${CIBLE}', 'DT limité à une cible');
+    update public.membres set actif = false where email = '${INACTIF}';
     insert into public.acces (email, rubrique, niveau) values ('${DT}', 'technique', 'ecriture'), ('${LIT}', 'technique', 'lecture'),
       ('${EXPO}', 'exposants', 'ecriture'), ('${PLAN}', 'plan', 'lecture'), ('${LOGI}', 'artistes_logistique', 'ecriture'),
-      ('${ART}', 'artistes', 'lecture');
+      ('${ART}', 'artistes', 'lecture'), ('${INACTIF}', 'technique', 'ecriture');
+    insert into public.acces (email, rubrique, niveau, cible) values ('${CIBLE}', 'technique', 'ecriture', 'essai');
     -- Artistes fictifs : la fiche contient, comme les vraies, une note de paiement, un cachet et une ligne chiffrée
     insert into public.artistes (slug, nom, statut, scene, horaires, fiche_tech, note, donnees) values
       ('rider-x', 'Artiste X', 'confirme', 'Scène exemple', '{"arr": "09:10", "inst": "09:20", "bal": ["sam", "10:00", "11:00"]}',
        '[["Console façade", "Une console numérique, 24 entrées"], ["Cachet", "selon contrat"], ["Backline", "location 450 € HT"],
-         ["Système son", "Line array, 2 x 4 têtes, 4 000 HT"], ["Retours", "2 wedges et 1 in-ear"], ["Divers", 12], "texte seul"]',
+         ["Système son", "Line array, 2 x 4 têtes, 4 000 HT"], ["Retours", "2 wedges et 1 in-ear"], ["Divers", 12], "texte seul",
+         ["Backline", "location 450euros"], ["Divers", "1200HT"], ["Accueil", "800 CHF"], ["Transport", "CHF 800"], ["Loge", "$500"],
+         ["Coût", "300"], ["Frais", "Défraiement 200"], ["Formule", "cachet 800 net"], ["Rémunération", "voir avec la production"],
+         ["Acompte", "à la signature"], ["Per diem", "2 personnes"], ["Divers", "Acompte versé"], ["450 €", "Diffusion"],
+         ["Écoute", "2 retours en façade"], ["Catering", "fruits frais, eau"], ["Plateau", "10 x 5 m à 0,80 m, line check 20:05"]]',
        'Échéance de paiement le 30/01', '{"todo": ["Payer 50 % à la confirmation"]}'),
       ('rider-y', 'Artiste Y', 'option', null, '{"arr": "9h"}', '{}', null, '{}');
   `);
@@ -33,7 +41,8 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
   const privs = await q(`select has_table_privilege('anon', 'public.technique_rider', 'select') a, has_table_privilege('anon', 'public.technique_points', 'select') b,
                                 has_table_privilege('anon', 'public.technique_materiel', 'select') c`);
   vrai(!privs[0].a && !privs[0].b && !privs[0].c, 'anon : aucun droit sur les tables du rider');
-  for (const f of ['public.artistes_fiches_tech()', 'public.technique_puissance()', 'public.technique_historique(integer)', 'droits.technique_refuser(text)', 'droits.technique_nouvelle_version()']) {
+  for (const f of ['public.artistes_fiches_tech()', 'public.technique_puissance()', 'public.technique_historique(integer)', 'droits.technique_refuser(text)',
+                   'droits.technique_nouvelle_version()', 'droits.contient_montant(text)', 'droits.technique_rider_garder()']) {
     vrai((await q(`select has_function_privilege('anon', '${f}', 'execute') p`))[0].p === false, `anon n'exécute pas ${f}`);
   }
   vrai((await erreur(null, () => q(`select * from public.technique_puissance()`))) !== null, 'anon : bilan de puissance refusé');
@@ -44,6 +53,8 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
   let aucun = true;
   for (const e of [EXPO, PLAN, LOGI, ART]) for (const t of ['technique_rider', 'technique_points', 'technique_materiel']) if (await lit(e, t) !== 0) aucun = false;
   vrai(aucun, 'exposants, plan, chargé des artistes, artistes : ne lisent ni le rider, ni les points, ni le matériel');
+  vrai(await lit(INACTIF, 'technique_rider') === 0 && await lit(CIBLE, 'technique_rider') === 0,
+    'membre désactivé, accès technique limité à une cible : ne lisent pas le rider');
 
   // --- Points ouverts
   const insPoint = (champs) => q(
@@ -61,6 +72,11 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
   vrai(p1.maj_par === DT && p1.fait_le === null, 'auteur réel, pas encore fait');
   vrai(await version() === v0 + 1, 'version : +1 à l\'ajout d\'un point');
   vrai((await erreur(LIT, () => insPoint({ texte: 'Pirate' }))) !== null, 'technique en lecture : ajout refusé');
+  vrai((await erreur(INACTIF, () => insPoint({ texte: 'Pirate' }))) !== null, 'membre désactivé (technique en écriture) : ajout refusé');
+  vrai((await erreur(CIBLE, () => insPoint({ texte: 'Pirate' }))) !== null, 'accès technique limité à une cible : ajout refusé');
+  vrai((await comme(INACTIF, () => db.query(`update public.technique_points set texte = 'piraté' where id = $1`, [p1.id]))).affectedRows === 0 &&
+       (await comme(CIBLE, () => db.query(`delete from public.technique_points where id = $1`, [p1.id]))).affectedRows === 0,
+    'membre désactivé, accès à une cible : ni modification, ni suppression');
   vrai((await erreur(EXPO, () => insPoint({ texte: 'Pirate' }))) !== null, 'exposants : ajout refusé');
   vrai((await comme(LIT, () => db.query(`update public.technique_points set texte = 'piraté' where id = $1`, [p1.id]))).affectedRows === 0, 'technique en lecture : modification sans effet');
   vrai((await comme(EXPO, () => db.query(`delete from public.technique_points where id = $1`, [p1.id]))).affectedRows === 0, 'exposants : suppression sans effet');
@@ -68,12 +84,20 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
   let m = await erreur(DT, () => insPoint({ texte: 'Lien', artistes: ['00000000-0000-0000-0000-000000000000'] }));
   vrai(m && m.includes('Artiste inconnu'), 'artiste inconnu refusé');
   vrai((await erreur(DT, () => insPoint({ texte: '   ' }))) !== null, 'point vide refusé');
-  for (const t of ['Backline : 450 €', 'Enveloppe 2 k€', '€ 90 de location', 'Location 1 000 euros', 'Devis 300 EUR', 'Scène 4 000 HT', 'Total 1 234 €']) {
+  for (const t of ['Backline : 450 €', 'Enveloppe 2 k€', '€ 90 de location', 'Location 1 000 euros', 'Devis 300 EUR', 'Scène 4 000 HT', 'Total 1 234 €',
+                   '1200HT', 'location 450euros', 'Devis 300EUR', '800 CHF', 'CHF 800', '$500', '300 €HT', '1.200,00 EUR', '2k€', 'Prix : 300',
+                   'cachet 800 net', '1200 net', 'Coût 300', 'Défraiement 200', 'acompte 30', '1,2 M€', '50 £', '1\u00a0200\u00a0€', '1\u202f200 HT']) {
     m = await erreur(DT, () => insPoint({ texte: 'Location', action: t }));
     vrai(m && m.includes('Pas de montant'), `montant refusé : « ${t} »`);
   }
+  for (const t of ['1200HT', '450euros', '800 CHF']) {
+    m = await erreur(DT, () => insPoint({ texte: t }));
+    vrai(m && m.includes('Pas de montant'), `montant collé refusé dans le texte du point : « ${t} »`);
+  }
   m = await erreur(DT, () => insPoint({ texte: 'Line check à 20:05, 4 DI, 2 HF, 17 entrées, scène de 10 x 5 m à 0,80 m', echeance: '2027-04-03' }));
   vrai(m === null, 'heures, quantités et dimensions acceptées (pas de faux montant)');
+  m = await erreur(DT, () => insPoint({ texte: '12 HF et 4 DI, 2 heures de balance', action: 'Pupitre 2 eurorack, 10 HTTP, 4 kW, Devis : 2 consoles, montants 3 m de structure, fruits frais' }));
+  vrai(m === null, 'pas de faux montant : « 12 HF », « 2 heures », « 2 eurorack », « 10 HTTP », « 4 kW », « Devis : 2 consoles », « montants 3 m »');
   const ibanFictif = (pays, bban) => {
     const num = s => s.split('').map(c => /[0-9]/.test(c) ? c : String(c.charCodeAt(0) - 55)).join('');
     return pays + String(98n - (BigInt(num(bban + pays + '00')) % 97n)).padStart(2, '0') + bban;
@@ -88,6 +112,15 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
   vrai(r.etat === 'ouvert' && r.fait_le === null && r.fait_par === null, 'rouvrir un point efface la date et l\'auteur');
   r = (await comme(DT, () => q(`update public.technique_points set fait_le = now() where id = $1 returning fait_le`, [p1.id])))[0];
   vrai(r.fait_le === null, 'point ouvert : « fait le » ne s\'écrit pas à la main');
+  r = (await comme(DT, () => q(`insert into public.technique_points (texte, cree_le) values ('Date forgée', '2000-01-01') returning *`)))[0];
+  vrai(new Date(r.cree_le).getFullYear() > 2020, 'point : la date de création envoyée à l\'ajout est ignorée');
+  let vAvant = await version();
+  const jAvant = (await q(`select count(*)::int n from public.journal where section = 'technique_points'`))[0].n;
+  const r2 = (await comme(DT, () => q(`update public.technique_points set cree_le = '2000-01-01' where id = $1 returning cree_le`, [r.id])))[0];
+  vrai(String(r2.cree_le) === String(r.cree_le) && await version() === vAvant &&
+       (await q(`select count(*)::int n from public.journal where section = 'technique_points'`))[0].n === jAvant,
+    'point : la date de création ne se modifie pas (ni nouvelle version, ni ligne de journal)');
+  await comme(DT, () => q(`delete from public.technique_points where id = $1`, [r.id]));
 
   // --- Matériel
   const insMat = (c) => q(
@@ -106,6 +139,12 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
   m = await erreur(DT, () => insMat({ libelle: 'Console', prevu: 'Yamaha CL5, 1 200 € la journée' }));
   vrai(m && m.includes('Pas de montant'), 'matériel : montant refusé');
   vrai((await erreur(LIT, () => insMat({ libelle: 'Pirate' }))) !== null, 'technique en lecture : matériel refusé');
+  vrai((await erreur(INACTIF, () => insMat({ libelle: 'Pirate' }))) !== null && (await erreur(CIBLE, () => insMat({ libelle: 'Pirate' }))) !== null,
+    'membre désactivé, accès à une cible : matériel refusé');
+  m = await erreur(DT, () => insMat({ libelle: 'Backline', note: 'location 450euros' }));
+  vrai(m && m.includes('Pas de montant'), 'matériel : montant collé refusé');
+  const rm = (await comme(DT, () => q(`update public.technique_materiel set cree_le = '2000-01-01' where id = $1 returning cree_le`, [m1.id])))[0];
+  vrai(String(rm.cree_le) === String(m1.cree_le), 'matériel : la date de création ne se modifie pas');
 
   // --- Version et date calculées
   v0 = await version();
@@ -124,8 +163,15 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
   rid = (await comme(DT, () => q(`update public.technique_rider set etat = 'definitif' returning *`)))[0];
   vrai(rid.etat === 'definitif' && rid.version === v0 + 3 && rid.maj_par === DT, 'état définitif : nouvelle version, auteur réel');
   vrai((await comme(LIT, () => db.query(`update public.technique_rider set etat = 'provisoire'`))).affectedRows === 0, 'technique en lecture : état du rider inchangé');
-  vrai((await erreur(DT, () => q(`delete from public.technique_rider`))) === null && (await q(`select count(*)::int n from public.technique_rider`))[0].n === 1,
-    'la ligne du rider ne se supprime pas (admin seul)');
+  vrai((await erreur(DT, () => q(`delete from public.technique_rider`))) !== null, 'DT : suppression de la ligne du rider refusée');
+  vrai((await erreur('admin@test.fr', () => q(`delete from public.technique_rider`))) !== null, 'admin : suppression de la ligne du rider refusée');
+  m = null;
+  try { await q(`delete from public.technique_rider`); } catch (e) { m = e.message; }
+  vrai(m && m.includes('ne se supprime pas') && (await q(`select count(*)::int n from public.technique_rider`))[0].n === 1,
+    'clé de service : la ligne du rider ne se supprime pas non plus (la version imprimée ne repart jamais de 1)');
+  m = null;
+  try { await q(`truncate public.technique_rider`); } catch (e) { m = e.message; }
+  vrai(m && m.includes('ne se supprime pas'), 'clé de service : la table du rider ne se vide pas');
   m = await erreur(DT, () => q(`update public.technique_rider set capacites_kw = '{"Z": 10}'`));
   vrai(m && m.includes('Capacité'), 'capacité : hall inconnu refusé');
   m = await erreur(DT, () => q(`update public.technique_rider set capacites_kw = '{"A": "beaucoup"}'`));
@@ -146,6 +192,11 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
   vrai(await version() === v0 + 2, 'document de la direction technique modifié : nouvelle version');
   await comme('admin@test.fr', () => q(`insert into public.outils_docs (outil, chemin, doc_id, donnees) values ('essai-technique', 'donnees', 'x', '{}')`));
   vrai(await version() === v0 + 2, 'un autre outil ne change pas la version du rider');
+  const histDoc = await comme(LIT, () => q(`select * from public.technique_historique(500) where section = 'outils_docs'`));
+  const histEssai = histDoc.filter(h => h.details.doc_id === 'essai-version');
+  vrai(histEssai.length === 2 && histDoc.every(h => h.details.outil === 'technique-rider' && !('donnees' in h.details))
+       && histEssai.some(h => h.action === 'modification') && histEssai.some(h => h.action === 'ajout'),
+    'historique : les changements du document de la direction technique y figurent (sans le contenu), pas ceux des autres outils');
 
   // --- Journal
   const jr = await q(`select action, qui, details from public.journal where section = 'technique_points' and details->>'id' = $1 order by id`, [p1.id]);
@@ -158,10 +209,12 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
   vrai((await comme(EXPO, () => q(`select count(*)::int n from public.journal where section like 'technique%'`)))[0].n === 0,
     'exposants (qui lisent le journal général) : pas l\'historique du rider');
   const hist = await comme(LIT, () => q(`select * from public.technique_historique(5)`));
-  vrai(hist.length === 5 && hist.every(h => h.section.startsWith('technique_')) && new Date(hist[0].le) >= new Date(hist[4].le),
+  vrai(hist.length === 5 && hist.every(h => h.section.startsWith('technique_') || h.details.outil === 'technique-rider') && new Date(hist[0].le) >= new Date(hist[4].le),
     'technique (lecture) : historique du rider par technique_historique(), du plus récent au plus ancien');
   vrai((await comme(EXPO, () => q(`select * from public.technique_historique()`))).length === 0 && (await comme(LOGI, () => q(`select * from public.technique_historique()`))).length === 0,
     'historique vide hors de la rubrique technique');
+  vrai((await comme(INACTIF, () => q(`select * from public.technique_historique()`))).length === 0 && (await comme(CIBLE, () => q(`select * from public.technique_historique()`))).length === 0,
+    'historique vide pour un membre désactivé ou un accès limité à une cible');
   await comme(DT, () => q(`delete from public.technique_points where texte = 'Point B'`));
   vrai((await q(`select count(*)::int n from public.journal where section = 'technique_points' and action = 'suppression' and details->>'texte' = 'Point B' and details->>'ordre' = '30'`))[0].n === 1,
     'suppression : le contenu reste dans le journal');
@@ -169,12 +222,16 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
   // --- Riders des artistes pour la technique
   const fiches = await comme(DT, () => q(`select * from public.artistes_fiches_tech()`));
   const fx = fiches.find(f => f.slug === 'rider-x'), fy = fiches.find(f => f.slug === 'rider-y');
-  vrai(fx && JSON.stringify(fx.fiche_tech) === JSON.stringify([['Console façade', 'Une console numérique, 24 entrées'], ['Retours', '2 wedges et 1 in-ear']]),
-    'fiche technique : seulement les lignes techniques (ni cachet, ni ligne chiffrée, ni valeur non textuelle)');
+  vrai(fx && JSON.stringify(fx.fiche_tech) === JSON.stringify([['Console façade', 'Une console numérique, 24 entrées'], ['Retours', '2 wedges et 1 in-ear'],
+       ['Écoute', '2 retours en façade'], ['Catering', 'fruits frais, eau'], ['Plateau', '10 x 5 m à 0,80 m, line check 20:05']]),
+    'fiche technique : seulement les lignes techniques (ni cachet, coût, frais, défraiement, rémunération, acompte, per diem, ni montant collé ou en CHF, ni valeur non textuelle)');
   vrai(fx.arrivee === '09:10' && fx.installation === '09:20' && fx.scene === 'Scène exemple', 'heures d\'arrivée et d\'installation, scène');
   vrai(fy && JSON.stringify(fy.fiche_tech) === '[]' && fy.arrivee === null, 'fiche vide ou mal formée : liste vide, heure non conforme écartée');
   vrai(Object.keys(fx).sort().join() === 'arrivee,fiche_tech,id,installation,nom,ordre,scene,slug,statut', 'ni note, ni données libres, ni horaires bruts');
-  vrai(!JSON.stringify(fiches).match(/€|Payer|paiement|Cachet/), 'aucun montant ni paiement dans les fiches lues par la technique');
+  vrai(!JSON.stringify(fiches).match(/€|Payer|paiement|cachet|CHF|\$|euros|[0-9]HT|[0-9] HT|Coût|"Frais|Défraiement|Acompte|Rémunération|Per diem/i),
+    'aucun montant ni paiement dans les fiches lues par la technique');
+  vrai((await comme(INACTIF, () => q(`select * from public.artistes_fiches_tech()`))).length === 0 && (await comme(CIBLE, () => q(`select * from public.artistes_fiches_tech()`))).length === 0,
+    'membre désactivé, accès à une cible : aucune fiche technique');
   vrai((await comme(DT, () => q(`select id from public.artistes`))).length === 0, 'la technique ne lit toujours pas la table artistes');
   vrai((await comme(ART, () => q(`select * from public.artistes_fiches_tech()`))).some(f => f.slug === 'rider-x'), 'la rubrique artistes lit aussi les fiches techniques');
   vrai((await comme(LOGI, () => q(`select * from public.artistes_fiches_tech()`))).length === 0 && (await comme(EXPO, () => q(`select * from public.artistes_fiches_tech()`))).length === 0,
@@ -193,12 +250,40 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
   vrai(delta('B/bar', 'nombre') === 1 && delta('B/bar', 'kw') === 6, 'Hall B, bar : compté à part');
   vrai(delta('A/technique', 'kw') === 12 && delta('A/technique', 'nombre') === 1, 'matériel technique du Hall A compté (le « sans objet » écarté)');
   vrai(Object.keys(apres['A/exposant']).sort().join() === 'avec_kw,hall,hors_plan,kw,nombre,sans_kw,type', 'bilan : ni exposant, ni numéro, ni montant');
-  vrai((await puissance(PLAN)).length > 0, 'le plan lit aussi le bilan de puissance');
+  const pPlan = await puissance(PLAN);
+  vrai(pPlan.some(x => cle(x) === 'A/exposant') && !pPlan.some(x => x.type === 'technique'),
+    'le plan lit le bilan des emplacements, sans les lignes du matériel du rider');
+  vrai((await puissance(INACTIF)).length === 0 && (await puissance(CIBLE)).length === 0, 'membre désactivé, accès à une cible : bilan vide');
   vrai((await puissance(EXPO)).length === 0 && (await puissance(LOGI)).length === 0 && (await puissance(ART)).length === 0, 'exposants, logistique, artistes : bilan vide');
 
   // --- Un artiste supprimé disparaît des points
   await q(`delete from public.artistes where id = $1`, [Y]);
   vrai(JSON.stringify((await q(`select artistes from public.technique_points where id = $1`, [p1.id]))[0].artistes) === JSON.stringify([X]), 'artiste supprimé : retiré des points qui le citaient');
+
+  // Plusieurs artistes liés au même point, supprimés en une seule instruction (admin, puis clé de service)
+  await db.exec(`insert into public.artistes (slug, nom, statut) values ('rider-z1', 'Z1', 'option'), ('rider-z2', 'Z2', 'option'),
+                                                                        ('rider-z3', 'Z3', 'option'), ('rider-z4', 'Z4', 'option')`);
+  const Z = Object.fromEntries((await q(`select slug, id from public.artistes where slug like 'rider-z%'`)).map(a => [a.slug, a.id]));
+  const pz = await point(DT, { texte: 'Lié à plusieurs', artistes: [X, Z['rider-z1'], Z['rider-z2']] });
+  const pz2 = await point(DT, { texte: 'Lié à deux autres', artistes: [Z['rider-z3'], Z['rider-z4']] });
+  m = await erreur('admin@test.fr', () => q(`delete from public.artistes where slug in ('rider-z1', 'rider-z2')`));
+  vrai(m === null && JSON.stringify((await q(`select artistes from public.technique_points where id = $1`, [pz.id]))[0].artistes) === JSON.stringify([X]),
+    'admin : deux artistes liés au même point supprimés en une fois, tous deux retirés du point');
+  m = null;
+  try { await q(`delete from public.artistes where slug in ('rider-z3', 'rider-z4')`); } catch (e) { m = e.message; }
+  vrai(m === null && JSON.stringify((await q(`select artistes from public.technique_points where id = $1`, [pz2.id]))[0].artistes) === '[]',
+    'clé de service : suppression groupée sans blocage, le point n\'a plus d\'artiste');
+
+  // Un identifiant disparu sans passer par le déclencheur (import, déclencheur coupé) ne bloque pas le DT
+  await db.exec(`insert into public.artistes (slug, nom, statut) values ('rider-z5', 'Z5', 'option')`);
+  const Z5 = (await q(`select id from public.artistes where slug = 'rider-z5'`))[0].id;
+  const pz5 = await point(DT, { texte: 'Lié à un artiste qui va disparaître', artistes: [X, Z5] });
+  await db.exec(`alter table public.artistes disable trigger artistes_technique_points; delete from public.artistes where slug = 'rider-z5';
+                 alter table public.artistes enable trigger artistes_technique_points;`);
+  r = (await comme(DT, () => q(`update public.technique_points set prioritaire = true where id = $1 returning artistes`, [pz5.id])))[0];
+  vrai(JSON.stringify(r.artistes) === JSON.stringify([X]), 'artiste déjà lié puis disparu : retiré à l\'enregistrement suivant, sans erreur');
+  m = await erreur(DT, () => q(`update public.technique_points set artistes = array_append(artistes, $2::uuid) where id = $1`, [pz5.id, Z5]));
+  vrai(m && m.includes('Artiste inconnu'), 'ajouter un artiste qui n\'existe plus reste refusé');
 
   // --- Temps réel
   const pub = (await q(`select count(*)::int n from pg_publication_tables where pubname = 'supabase_realtime' and tablename in ('technique_rider', 'technique_points', 'technique_materiel')`))[0].n;
@@ -211,9 +296,9 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
     delete from public.outils_docs where outil = 'essai-technique' or doc_id = 'essai-version';
     delete from public.outils where id = 'essai-technique';
     ${outilRider ? '' : `delete from public.outils where id = 'technique-rider';`}
-    delete from public.artistes where slug in ('rider-x', 'rider-y');
-    delete from public.acces where email in ('${DT}', '${LIT}', '${EXPO}', '${PLAN}', '${LOGI}', '${ART}');
-    delete from public.membres where email in ('${DT}', '${LIT}', '${EXPO}', '${PLAN}', '${LOGI}', '${ART}');
+    delete from public.artistes where slug in ('rider-x', 'rider-y') or slug like 'rider-z%';
+    delete from public.acces where email in (${TOUS});
+    delete from public.membres where email in (${TOUS});
     alter table public.technique_rider disable trigger user;
   `);
   await db.query(`update public.technique_rider set etat = $1, capacites_kw = $2, version = $3, derniere_transaction = $4, maj_le = $5, maj_par = $6`,

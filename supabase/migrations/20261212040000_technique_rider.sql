@@ -16,13 +16,19 @@
 --   technique_rider        une seule ligne : version et date calculées (une version de plus par enregistrement, quel
 --                          que soit le nombre de lignes changées), état provisoire ou définitif, capacité par hall (kW)
 --   artistes_fiches_tech() le rider de chaque artiste (fiche_tech, heures d'arrivée et d'installation) pour la technique,
---                          sans notes ni données libres, sans aucune ligne qui contient un montant ou parle de cachet
---   technique_puissance()  les kW des emplacements du plan publié par hall et par type, plus le matériel technique qui
---                          a une puissance : jamais d'exposant, jamais de montant
---   technique_historique() le journal du rider, lisible par la rubrique technique (le journal général reste à l'admin)
+--                          sans notes ni données libres, sans aucune ligne qui contient un montant ou parle d'argent
+--                          (cachet, coût, frais, défraiement, rémunération, acompte…)
+--   technique_puissance()  les kW des emplacements du plan publié par hall et par type (technique et plan), plus le
+--                          matériel technique qui a une puissance (technique seulement) : jamais d'exposant ni de montant
+--   technique_historique() le journal du rider, y compris les changements du document de la direction technique,
+--                          lisible par la rubrique technique (le journal général reste à l'admin)
+--   droits.contient_montant(texte) le repérage des montants, commun au rider et aux fiches (réutilisable ailleurs)
 --
 -- Aucun montant dans le rider : son PDF part chez le prestataire scène et chez les équipes son des artistes. Un montant
--- écrit dans un point ou une ligne de matériel est refusé (il va dans le BP). Jamais d'IBAN.
+-- écrit dans un point ou une ligne de matériel est refusé (il va dans le BP), qu'il soit séparé ou collé au chiffre
+-- (« 450 € », « 1200HT », « 450euros », « 800 CHF », « $500 », « cachet 800 »). Jamais d'IBAN.
+-- La version imprimée sur les PDF ne repart jamais de 1 : la ligne du rider ne se supprime pas, et les dates de
+-- création ne se saisissent pas.
 -- Lecture : rubrique technique. Écriture : technique en écriture (directement dans les tables, la base contrôle).
 -- Anon : rien. Personne n'a accès à rien tant que Morgan ne l'a pas ajouté dans l'onglet Accès ; rien n'est envoyé.
 -- Le reste du document (informations générales, contacts, principes, patchs, synthèse plateau, notes du planning)
@@ -87,8 +93,28 @@ create index technique_materiel_ordre on public.technique_materiel (ordre);
 -- ===========================================================================
 -- 2. Contrôles : aucun montant ni IBAN ; textes vides ramenés à null ; artistes existants ; « fait » daté
 -- ===========================================================================
--- Un montant (« 250 € », « 1 000 euros », « 2 k€ », « € 90 », « 300 EUR », « 4 000 HT ») n'a rien à faire dans le rider :
--- il part chez le prestataire et chez les équipes des artistes. Il va dans le BP.
+-- Vrai si le texte contient un montant, séparé ou collé au chiffre : « 250 € », « 2 k€ », « 1,2 M€ », « € 90 »,
+-- « 1 000 euros », « 450euros », « 300 EUR », « 4 000 HT », « 1200HT », « 800 CHF », « CHF 800 », « $500 », « 50 £ »,
+-- « 1200 net », « 800 brut », ou un mot d'argent suivi d'un chiffre : « cachet 800 », « Prix : 300 », « coût 300 »,
+-- « défraiement 200 », « acompte 30 ».
+-- Pas un montant : « 12 HF et 4 DI », « 2 heures », « 20:05 », « 10 x 5 m à 0,80 m », « 10 HTTP », « 2 eurorack », « 4 kW »,
+-- « Devis : 2 consoles », « montants 3 m de structure » (le mot « montant » désigne aussi un élément de structure).
+-- (\m, début de mot, ne prend jamais juste après un chiffre : les unités collées se cherchent sans lui.)
+create or replace function droits.contient_montant(p_texte text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(p_texte, '') ~* (
+       '[0-9][\s\u00a0\u202f]*[km]?[\s\u00a0\u202f]*[€$£]|[€$£][\s\u00a0\u202f]*[0-9]'
+    || '|[0-9][\s\u00a0\u202f]*[km]?[\s\u00a0\u202f]*(euros?|eur|usd|ht|ttc|chf|francs?|net|brut)\M'
+    || '|\m(eur|usd|chf)[\s\u00a0\u202f]*[0-9]'
+    || '|\m(cachet|prix|tarifs?|co[uû]ts?|budgets?|acomptes?|d[ée]fraiements?|r[ée]mun[ée]rations?|honoraires?|factures?)\M'
+    || '[\s\u00a0\u202f]*[:=]?[\s\u00a0\u202f]*[0-9]')
+$$;
+
+-- Un montant n'a rien à faire dans le rider : il part chez le prestataire et chez les équipes des artistes. Il va dans le BP.
 create or replace function droits.technique_refuser(p_textes text)
 returns void
 language plpgsql
@@ -96,7 +122,7 @@ immutable
 set search_path = ''
 as $$
 begin
-  if p_textes ~* '[0-9][\s  ]*k?€|€[\s  ]*[0-9]|[0-9][\s  ]*(\meuros?\M|\meur\M|\mht\M|\mttc\M)' then
+  if droits.contient_montant(p_textes) then
     raise exception 'Pas de montant dans le rider : il part chez le prestataire et les artistes. Le montant va dans le BP.'
       using errcode = '22023';
   end if;
@@ -113,18 +139,29 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_qui text := coalesce(nullif(current_setting('flore.qui', true), ''), public.email_connecte(), 'claude');
+  v_qui   text := coalesce(nullif(current_setting('flore.qui', true), ''), public.email_connecte(), 'claude');
+  v_avant uuid[] := '{}';
 begin
+  -- Date de création : jamais saisie
+  if tg_op = 'UPDATE' then
+    v_avant := old.artistes;
+    new.cree_le := old.cree_le;
+  else
+    new.cree_le := now();
+  end if;
   new.texte         := btrim(new.texte);
   new.action        := nullif(btrim(new.action), '');
   new.echeance_note := nullif(btrim(new.echeance_note), '');
   new.responsable   := nullif(btrim(new.responsable), '');
-  -- Artistes liés : des artistes qui existent (la technique ne lit pas la table artistes : on vérifie ici)
+  -- Artistes liés : un artiste ajouté doit exister (la technique ne lit pas la table artistes : on vérifie ici).
+  -- Un artiste déjà lié puis supprimé est retiré sans bloquer l'enregistrement.
   if exists (select 1 from unnest(new.artistes) as x(id)
-              where x.id is null or not exists (select 1 from public.artistes a where a.id = x.id)) then
+              where x.id is null
+                 or (not (x.id = any (v_avant)) and not exists (select 1 from public.artistes a where a.id = x.id))) then
     raise exception 'Artiste inconnu : choisissez-le dans la liste des artistes.' using errcode = '22023';
   end if;
-  new.artistes := coalesce((select array_agg(distinct x.id) from unnest(new.artistes) as x(id)), '{}');
+  new.artistes := coalesce((select array_agg(distinct x.id) from unnest(new.artistes) as x(id)
+                             where exists (select 1 from public.artistes a where a.id = x.id)), '{}');
   -- « Fait » : date et auteur calculés ; rouvrir un point les efface
   if new.etat = 'fait' and (tg_op = 'INSERT' or old.etat <> 'fait') then
     new.fait_le := now();
@@ -148,6 +185,12 @@ security definer
 set search_path = ''
 as $$
 begin
+  -- Date de création : jamais saisie
+  if tg_op = 'UPDATE' then
+    new.cree_le := old.cree_le;
+  else
+    new.cree_le := now();
+  end if;
   new.libelle     := btrim(new.libelle);
   new.quantite    := nullif(btrim(new.quantite), '');
   new.demande_par := nullif(btrim(new.demande_par), '');
@@ -260,7 +303,9 @@ begin
 end;
 $$;
 
--- Un artiste supprimé disparaît des points qui le citaient
+-- Un artiste supprimé disparaît des points qui le citaient. Quand une seule instruction supprime plusieurs artistes,
+-- ce déclencheur passe une fois par artiste, après la suppression de tous : on retire donc du point chaque
+-- identifiant qui n'existe plus (sinon le contrôle des points refuserait l'artiste suivant, déjà supprimé).
 create or replace function droits.technique_artiste_supprime()
 returns trigger
 language plpgsql
@@ -268,8 +313,23 @@ security definer
 set search_path = ''
 as $$
 begin
-  update public.technique_points set artistes = array_remove(artistes, old.id) where old.id = any (artistes);
+  update public.technique_points p
+     set artistes = coalesce((select array_agg(x.id) from unnest(p.artistes) as x(id)
+                               where exists (select 1 from public.artistes a where a.id = x.id)), '{}')
+   where old.id = any (p.artistes);
   return null;
+end;
+$$;
+
+-- La ligne du rider ne se supprime jamais (ni par l'admin, ni par la clé de service) : elle porte la version imprimée
+-- sur les PDF, et recréée elle repartirait de la version 1.
+create or replace function droits.technique_rider_garder()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'La ligne du rider ne se supprime pas : elle porte la version imprimée sur les PDF.' using errcode = '42501';
 end;
 $$;
 
@@ -296,6 +356,10 @@ create trigger technique_rider_avant before insert or update on public.technique
   for each row execute function droits.technique_rider_avant();
 create trigger technique_rider_journal after insert or update or delete on public.technique_rider
   for each row execute function droits.technique_journal();
+create trigger technique_rider_garder before delete on public.technique_rider
+  for each row execute function droits.technique_rider_garder();
+create trigger technique_rider_garder_vider before truncate on public.technique_rider
+  for each statement execute function droits.technique_rider_garder();
 
 -- Le document de la direction technique (outils_docs « technique-rider ») fait partie du rider
 create trigger outils_docs_technique_version after insert or update on public.outils_docs
@@ -322,8 +386,7 @@ create policy technique_rider_ajout on public.technique_rider for insert to auth
   with check ((select public.est_admin_complet()));
 create policy technique_rider_modif on public.technique_rider for update to authenticated
   using ((select public.peut('technique', 'ecriture'))) with check ((select public.peut('technique', 'ecriture')));
-create policy technique_rider_suppr on public.technique_rider for delete to authenticated
-  using ((select public.est_admin_complet()));
+-- Pas de suppression de la ligne du rider (voir droits.technique_rider_garder)
 
 create policy technique_points_lecture on public.technique_points for select to authenticated
   using ((select public.peut('technique', 'lecture')));
@@ -352,8 +415,11 @@ create policy journal_technique_admin_seul on public.journal as restrictive for 
 -- 4. Lectures pour la technique
 -- ===========================================================================
 -- Le rider de chaque artiste, sans les notes ni les données libres : lignes [intitulé, valeur] de fiche_tech, heures
--- d'arrivée et d'installation (artistes.horaires, format contrôlé). Une ligne qui contient un montant, un IBAN, ou dont
--- l'intitulé parle de cachet, contrat, prix, budget, paiement, facture ou devis ne sort jamais.
+-- d'arrivée et d'installation (artistes.horaires, format contrôlé). Une ligne ne sort jamais si elle contient un
+-- montant (droits.contient_montant, intitulé ou valeur) ou un IBAN, si son intitulé parle d'argent (cachet, contrat,
+-- montant, prix, tarif, budget, paiement, facture, devis, coût, frais, défraiement, rémunération, acompte, honoraires,
+-- indemnité, salaire, per diem, Guso, IBAN), ou si sa valeur en parle (cachet, défraiement, rémunération, acompte,
+-- honoraires, paiement, facture, salaire, per diem, Guso, IBAN). Mieux vaut masquer une ligne que laisser sortir un montant.
 -- Pour la technique et la rubrique artistes ; vide pour les autres. Le passage et les balances : artistes_liste().
 create or replace function public.artistes_fiches_tech()
 returns table (id uuid, slug text, nom text, statut text, scene text, ordre int,
@@ -376,8 +442,10 @@ as $$
                       and jsonb_typeof(r.ligne -> 1) = 'string'
                       and r.n <= 80) as l
             where l.intitule <> ''
-              and l.intitule !~* '(cachet|contrat|montant|prix|tarif|budget|paiement|facture|guso|iban|devis)'
-              and l.valeur !~* '[0-9][\s  ]*k?€|€[\s  ]*[0-9]|[0-9][\s  ]*(\meuros?\M|\meur\M|\mht\M|\mttc\M)'
+              and l.intitule !~* ('(cachet|contrat|montant|prix|tarif|budget|paiement|factur|guso|iban|devis|\mco[uû]ts?\M|\mfrais\M'
+                                  || '|d[ée]fraiement|r[ée]mun[ée]ration|acompte|honoraire|indemnit|salaire|per[ -]?diem)')
+              and l.valeur !~* '(cachet|d[ée]fraiement|r[ée]mun[ée]ration|acompte|honoraire|paiement|factur|guso|iban|salaire|per[ -]?diem)'
+              and not droits.contient_montant(l.intitule || ' ' || l.valeur)
               and not droits.contient_iban(l.valeur)), '[]'::jsonb)
     from public.artistes a
    where droits.peut('technique', 'lecture') or droits.peut('artistes', 'lecture')
@@ -388,7 +456,8 @@ $$;
 -- (exposant, partenaire, activation, loge, bar, autre), et, en type « technique », le matériel du rider qui a une
 -- puissance (hors « sans objet »). nombre = emplacements dans le plan ; avec_kw / sans_kw = puissance renseignée ou
 -- non dans ImplantCAD ; kw = somme ; hors_plan = emplacements attribués sortis du plan (non comptés).
--- Jamais d'exposant ni de montant. Pour la technique et le plan ; vide pour les autres.
+-- Jamais d'exposant ni de montant. Lignes des emplacements : technique et plan (qui lit déjà les emplacements) ;
+-- lignes « technique » (matériel du rider) : technique seulement. Vide pour les autres.
 -- À comparer à technique_rider.capacites_kw (ex. le Hall A).
 create or replace function public.technique_puissance()
 returns table (hall text, type text, nombre int, avec_kw int, sans_kw int, kw numeric, hors_plan int)
@@ -407,18 +476,21 @@ as $$
              (count(*) filter (where e.hors_plan))::int as hors_plan
         from public.emplacements e
        where e.statut <> 'retire'
+         and ((select droits.peut('technique', 'lecture')) or (select droits.peut('plan', 'lecture')))
        group by e.hall, e.type
       union all
       select m.hall, 'technique', count(*)::int, count(*)::int, 0, sum(m.kw)::numeric, 0
         from public.technique_materiel m
        where m.kw is not null and m.statut <> 'sans_objet'
+         and (select droits.peut('technique', 'lecture'))
        group by m.hall
     ) as x
-   where droits.peut('technique', 'lecture') or droits.peut('plan', 'lecture')
    order by x.hall, x.type
 $$;
 
--- L'historique du rider (points, matériel, état et capacités) pour la rubrique technique ; vide pour les autres
+-- L'historique du rider pour la rubrique technique ; vide pour les autres. Sections : technique_points, technique_materiel,
+-- technique_rider (état et capacités) et outils_docs pour le document de la direction technique (outils_docs
+-- « technique-rider » : détails { outil, chemin, doc_id, version }, sans le contenu), qui crée aussi une version du rider.
 create or replace function public.technique_historique(p_limite integer default 100)
 returns table (le timestamptz, qui text, action text, section text, details jsonb)
 language sql
@@ -428,8 +500,9 @@ set search_path = ''
 as $$
   select j.le, j.qui, j.action, j.section, j.details
     from public.journal j
-   where j.section in ('technique_rider', 'technique_points', 'technique_materiel')
-     and droits.peut('technique', 'lecture')
+   where (j.section in ('technique_rider', 'technique_points', 'technique_materiel')
+          or (j.section = 'outils_docs' and j.details ->> 'outil' = 'technique-rider'))
+     and (select droits.peut('technique', 'lecture'))
    order by j.le desc, j.id desc
    limit least(greatest(coalesce(p_limite, 100), 1), 500)
 $$;
@@ -439,13 +512,18 @@ $$;
 -- ===========================================================================
 revoke execute on function droits.technique_refuser(text), droits.technique_points_controler(),
   droits.technique_materiel_controler(), droits.technique_rider_avant(), droits.technique_nouvelle_version(),
-  droits.technique_journal(), droits.technique_artiste_supprime() from public, anon, authenticated;
+  droits.technique_journal(), droits.technique_artiste_supprime(), droits.technique_rider_garder()
+  from public, anon, authenticated;
+-- Fonction pure, sans données : utilisable par les contrôles des autres rubriques (comme droits.contient_iban)
+revoke execute on function droits.contient_montant(text) from public, anon;
+grant execute on function droits.contient_montant(text) to authenticated, service_role;
 revoke execute on function public.artistes_fiches_tech(), public.technique_puissance(),
   public.technique_historique(integer) from public, anon;
 grant execute on function public.artistes_fiches_tech(), public.technique_puissance(),
   public.technique_historique(integer) to authenticated, service_role;
 
-grant select, insert, update, delete on public.technique_rider, public.technique_points, public.technique_materiel to authenticated;
+grant select, insert, update on public.technique_rider to authenticated;
+grant select, insert, update, delete on public.technique_points, public.technique_materiel to authenticated;
 grant all on public.technique_rider, public.technique_points, public.technique_materiel to service_role;
 
 alter publication supabase_realtime add table public.technique_rider, public.technique_points, public.technique_materiel;
