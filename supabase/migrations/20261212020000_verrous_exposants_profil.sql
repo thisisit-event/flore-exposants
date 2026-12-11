@@ -6,15 +6,26 @@
 --   parametres.ouverture_exposants   faux par défaut : feu vert de Morgan pour ouvrir les espaces exposants.
 --                                    Tant qu'il est faux, la base refuse de passer exposants.acces_ouvert à vrai
 --                                    (création comprise), pour tout le monde (admin complet, comité, clé secrète),
---                                    sauf pour une fiche de test (slug « test » ou « test-… »). Aucun accès déjà
---                                    ouvert n'est fermé. Seul l'admin complet change ce réglage (règle existante
---                                    parametres_modif_admin) ; chaque changement est au journal (parametres_journal).
+--                                    sauf pour une fiche de test. Aucun accès déjà ouvert n'est fermé.
+--                                    Seul l'admin complet le change : ouverture_exposants_regler(oui ou non), qui
+--                                    renvoie une erreur claire aux autres (la mise à jour directe de la table,
+--                                    filtrée par la règle parametres_modif_admin, ne changerait aucune ligne sans
+--                                    rien dire). Chaque changement est au journal (parametres_journal).
+--   exposants.fiche_test             la fiche de test (en production : test-expo, marquée ici). Avant : le slug
+--                                    suffisait, et le comité, qui peut renommer une fiche, ouvrait une vraie fiche
+--                                    en la renommant « test-… » (relecture du 11/12). Désormais seul l'admin complet
+--                                    (ou la clé secrète) marque ou démarque une fiche de test ; le slug ne compte plus.
+--                                    Avant le feu vert, sur une fiche de test, seul l'admin complet ajoute une adresse
+--                                    de connexion (écran Adresses de connexion comme « Ajouter un collègue » côté
+--                                    exposant), sauf adresse fictive (.invalid, .test, .example, .localhost) ou de
+--                                    FLORE (@flore-festival.fr) : aucune vraie adresse d'exposant ne s'y connecte.
 --   fiche_publique_publier(id)       refuse une fiche qui n'est pas prête : nom affiché manquant, emplacement non payé
 --                                    (facture_ticket <> 'payee'), document reçu non vérifié ou à refaire, aucun
 --                                    produit, produits non vérifiés (produits_verifies_le vide), structure refusée
 --                                    ou désistée. Le message liste tout ce qui manque ; la mise à jour d'une fiche
 --                                    déjà en ligne suit la même règle (la version publiée reste en ligne).
---                                    fiche_publique_retirer(id) reste toujours possible.
+--                                    fiche_publique_retirer(id) reste toujours possible. Les pièces obligatoires et
+--                                    le formulaire restent contrôlés par l'écran (leur liste n'est pas en base).
 --   mon_profil()                     e-mail, nom, fonction et admin complet (oui ou non) de la personne connectée,
 --                                    pour le bloc utilisateur du QG (au lieu de « Comité » pour tous).
 --   admins                           lisible par l'admin complet seulement (avant : toute personne qui lit les
@@ -30,17 +41,38 @@ alter table public.parametres
   add column if not exists ouverture_exposants boolean not null default false;
 
 comment on column public.parametres.ouverture_exposants is
-  'Feu vert de Morgan pour ouvrir les espaces exposants. Faux : la base refuse acces_ouvert = vrai, sauf fiches de test (slug « test » ou « test-… »). Ne ferme aucun accès déjà ouvert. Réglé par l''admin complet seulement.';
+  'Feu vert de Morgan pour ouvrir les espaces exposants. Faux : la base refuse acces_ouvert = vrai, sauf fiches de test (exposants.fiche_test). Ne ferme aucun accès déjà ouvert. Réglé par l''admin complet seulement (ouverture_exposants_regler).';
 
--- Fiche de test : slug « test » ou commençant par « test- » (en production : test-expo).
--- Plus strict que « commence par test » : une vraie structure au nom de « Testa… » n'en profite pas.
-create or replace function prive.est_fiche_test(p_slug text)
+alter table public.exposants
+  add column if not exists fiche_test boolean not null default false;
+
+comment on column public.exposants.fiche_test is
+  'Fiche de test : s''ouvre avant le feu vert de Morgan. Marquée ou démarquée par l''admin complet (ou la clé secrète) seulement. Avant le feu vert, seul l''admin complet y ajoute une adresse de connexion réelle.';
+
+-- La fiche de test de production (seule fiche ouverte au 11/12/2026). Avant les déclencheurs ci-dessous.
+update public.exposants set fiche_test = true where slug = 'test-expo' and not fiche_test;
+
+-- Admin complet, ou clé secrète et SQL direct (aucun compte connecté, ni anon ni authenticated)
+create or replace function prive.admin_complet_ou_cle()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select public.est_admin_complet()
+      or (public.email_connecte() is null and coalesce(auth.jwt() ->> 'role', '') not in ('anon', 'authenticated'))
+$$;
+
+-- Adresse qui ne peut pas être celle d'un exposant : domaine réservé aux essais (RFC 2606) ou domaine de FLORE
+create or replace function prive.email_fictif_ou_flore(p_email text)
 returns boolean
 language sql
 immutable
 set search_path = ''
 as $$
-  select coalesce(p_slug ~ '^test(-|$)', false)
+  select coalesce(lower(btrim(p_email)) ~ '^[^@]+@([^@]*\.)?(invalid|test|example|localhost)$'
+                  or lower(btrim(p_email)) ~ '^[^@]+@flore-festival\.fr$', false)
 $$;
 
 create or replace function prive.exposants_ouverture_verrou()
@@ -50,25 +82,70 @@ security definer
 set search_path = ''
 as $$
 begin
-  -- Seuls comptent : une ouverture (création ouverte, ou fermé vers ouvert), ou une fiche de test ouverte
-  -- qui perd son slug de test (sinon on ouvrirait une vraie fiche en la renommant).
+  -- a. Fiche de test : marquée ou démarquée par l'admin complet (ou la clé secrète) seulement, à toute date
+  if ((tg_op = 'INSERT' and new.fiche_test) or (tg_op = 'UPDATE' and new.fiche_test is distinct from old.fiche_test))
+     and not prive.admin_complet_ou_cle() then
+    raise exception 'Seul l''admin complet marque ou démarque une fiche de test.' using errcode = '42501';
+  end if;
+
+  if coalesce((select p.ouverture_exposants from public.parametres p where p.id), false) then
+    return new;
+  end if;
+
+  -- b. Avant le feu vert, aucune vraie fiche ne s'ouvre : création ouverte, fermé vers ouvert,
+  --    ou fiche de test ouverte qui redevient une vraie fiche
   if new.acces_ouvert
-     and not prive.est_fiche_test(new.slug)
-     and (tg_op = 'INSERT' or not old.acces_ouvert or prive.est_fiche_test(old.slug))
-     and not coalesce((select p.ouverture_exposants from public.parametres p where p.id), false) then
+     and not new.fiche_test
+     and (tg_op = 'INSERT' or not old.acces_ouvert or old.fiche_test) then
     raise exception 'Ouverture des espaces exposants : en attente du feu vert de Morgan.'
       using errcode = '42501',
-            hint = 'Seules les fiches de test (slug test-…) s''ouvrent avant le feu vert. Les accès déjà ouverts restent ouverts.';
+            hint = 'Seules les fiches de test s''ouvrent avant le feu vert. Les accès déjà ouverts restent ouverts.';
+  end if;
+
+  -- c. Avant le feu vert, une fiche de test (ouverte ou non) ne reçoit pas de vraie adresse sans l'admin complet.
+  --    emails_acces est déjà normalisé (exposants_normaliser passe avant, ordre alphabétique).
+  if tg_op = 'UPDATE'
+     and new.fiche_test
+     and not prive.admin_complet_ou_cle()
+     and exists (select 1 from unnest(new.emails_acces) as x(email)
+                  where not (x.email = any (coalesce(old.emails_acces, '{}'))) and not prive.email_fictif_ou_flore(x.email)) then
+    raise exception 'Ouverture des espaces exposants : en attente du feu vert de Morgan. Sur une fiche de test, seul l''admin complet ajoute une adresse de connexion (une adresse fictive ou @flore-festival.fr reste possible).'
+      using errcode = '42501';
   end if;
   return new;
 end;
 $$;
-revoke execute on function prive.est_fiche_test(text), prive.exposants_ouverture_verrou() from public, anon, authenticated;
+revoke execute on function prive.admin_complet_ou_cle(), prive.email_fictif_ou_flore(text), prive.exposants_ouverture_verrou()
+  from public, anon, authenticated;
 
 -- Après exposants_normaliser (ordre alphabétique des déclencheurs) : acces_ouvert n'est jamais nul ici
 drop trigger if exists exposants_ouverture_verrou on public.exposants;
 create trigger exposants_ouverture_verrou before insert or update on public.exposants
   for each row execute function prive.exposants_ouverture_verrou();
+
+-- Donner ou retirer le feu vert : admin complet seulement, avec une erreur claire pour les autres
+create or replace function public.ouverture_exposants_regler(p_ouvert boolean)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.est_admin_complet() then
+    raise exception 'Seul l''admin complet donne ou retire le feu vert d''ouverture des espaces exposants.' using errcode = '42501';
+  end if;
+  if p_ouvert is null then
+    raise exception 'Indiquez si le feu vert est donné (oui) ou retiré (non).';
+  end if;
+  update public.parametres set ouverture_exposants = p_ouvert where id;
+  return jsonb_build_object('ouverture_exposants', p_ouvert);
+end;
+$$;
+revoke execute on function public.ouverture_exposants_regler(boolean) from public, anon;
+grant execute on function public.ouverture_exposants_regler(boolean) to authenticated;
+
+comment on function public.ouverture_exposants_regler(boolean) is
+  'Feu vert d''ouverture des espaces exposants (vrai) ou retour en attente (faux). Admin complet seulement, sinon erreur 42501. Renvoie {ouverture_exposants}. Retirer le feu vert ne ferme aucun accès. Journal : parametres_journal.';
 
 -- ===========================================================================
 -- 2. Mise en ligne de la fiche publique : seulement une fiche prête
