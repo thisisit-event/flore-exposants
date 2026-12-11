@@ -83,7 +83,7 @@
     if (/Token has expired or is invalid|invalid.*otp|otp.*(expired|invalid)/i.test(m)) return 'Ce code est incorrect ou a expiré. Vérifiez-le ou demandez-en un nouveau.';
     if (/JWT|session.*(missing|expired)|refresh token/i.test(m)) return 'Votre session a expiré. Reconnectez-vous.';
     if (/fetch|network|load failed/i.test(m)) return 'Connexion impossible. Vérifiez votre réseau et réessayez.';
-    if (/[àâéèêëîïôûùçœ]|\b(Vous|Votre|Cette|Chaque|Choisissez|Deux|Liste|Section|Trop|Un texte|Une de|Ce fichier|Format|Envoi|Connexion|Le SIRET)\b/.test(m)) return m;
+    if (/[àâéèêëîïôûùçœ]|\b(Vous|Votre|Cette|Chaque|Choisissez|Deux|Liste|Section|Trop|Un texte|Une de|Ce fichier|Format|Envoi|Connexion|Le SIRET|Indiquez|Au Jardin)\b/.test(m)) return m;
     return 'Une erreur est survenue. Réessayez, ou écrivez-nous à ' + C.contact + '.';
   }
 
@@ -121,7 +121,7 @@
     logo: { titre: 'Logo', court: 'votre logo' },
     photo: { titre: 'Photos', court: 'vos photos' },
     etiquette: { titre: 'Photos d\'étiquettes', court: 'vos étiquettes' },
-    presentoir: { titre: 'Photo de présentoir', court: 'votre présentoir' }
+    presentoir: { titre: 'Photo de votre installation', court: 'votre installation' }
   };
   var MAX_DOCS = { logo: 1, photo: 4, presentoir: 2, etiquette: 150 };
   var ETATS_DOC = { recu: ['attente', 'Reçu'], valide: ['ok', 'Validé'], a_refaire: ['alerte', 'À refaire'] };
@@ -208,18 +208,16 @@
         ['cosmetique', 'Cosmétique, bien-être'], ['createur', 'Créateur, artisanat'], ['association', 'Association, information']] },
     { id: 'afdiag', section: 'produits', bloc: 'vente', type: 'choix', obligatoire: true, libelle: 'Êtes-vous certifié AFDIAG ?',
       options: [['oui', 'Oui'], ['en_cours', 'En cours'], ['non', 'Non']] },
-    { id: 'degustation', section: 'produits', bloc: 'vente', type: 'oui_non', obligatoire: true, libelle: 'Proposez-vous une dégustation sur votre stand ?',
-      aide: 'Autorisée dans tous les espaces, aux mêmes conditions : une pince pour servir, les produits à goûter sous cloche, le frais en vitrine réfrigérée.', guide: 'degustation' },
-    { id: 'degustation_pince', section: 'produits', bloc: 'vente', type: 'case', obligatoire: true, si: { champ: 'degustation', egal: true },
-      libelle: 'Je sers avec une pince.' },
-    { id: 'degustation_cloche', section: 'produits', bloc: 'vente', type: 'case', obligatoire: true, si: { champ: 'degustation', egal: true },
-      libelle: 'Les produits à goûter sont sous une cloche ou un support fermé.' },
-    { id: 'degustation_froid', section: 'produits', bloc: 'vente', type: 'case', obligatoire: true, si: { champ: 'degustation', egal: true },
-      libelle: 'Si je propose des produits frais à goûter, ils sont dans une vitrine réfrigérée.' },
+    {"id": "degustation", "section": "produits", "bloc": "vente", "type": "oui_non", "obligatoire": true, "si": {"espace": ["boutique"]}, "guide": "degustation", "libelle": "Proposez-vous une dégustation sur votre stand ?", "aide": "Une pince pour servir, les produits à goûter sous cloche, le frais en vitrine réfrigérée."},
+    {"id": "degustation_pince", "section": "produits", "bloc": "vente", "type": "case", "obligatoire": true, "si": {"et": [{"espace": ["boutique"]}, {"champ": "degustation", "egal": true}]}, "libelle": "Je sers avec une pince."},
+    {"id": "degustation_cloche", "section": "produits", "bloc": "vente", "type": "case", "obligatoire": true, "si": {"et": [{"espace": ["boutique"]}, {"champ": "degustation", "egal": true}]}, "libelle": "Les produits à goûter sont sous une cloche ou un support fermé."},
+    {"id": "degustation_froid", "section": "produits", "bloc": "vente", "type": "case", "obligatoire": true, "si": {"et": [{"espace": ["boutique"]}, {"champ": "degustation", "egal": true}]}, "libelle": "Si je propose des produits frais à goûter, ils sont dans une vitrine réfrigérée."},
     { id: 'paiement', section: 'produits', bloc: 'vente', type: 'cases', obligatoire: true, libelle: 'Paiements acceptés sur votre stand',
       options: [['especes', 'Espèces'], ['carte', 'Carte bancaire'], ['tickets', 'Tickets restaurant']] },
-    { id: 'portions_benevoles', section: 'produits', bloc: 'vente', type: 'nombre', libelle: 'Portions que vous pouvez offrir aux bénévoles',
-      aide: 'Facultatif. Dans l\'esprit solidaire de FLORE, quelques portions pour les bénévoles qui font vivre le festival.' },
+    {"id": "portions_benevoles", "section": "produits", "bloc": "vente", "type": "choix", "libelle": "Portions offertes aux bénévoles", "aide": "Facultatif. Chaque portion devient un ticket repas pour un bénévole, à échanger sur votre stand : nous comptons les tickets donnés et ceux qui restent, stand par stand.", "options": [[0, "Aucune"], [5, "5"], [10, "10"], [20, "20"], [30, "30"]]},
+    {"id": "froid_transport", "section": "produits", "bloc": "froid", "type": "choix", "obligatoire": true, "libelle": "Comment vos produits frais arrivent-ils au festival ?", "options": [["aucun", "Je n'ai aucun produit frais ni surgelé"], ["camion", "Véhicule frigorifique"], ["glacieres", "Glacières avec plaques eutectiques"]]},
+    {"id": "froid_stockage", "section": "produits", "bloc": "froid", "type": "choix", "obligatoire": true, "si": {"champ": "froid_transport", "dans": ["camion", "glacieres"]}, "libelle": "Sur le stand, où restent-ils au froid ?", "aide": "Une vitrine ou un frigo se commande dans Mon stand.", "options": [["commande", "Vitrine ou frigo commandé dans Mon stand"], ["propre", "Mon propre frigo ou ma vitrine"], ["glacieres", "Mes glacières, fermées entre deux services"]]},
+    {"id": "froid_controle", "section": "produits", "bloc": "froid", "type": "case", "obligatoire": true, "si": {"champ": "froid_transport", "dans": ["camion", "glacieres"]}, "libelle": "Je contrôle la température (0 à 4 °C pour le frais, −18 °C pour le surgelé) et je jette tout produit qui a rompu la chaîne du froid."},
 
     { id: 'ft_longueur', section: 'logistique', bloc: 'foodtruck', type: 'nombre', unite: 'm', obligatoire: true, si: { espace: ['foodtruck'] }, libelle: 'Longueur du food truck (m)' },
     { id: 'ft_hauteur', section: 'logistique', bloc: 'foodtruck', type: 'nombre', unite: 'm', obligatoire: true, si: { espace: ['foodtruck'] }, libelle: 'Hauteur (m)' },
@@ -267,6 +265,7 @@
   function condition(si, e, rep) {
     if (!si) return true;
     if (si.ou) return si.ou.some(function (c) { return condition(c, e, rep); });
+    if (si.et) return si.et.every(function (c) { return condition(c, e, rep); });
     if (si.espace) return si.espace.indexOf(e.espace) >= 0 && (FOODTRUCK_2027 || e.espace !== 'foodtruck');
     if (si.champ) {
       var v = rep[si.champ];
@@ -2013,7 +2012,8 @@
         return { id: x.id, nom: x.nom, sans_gluten: x.sans_gluten, sans_lactose: x.sans_lactose, vegan: x.vegan, source: x.source || '', allergenes: x.allergenes || [], frais: x.frais,
           composition: x.composition || '', prix_public: x.prix_public === null || x.prix_public === undefined ? '' : x.prix_public, format_mini: !!x.format_mini,
           ingredients: (x.ingredients || []).map(function (g) { return { nom: g.nom, marque: g.marque || '', etiquette: g.etiquette || null }; }),
-          emballe: !!x.emballe, etiquettes: (x.etiquettes || []).slice() };
+          emballe: !!x.emballe, etiquettes: (x.etiquettes || []).slice(),
+          fabrication: x.fabrication || '', conservation: x.conservation || (x.frais ? 'frais' : '') };
       })
     };
     var s = modeleSection('produits', init), m = s.m;
@@ -2211,11 +2211,42 @@
         return h('label', null, h('input', { type: 'checkbox', checked: p[k], disabled: lecture(), onchange: function (ev) { p[k] = ev.target.checked; maj(); } }), libelle);
       };
       var idNom = 'p' + (++compteurId), idSrc = 'p' + (++compteurId), idCompo = 'p' + (++compteurId), idPrix = 'p' + (++compteurId);
-      return h('div', { class: 'produit' },
-        h('div', { class: 'produit-tete' }, h('h3', { text: 'Produit ' + (i + 1) }),
+      // Avancement du produit, comme une fiche à compléter : chaque point validé s'allume
+      var jauge = h('div', { class: 'prod-points', 'aria-live': 'polite' });
+      function points() {
+        var ing = p.emballe ? (p.etiquettes || []).length > 0 : (p.ingredients || []).length > 0;
+        return [['Nom', !!String(p.nom || '').trim()], [p.emballe ? 'Étiquette' : 'Ingrédients', ing], ['Mentions', p.sans_gluten || p.sans_lactose],
+          ['Fabrication', !!p.fabrication], ['Conservation', !!p.conservation], ['Prix', p.prix_public !== '' && p.prix_public !== null && p.prix_public !== undefined]];
+      }
+      function majPoints() {
+        var l = points(), n = l.filter(function (x) { return x[1]; }).length;
+        remplacer(jauge, h('span', { class: 'prod-score' + (n === l.length ? ' complet' : ''), text: n + ' / ' + l.length }),
+          l.map(function (x) { return h('span', { class: 'prod-point' + (x[1] ? ' fait' : ''), text: x[0] }); }));
+      }
+      var maj0 = maj; maj = function () { maj0(); majPoints(); };
+      function pastilles(cle, choix, multiple) {
+        return h('div', { class: 'prod-pastilles', role: 'group' }, choix.map(function (o) {
+          var actif = multiple ? !!p[o[0]] : p[cle] === o[0];
+          return h('button', { type: 'button', class: 'prod-pastille', 'aria-pressed': String(actif), disabled: lecture(), title: o[2] || null, onclick: function (ev) {
+            if (multiple) p[o[0]] = !p[o[0]]; else p[cle] = p[cle] === o[0] ? '' : o[0];
+            if (multiple) ev.currentTarget.setAttribute('aria-pressed', String(!!p[o[0]]));
+            else Array.prototype.forEach.call(ev.currentTarget.parentNode.children, function (b, k) { b.setAttribute('aria-pressed', String(p[cle] === choix[k][0])); });
+            maj(); if (o[0] === 'format_mini') rendreListe();
+          } }, o[1]);
+        }));
+      }
+      var MENTIONS = [['sans_gluten', 'Sans gluten'], ['sans_lactose', 'Sans lactose'], ['vegan', 'Vegan']].concat(
+        cuisine ? [['format_mini', 'Format mini', 'Petite portion à petit prix : la part, la mini-portion, la boule']] : [['format_mini', 'Format mini à petit prix']]);
+      var FABRICATION = [['atelier', 'Dans mon atelier'], ['laboratoire', 'Laboratoire loué ou partagé'], ['sur_place', 'Sur le stand, le jour J'], ['fournisseur', 'Chez un fabricant']];
+      var CONSERVATION = [['ambiant', 'Température ambiante'], ['frais', 'Au frais (0 à 4 °C)'], ['surgele', 'Surgelé']];
+      majPoints();
+      var titre = h('h3', { text: String(p.nom || '').trim() || 'Nouveau produit' });
+      return h('div', { class: 'produit' + (p.format_mini ? ' produit-mini' : '') },
+        h('div', { class: 'produit-tete' }, h('span', { class: 'prod-num', text: String(i + 1) }), titre,
           lecture() ? null : h('button', { type: 'button', class: 'bouton-danger', text: 'Retirer', onclick: function () { m.produits.splice(i, 1); s.sauver(); rendreListe(); } })),
+        jauge,
         h('div', { class: 'champ' }, h('label', { for: idNom }, 'Nom du produit, tel qu\'il sera affiché', marqueRequis()),
-          h('input', { type: 'text', id: idNom, value: p.nom, maxlength: 120, disabled: lecture(), placeholder: 'Par exemple : cookie chocolat noisette', oninput: function (ev) { p.nom = ev.target.value; maj(); } })),
+          h('input', { type: 'text', id: idNom, value: p.nom, maxlength: 120, disabled: lecture(), placeholder: cuisine ? 'Par exemple : part de pizza margherita' : 'Par exemple : cookie chocolat noisette', oninput: function (ev) { p.nom = ev.target.value; titre.textContent = p.nom.trim() || 'Nouveau produit'; maj(); } })),
         h('div', { class: 'prod-genre', role: 'group', 'aria-label': 'Type de produit' },
           [[false, 'Je le fabrique', 'On le décrit ingrédient par ingrédient'], [true, 'Produit emballé', 'Déjà étiqueté, comme en magasin : une photo suffit']].map(function (o) {
             return h('button', { type: 'button', class: 'prod-genre-choix', 'aria-pressed': String(!!p.emballe === o[0]), disabled: lecture(), onclick: function () {
@@ -2229,8 +2260,11 @@
         !p.emballe && !(p.ingredients || []).length && p.composition ? h('div', { class: 'champ' }, h('label', { for: idCompo }, 'Composition déjà saisie'),
           h('div', { class: 'aide', text: 'Elle sera remplacée par la liste des ingrédients dès que vous en ajoutez un.' }),
           h('textarea', { id: idCompo, rows: 3, maxlength: 2000, disabled: lecture(), value: p.composition || '', oninput: function (ev) { p.composition = ev.target.value; maj(); } })) : null,
-        h('div', { class: 'choix' }, marque('sans_gluten', 'Sans gluten'), marque('sans_lactose', 'Sans lactose'), marque('vegan', 'Vegan'), marque('frais', 'À conserver au froid'), marque('format_mini', 'Format mini à petit prix')),
-        h('div', { class: 'champ champ-court' }, h('label', { for: idPrix, text: 'Prix public (€ TTC)' }),
+        h('div', { class: 'prod-ligne' }, h('span', { class: 'prod-ligne-titre', text: 'Mentions' }), pastilles(null, MENTIONS, true)),
+        h('div', { class: 'prod-ligne' }, h('span', { class: 'prod-ligne-titre', text: 'Où est-il fabriqué ?' }), pastilles('fabrication', FABRICATION)),
+        h('div', { class: 'prod-ligne' }, h('span', { class: 'prod-ligne-titre', text: 'Comment se conserve-t-il ?' }), pastilles('conservation', CONSERVATION)),
+        h('div', { class: 'champ champ-court' }, h('label', { for: idPrix }, 'Prix public (€ TTC)', cuisine && p.format_mini ? marqueRequis() : null),
+          h('div', { class: 'aide', text: cuisine && p.format_mini ? 'Obligatoire pour le format mini : c\'est lui que le public compare d\'un stand à l\'autre.' : 'Affiché sur votre fiche, pour que le public prévoie son budget.' }),
           h('input', { type: 'number', id: idPrix, min: 0, step: '0.10', inputmode: 'decimal', disabled: lecture(), value: p.prix_public, oninput: function (ev) { p.prix_public = ev.target.value; maj(); } })),
         h('div', { class: 'champ' }, h('label', { for: idSrc, text: 'Provenance' }),
           h('select', { id: idSrc, disabled: lecture(), onchange: function (ev) { p.source = ev.target.value; maj(); } },
@@ -2242,14 +2276,24 @@
           zoneAll),
         zoneAlertes);
     }
+    // Jardin des Saveurs : au moins un format mini à petit prix, ce n'est pas un choix
+    var zoneMini = h('div');
+    function rendreMini() {
+      if (!cuisine) return remplacer(zoneMini);
+      var n = m.produits.filter(function (p) { return p.format_mini; }).length;
+      remplacer(zoneMini, h('div', { class: 'mini-regle' + (n ? ' ok' : '') },
+        h('b', { text: n ? (n > 1 ? n + ' formats mini' : '1 format mini') + ' : parfait.' : 'Format mini obligatoire' }),
+        h('span', { text: 'Au Jardin des Saveurs, chaque stand propose au moins un format mini à petit prix, pour que le public goûte partout : la part de pizza, la mini-portion, la boule de glace. Vous pouvez aussi vendre le format complet à côté. Touchez « Format mini » sur le produit concerné.' })));
+    }
     function rendreListe() {
       remplacer(zoneListe, 
         m.produits.length ? m.produits.map(carteProduit) : h('p', { class: 'discret', text: 'Aucun produit déclaré pour le moment.' }),
-        lecture() || m.produits.length >= 100 ? null : h('button', { type: 'button', class: 'bouton bouton-secondaire', text: 'Ajouter un produit', onclick: function () {
-          m.produits.push({ nom: '', sans_gluten: false, sans_lactose: false, vegan: false, source: '', allergenes: [], frais: false, composition: '', prix_public: '', format_mini: false, ingredients: [], emballe: false, etiquettes: [] });
+        lecture() || m.produits.length >= 100 ? null : h('button', { type: 'button', class: 'prod-ajout', onclick: function () {
+          m.produits.push({ nom: '', sans_gluten: false, sans_lactose: false, vegan: false, source: '', allergenes: [], frais: false, composition: '', prix_public: '', format_mini: false, ingredients: [], emballe: false, etiquettes: [], fabrication: '', conservation: '' });
           s.sauver(); rendreListe();
           var champs = zoneListe.querySelectorAll('input[type="text"]'); if (champs.length) champs[champs.length - 1].focus();
-        } }));
+        } }, h('span', { class: 'prod-ajout-plus', 'aria-hidden': 'true', text: '+' }), h('span', null, h('b', { text: 'Ajouter un produit' }), h('small', { text: m.produits.length ? pluriel(m.produits.length, 'produit') + ' déjà' : 'Commencez par votre produit phare' }))));
+      rendreMini();
     }
     function rendreAnalyse() {
       remplacer(zoneAnalyse, m.atelier_partage === true ? h('div', { class: 'pile', style: 'gap:8px;margin-top:12px' },
@@ -2271,11 +2315,12 @@
         groupeRadios('atelier', [[true, 'Oui'], [false, 'Non']], m.atelier_partage, function (v) { m.atelier_partage = v; s.sauver(); rendreAnalyse(); rendreListe(); }),
         zoneAnalyse,
         h('div', { style: 'margin-top:14px' }, blocQuestions('produits', 'atelier', m, s))]),
-      carte('Vos produits', [zoneListe, lienGuide('produits', 'Voir le guide : construire votre offre sans risque')]),
-      carte('Vente et dégustation', blocQuestions('produits', 'vente', m, s)),
-      carte('Présentoir', [
-        h('p', { class: 'discret', text: 'Une photo de votre présentoir ou de la mise en place de votre stand.' }),
-        blocFichiers('presentoir', 'Ajouter une photo du présentoir', { vignettes: true, photo: true })]),
+      carte('Vos produits', [zoneMini, zoneListe, lienGuide('produits', 'Voir le guide : construire votre offre sans risque')]),
+      carte('Chaîne du froid', blocQuestions('produits', 'froid', m, s)),
+      carte(cuisine ? 'Vente et bénévoles' : 'Vente, dégustation et bénévoles', blocQuestions('produits', 'vente', m, s)),
+      carte('Votre installation (facultatif)', [
+        h('p', { class: 'discret', text: 'Une photo de votre stand tel qu\'il sera installé, si vous en avez une. Une table et une nappe suffisent : pas besoin de présentoir.' }),
+        blocFichiers('presentoir', 'Ajouter une photo', { vignettes: true, photo: true })]),
       (function () {
         var orphelines = fichiersDe('etiquette').filter(function (d) {
           return !m.produits.some(function (q) { return (q.etiquettes || []).indexOf(d.chemin) >= 0 || (q.ingredients || []).some(function (g) { return g.etiquette === d.chemin; }); });
@@ -2293,9 +2338,11 @@
       barreEnregistrer('Enregistrer mes produits', function () {
         if (bloquant()) throw new Error('Avec un atelier partagé, ce produit ne peut pas être annoncé sans gluten, sauf analyse ou certification.');
         if (m.produits.some(function (p) { return !String(p.nom || '').trim(); })) throw new Error('Chaque produit doit avoir un nom. Complétez-le ou retirez le produit.');
+        if (cuisine && m.produits.length && !m.produits.some(function (p) { return p.format_mini; })) throw new Error('Au Jardin des Saveurs, au moins un produit doit être en format mini à petit prix (la part, la mini-portion).');
+        if (cuisine && m.produits.some(function (p) { return p.format_mini && (p.prix_public === '' || p.prix_public === null || p.prix_public === undefined); })) throw new Error('Indiquez le prix public de votre format mini.');
         var d = copie(m); delete d.reponses;
         if (charte) delete d.declaration_honneur;
-        d.produits = d.produits.map(function (p) { if (!p.source) p.source = null; if (p.prix_public === '') p.prix_public = null; return p; });
+        d.produits = d.produits.map(function (p) { if (!p.source) p.source = null; if (p.prix_public === '') p.prix_public = null; if (!p.fabrication) p.fabrication = null; if (!p.conservation) p.conservation = null; return p; });
         return sauverSection('produits', d, m.reponses);
       }, 'produits')
     );

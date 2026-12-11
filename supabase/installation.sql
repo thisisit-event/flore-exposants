@@ -13068,3 +13068,328 @@ create policy "flore_personnes_modif" on storage.objects for update to authentic
 create policy "flore_personnes_suppr" on storage.objects for delete to authenticated
   using (bucket_id = 'personnes' and (select public.peut('equipes', 'ecriture')));
 
+-- ======================================================================
+-- 20261213120000_postes_lieu.sql
+-- ======================================================================
+-- FLORE 2027 · QG · Opérations jour J : lieu précis d'un poste, espaces de la scène et des coulisses
+-- Onglet « Opérations jour J » (rubrique equipes) : chaque poste dit où se trouve la personne (espace + lieu précis),
+-- qui y est placé et qui est arrivé. Le placement et le pointage restent faits par equipes_affecter, equipes_retirer et
+-- benevole_pointer (aucun droit d'écriture directe sur affectations). Aucune donnée ici.
+
+alter table public.postes
+  add column lieu text check (lieu is null or char_length(btrim(lieu)) between 1 and 160);
+
+comment on column public.postes.lieu is
+  'Lieu précis du poste dans son espace (ex. « entrée nord, table 2 ») : affiché dans les Opérations jour J.';
+
+alter table public.postes drop constraint postes_espace_check;
+alter table public.postes add constraint postes_espace_check
+  check (espace in ('hall_a', 'hall_b', 'accueil', 'auditorium', 'scene', 'backstage', 'parvis', 'parking', 'exterieur'));
+
+-- ======================================================================
+-- 20261213130000_presse_strategie.sql
+-- ======================================================================
+-- FLORE 2027 · QG · Relations presse : la stratégie de contact (onglet Relations presse, rubrique « presse »)
+-- Pour qu'une personne extérieure (attachée de presse, bénévole RP) mène les relations presse depuis le QG avec la seule
+-- rubrique « presse » : chaque média reçoit sa zone (ville, département ou pays), sa région, sa vague de contact, l'angle
+-- proposé et la personne qui le suit ; les vagues de contact (plan daté : cibles, message) ont leur table.
+-- Mêmes droits que les autres tables presse : lecture et écriture par la rubrique, journal. Aucune donnée ici.
+
+create table if not exists public.presse_vagues (
+  id        uuid primary key default gen_random_uuid(),
+  numero    smallint not null unique check (numero between 1 and 20),
+  titre     text not null check (char_length(btrim(titre)) between 1 and 160),
+  debut     date,
+  fin       date,
+  cibles    text check (char_length(cibles) <= 300),
+  message   text check (char_length(message) <= 2000),
+  statut    text not null default 'prevue' check (statut in ('prevue', 'en_cours', 'terminee')),
+  cree_le   timestamptz not null default now(),
+  maj_le    timestamptz not null default now(),
+  maj_par   text,
+  check (fin is null or debut is null or fin >= debut)
+);
+comment on table public.presse_vagues is 'Relations presse : plan de contact par vagues datées (cibles, message clé). Rubrique presse.';
+
+alter table public.presse_medias
+  add column if not exists zone      text check (zone is null or char_length(btrim(zone)) between 1 and 80),
+  add column if not exists region    text check (region is null or char_length(btrim(region)) between 1 and 80),
+  add column if not exists vague     smallint references public.presse_vagues (numero) on update cascade on delete set null,
+  add column if not exists angle     text check (char_length(angle) <= 500),
+  add column if not exists suivi_par text check (char_length(suivi_par) <= 120);
+create index if not exists presse_medias_portee on public.presse_medias (portee, region, zone);
+create index if not exists presse_medias_vague on public.presse_medias (vague);
+
+alter table public.presse_vagues enable row level security;
+create policy presse_vagues_lecture on public.presse_vagues for select to authenticated using ((select public.peut('presse', 'lecture')));
+create policy presse_vagues_ajout on public.presse_vagues for insert to authenticated with check ((select public.peut('presse', 'ecriture')));
+create policy presse_vagues_modif on public.presse_vagues for update to authenticated
+  using ((select public.peut('presse', 'ecriture'))) with check ((select public.peut('presse', 'ecriture')));
+create policy presse_vagues_suppr on public.presse_vagues for delete to authenticated using ((select public.peut('presse', 'ecriture')));
+revoke all on table public.presse_vagues from public, anon, authenticated;
+grant select, insert, update, delete on public.presse_vagues to authenticated;
+grant all on public.presse_vagues to service_role;
+create trigger presse_vagues_avant before insert or update on public.presse_vagues for each row execute function droits.socle_avant();
+create trigger presse_vagues_journal after insert or update or delete on public.presse_vagues for each row execute function droits.socle_journal();
+
+-- ======================================================================
+-- 20261213140000_ainterexpo_quantites.sql
+-- ======================================================================
+-- FLORE 2027 · QG · Espace Ainterexpo : deux quantités qui se parlent (demande de Morgan du 11/12/2026, 18h).
+--
+--   1. La quantité disponible (ainterexpo_articles.stock) est celle d'Ainterexpo : seul le site la remplit.
+--      Morgan (admin complet) ne peut plus la changer, même en écrivant directement dans la table.
+--   2. Réserve FLORE (reserve_flore) : ce que le festival garde pour lui (bars, régie, accueil…). Réglée par l'admin complet.
+--   3. Ce qui reste pour les exposants : stock du site − réserve FLORE − quantités demandées dans les dossiers.
+--      Une option exposant peut s'appuyer sur plusieurs articles du site (paravents de 2, 2,5, 3 et 4 m) et sur une part
+--      d'article (bloc 4 kVA partagé en quatre : 0,25). Capacité de l'option = somme des floor((stock − réserve) / part).
+--      Tant qu'une quantité du site manque, la capacité est inconnue : rien n'est bloqué.
+--   4. Côté exposant : une demande qui dépasse ce qui reste est refusée par la base (message clair, avec le reste).
+--      L'équipe FLORE (admin) peut dépasser en connaissance de cause : le reste s'affiche alors en négatif.
+--   Les dossiers refusés ou désistés et les fiches de test ne comptent pas.
+-- Rien n'est envoyé à personne.
+
+-- ===========================================================================
+-- 1. Réserve FLORE
+-- ===========================================================================
+alter table public.ainterexpo_articles
+  add column if not exists reserve_flore integer not null default 0
+  check (reserve_flore >= 0 and reserve_flore <= 100000);
+comment on column public.ainterexpo_articles.reserve_flore is
+  'Quantité gardée par FLORE pour son propre usage, déduite de ce qui reste pour les exposants. Réglée par l''admin complet.';
+
+-- ===========================================================================
+-- 2. La quantité du site n'appartient qu'au site
+-- ===========================================================================
+create or replace function droits.ainterexpo_stock_garde()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.stock is distinct from old.stock and public.est_admin_complet() then
+    raise exception 'La quantité disponible est celle d''Ainterexpo : seul le site peut la modifier.' using errcode = '42501';
+  end if;
+  if new.reserve_flore is distinct from old.reserve_flore
+     and coalesce(public.email_connecte(), '') <> '' and not public.est_admin_complet() then
+    raise exception 'La réserve FLORE se règle par l''équipe FLORE.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists ainterexpo_stock_garde on public.ainterexpo_articles;
+create trigger ainterexpo_stock_garde before update on public.ainterexpo_articles
+  for each row execute function droits.ainterexpo_stock_garde();
+revoke execute on function droits.ainterexpo_stock_garde() from public, anon, authenticated;
+
+-- Régler la réserve FLORE d'un article (admin complet seulement)
+create or replace function public.ainterexpo_reserve_maj(p_code text, p_reserve integer)
+returns public.ainterexpo_articles
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_art public.ainterexpo_articles;
+begin
+  if not public.est_admin_complet() then raise exception 'Accès refusé.' using errcode = '42501'; end if;
+  if p_reserve is null or p_reserve < 0 or p_reserve > 100000 then
+    raise exception 'Réserve FLORE : un nombre entre 0 et 100 000.';
+  end if;
+  perform set_config('flore.qui', coalesce(public.email_connecte(), 'claude'), true);
+  update public.ainterexpo_articles set reserve_flore = p_reserve where code = p_code returning * into v_art;
+  if not found then raise exception 'Option introuvable.'; end if;
+  return v_art;
+end;
+$$;
+revoke execute on function public.ainterexpo_reserve_maj(text, integer) from public, anon;
+grant execute on function public.ainterexpo_reserve_maj(text, integer) to authenticated;
+
+-- ===========================================================================
+-- 3. Calculs (fonctions internes, lues par les fonctions publiques ci-dessous)
+-- ===========================================================================
+-- Quantité demandée d'une option par les exposants qui comptent (un exposant peut être exclu : celui qu'on enregistre)
+create or replace function droits.option_demande(p_option text, p_sauf uuid default null)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(sum(o.quantite), 0)::integer
+    from public.exposant_options o
+    join public.exposants e on e.id = o.exposant_id
+   where o.option_code = p_option
+     and (p_sauf is null or o.exposant_id <> p_sauf)
+     and e.etape not in ('refuse', 'desiste')
+     and coalesce(e.fiche_test, false) = false;
+$$;
+
+-- Capacité d'une option pour les exposants : null tant qu'un article relié n'a pas de quantité du site
+create or replace function droits.option_capacite(p_option text)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case when count(*) = 0 or bool_or(a.stock is null) then null
+              else sum(floor(greatest(a.stock - a.reserve_flore, 0) / a.option_part))::integer end
+    from public.ainterexpo_articles a
+   where a.option_code = p_option and a.statut <> 'pas_propose';
+$$;
+revoke execute on function droits.option_demande(text, uuid), droits.option_capacite(text) from public, anon, authenticated;
+
+-- ===========================================================================
+-- 4. Lecture : par article (QG, onglet Options) et par option (espace exposant)
+-- ===========================================================================
+-- Le site voit les totaux (jamais un nom d'exposant ni un prix exposant). L'équipe FLORE aussi.
+create or replace function public.ainterexpo_quantites()
+returns table (code text, stock integer, reserve_flore integer, option_code text, option_part numeric,
+               articles_lies integer, demande integer, capacite integer, reste integer)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (public.peut('ainterexpo', 'lecture') or public.est_admin()) then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  return query
+    select a.code, a.stock, a.reserve_flore, a.option_code, a.option_part,
+           (select count(*)::integer from public.ainterexpo_articles b where b.option_code = a.option_code and b.statut <> 'pas_propose'),
+           case when a.option_code is null then 0 else droits.option_demande(a.option_code) end,
+           case when a.option_code is null then (case when a.stock is null then null else greatest(a.stock - a.reserve_flore, 0) end)
+                else droits.option_capacite(a.option_code) end,
+           case when a.option_code is null then (case when a.stock is null then null else a.stock - a.reserve_flore end)
+                else droits.option_capacite(a.option_code) - droits.option_demande(a.option_code) end
+      from public.ainterexpo_articles a;
+end;
+$$;
+revoke execute on function public.ainterexpo_quantites() from public, anon;
+grant execute on function public.ainterexpo_quantites() to authenticated;
+
+-- Pour l'exposant connecté : combien il peut encore prendre de chaque option (null = pas de limite connue).
+-- Ses propres quantités sont rendues disponibles (il peut garder ou réduire ce qu'il a déjà).
+create or replace function public.options_restantes()
+returns table (option_code text, reste integer)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_moi uuid := public.mon_exposant_id();
+begin
+  if v_moi is null and not public.est_admin() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  return query
+    select c.code,
+           case when droits.option_capacite(c.code) is null then null
+                else greatest(droits.option_capacite(c.code) - droits.option_demande(c.code, v_moi), 0) end
+      from public.options_catalogue c
+     where c.actif;
+end;
+$$;
+revoke execute on function public.options_restantes() from public, anon;
+grant execute on function public.options_restantes() to authenticated;
+
+-- ===========================================================================
+-- 5. Garde-fou : une demande d'exposant ne dépasse jamais ce qui reste
+-- ===========================================================================
+create or replace function droits.exposant_option_dispo()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_cap   integer;
+  v_autre integer;
+  v_lib   text;
+begin
+  -- L'équipe FLORE peut dépasser en connaissance de cause (le reste s'affiche en négatif dans le QG)
+  if public.est_admin() or coalesce(public.email_connecte(), '') = '' then return new; end if;
+  if tg_op = 'UPDATE' and new.quantite <= old.quantite and new.option_code = old.option_code then return new; end if;
+  -- Une demande à la fois par option : deux exposants ne prennent pas la dernière table en même temps
+  select libelle into v_lib from public.options_catalogue where code = new.option_code for update;
+  v_cap := droits.option_capacite(new.option_code);
+  if v_cap is null then return new; end if;
+  v_autre := droits.option_demande(new.option_code, new.exposant_id);
+  if v_autre + new.quantite > v_cap then
+    raise exception '%', case when v_cap - v_autre <= 0
+      then format('« %s » n''est plus disponible. Écrivez-nous si vous en avez besoin.', v_lib)
+      else format('« %s » : il n''en reste que %s.', v_lib, v_cap - v_autre) end
+      using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists exposant_option_dispo on public.exposant_options;
+create trigger exposant_option_dispo before insert or update on public.exposant_options
+  for each row execute function droits.exposant_option_dispo();
+revoke execute on function droits.exposant_option_dispo() from public, anon, authenticated;
+
+-- ======================================================================
+-- 20261213150000_produits_fabrication.sql
+-- ======================================================================
+-- Espace exposant · Mes produits : où le produit est fabriqué et comment il se conserve (demande de Morgan du 11/12/2026).
+--   produits.fabrication  : 'atelier' (mon atelier ou ma cuisine), 'laboratoire' (laboratoire loué ou partagé),
+--                           'sur_place' (préparé sur le stand le jour J), 'fournisseur' (acheté à un fabricant).
+--   produits.conservation : 'ambiant', 'frais' (0 à 4 °C), 'surgele' (−18 °C). « frais » (booléen existant) suit :
+--                           vrai dès que le produit se garde au froid, pour les écrans qui le lisent encore.
+-- Les deux sont facultatifs (null = pas encore indiqué). La chaîne du froid du stand (transport, stockage) est
+-- demandée dans le formulaire de l'édition (parametres.formulaire), pas ici.
+
+alter table public.produits
+  add column if not exists fabrication text check (fabrication in ('atelier', 'laboratoire', 'sur_place', 'fournisseur')),
+  add column if not exists conservation text check (conservation in ('ambiant', 'frais', 'surgele'));
+
+do $$
+declare
+  v_def text;
+  v_neuf text;
+begin
+  select pg_get_functiondef('prive.dossier_enregistrer(uuid, text, jsonb, boolean)'::regprocedure) into v_def;
+  v_neuf := v_def;
+  v_neuf := replace(v_neuf,
+    'composition, prix_public, format_mini, ingredients, emballe, etiquettes)',
+    'composition, prix_public, format_mini, ingredients, emballe, etiquettes, fabrication, conservation)');
+  v_neuf := replace(v_neuf,
+    E'case when v_item ? ''etiquettes'' then prive.etiquettes_propres(v_id, v_item -> ''etiquettes'') else ''[]''::jsonb end);',
+    E'case when v_item ? ''etiquettes'' then prive.etiquettes_propres(v_id, v_item -> ''etiquettes'') else ''[]''::jsonb end,\n'
+    || E'                  case when (v_item ->> ''fabrication'') in (''atelier'', ''laboratoire'', ''sur_place'', ''fournisseur'') then v_item ->> ''fabrication'' end,\n'
+    || E'                  case when (v_item ->> ''conservation'') in (''ambiant'', ''frais'', ''surgele'') then v_item ->> ''conservation'' end);');
+  v_neuf := replace(v_neuf,
+    E'etiquettes   = case when v_item ? ''etiquettes'' then prive.etiquettes_propres(v_id, v_item -> ''etiquettes'') else etiquettes end',
+    E'etiquettes   = case when v_item ? ''etiquettes'' then prive.etiquettes_propres(v_id, v_item -> ''etiquettes'') else etiquettes end,\n'
+    || E'            fabrication  = case when v_item ? ''fabrication'' then (case when (v_item ->> ''fabrication'') in (''atelier'', ''laboratoire'', ''sur_place'', ''fournisseur'') then v_item ->> ''fabrication'' end) else fabrication end,\n'
+    || E'            conservation = case when v_item ? ''conservation'' then (case when (v_item ->> ''conservation'') in (''ambiant'', ''frais'', ''surgele'') then v_item ->> ''conservation'' end) else conservation end');
+  if (length(v_neuf) - length(v_def)) < 600 then
+    raise exception 'prive.dossier_enregistrer : remplacements non appliqués (texte de la fonction inattendu).';
+  end if;
+  execute v_neuf;
+end;
+$$;
+
+-- « frais » suit la conservation quand elle est indiquée
+create or replace function droits.produit_conservation()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.conservation is not null then
+    new.frais := new.conservation in ('frais', 'surgele');
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists produit_conservation on public.produits;
+create trigger produit_conservation before insert or update on public.produits
+  for each row execute function droits.produit_conservation();
+revoke execute on function droits.produit_conservation() from public, anon, authenticated;
+
