@@ -393,10 +393,22 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
   vrai(r2.arrive_le === r.arrive_le, 'pointer deux fois : l\'heure d\'arrivée ne bouge pas');
   r = (await comme('eq-ecrit@test.fr', () => q(`select public.benevole_pointer($1, false) r`, [aff1])))[0].r;
   vrai(r.arrive_le === null && (await accDe(lea.id)).arrive_le === null, 'annuler le pointage : l\'accréditation est annulée aussi');
+  // Raccord avec les tablettes d'accueil (migration 20261212080000) : chaque changement d'accréditation est un pointage
+  const pointsLea = async () => q(`select t.* from public.pointages t join public.accreditations a on a.id = t.accreditation_id
+                                    where a.source_id = $1 order by t.seq`, [lea.id]);
+  let pl = await pointsLea();
+  vrai(pl.length === 2 && pl[0].action === 'arrivee' && pl[0].nombre === 1 && new Date(pl[0].le).getTime() === new Date(al.arrive_le).getTime(),
+       'raccord accueil : l\'arrivée pointée dans Équipes apparaît dans les pointages des tablettes, à la même heure');
+  vrai(pl[1].action === 'annulation' && pl[1].nombre === 1 && pl[1].annule === pl[0].id && pl[1].arrives_apres === 0,
+       'raccord accueil : l\'annulation est un pointage qui désigne l\'arrivée annulée');
   await db.exec(`update public.accreditations set arrive_le = '2027-04-17T08:00:00Z' where source_id = '${lea.id}'`);
   await comme('eq-ecrit@test.fr', () => q(`select public.benevole_pointer($1)`, [aff1]));
   await comme('eq-ecrit@test.fr', () => q(`select public.benevole_pointer($1, false)`, [aff1]));
   vrai(new Date((await accDe(lea.id)).arrive_le).toISOString() === '2027-04-17T08:00:00.000Z', 'annuler : une arrivée pointée ailleurs (mode accueil) n\'est pas effacée');
+  vrai((await pointsLea()).length === 2, 'raccord accueil : rien n\'est ajouté aux pointages quand l\'accréditation ne change pas');
+  vrai((await comme('eq-lit@test.fr', () => q(`select count(*)::int n from public.pointages`)))[0].n === 0
+       && (await comme('eq-ecrit@test.fr', () => q(`select count(*)::int n from public.pointages`)))[0].n === 0,
+       'raccord accueil : les pointages restent lisibles seulement par l\'accueil (Équipes ne les lit pas)');
   await db.exec(`update public.accreditations set arrive_le = null where source_id = '${lea.id}'`);
 
   // --- Refuser, retirer : postes libérés, accréditation retirée ---
