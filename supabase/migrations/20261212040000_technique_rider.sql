@@ -25,8 +25,12 @@
 --   droits.contient_montant(texte) le repérage des montants, commun au rider et aux fiches (réutilisable ailleurs)
 --
 -- Aucun montant dans le rider : son PDF part chez le prestataire scène et chez les équipes son des artistes. Un montant
--- écrit dans un point ou une ligne de matériel est refusé (il va dans le BP), qu'il soit séparé ou collé au chiffre
--- (« 450 € », « 1200HT », « 450euros », « 800 CHF », « $500 », « cachet 800 »). Jamais d'IBAN.
+-- écrit dans un point ou une ligne de matériel est refusé (il va dans le BP) : un nombre collé ou proche d'une devise,
+-- de HT ou TTC, ou d'un mot d'argent (« 450 € », « 1200HT », « 500 GBP », « Fr. 450.- », « Coût/jour 300 », « Cachets 800 »),
+-- mais pas une mesure ni une année (« 4 m net », « 32 A », « Budget 2027 »). Jamais d'IBAN.
+-- Le document de la direction technique (outils_docs « technique-rider ») n'est pas encore contrôlé : il contient
+-- encore des montants que seule la direction du festival peut décider de retirer (un contrôle bloquerait toute
+-- modification du document) ; le contrôle viendra ensuite.
 -- La version imprimée sur les PDF ne repart jamais de 1 : la ligne du rider ne se supprime pas, et les dates de
 -- création ne se saisissent pas.
 -- Lecture : rubrique technique. Écriture : technique en écriture (directement dans les tables, la base contrôle).
@@ -93,25 +97,73 @@ create index technique_materiel_ordre on public.technique_materiel (ordre);
 -- ===========================================================================
 -- 2. Contrôles : aucun montant ni IBAN ; textes vides ramenés à null ; artistes existants ; « fait » daté
 -- ===========================================================================
--- Vrai si le texte contient un montant, séparé ou collé au chiffre : « 250 € », « 2 k€ », « 1,2 M€ », « € 90 »,
--- « 1 000 euros », « 450euros », « 300 EUR », « 4 000 HT », « 1200HT », « 800 CHF », « CHF 800 », « $500 », « 50 £ »,
--- « 1200 net », « 800 brut », ou un mot d'argent suivi d'un chiffre : « cachet 800 », « Prix : 300 », « coût 300 »,
--- « défraiement 200 », « acompte 30 ».
--- Pas un montant : « 12 HF et 4 DI », « 2 heures », « 20:05 », « 10 x 5 m à 0,80 m », « 10 HTTP », « 2 eurorack », « 4 kW »,
--- « Devis : 2 consoles », « montants 3 m de structure » (le mot « montant » désigne aussi un élément de structure).
--- (\m, début de mot, ne prend jamais juste après un chiffre : les unités collées se cherchent sans lui.)
+-- Vrai si le texte contient un montant. Un nombre est un montant quand il est collé ou proche d'un marqueur d'argent :
+--   une devise après lui : « 450 € », « 2 k€ », « 1,2 M€ », « 450euros », « 500 GBP », « 5 000 NOK », « 800 CHF »,
+--     « 450 dollars », « 450 livres », « 5 000 couronnes » (3 chiffres au moins : « 2 couronnes » d'éclairage n'en est pas)
+--   une devise avant lui : « € 90 », « $500 », « CHF 800 », « EUR 450 », « Fr. 450.- »
+--   HT, TTC, net ou brut juste après lui : « 1200HT », « 1 200 H.T. », « 1200 T.T.C. », « 450 E HT », « 1200 net »
+--   la notation suisse : « 450.- », « 450,- » ; un nombre en lettres : « mille euros » ; « 4 000 de budget »
+--   un mot d'argent (cachet, prix, coût, budget, montant, devis, tarif, buyout, fee, frais, rémunération, défraiement,
+--     acompte, solde, facture, honoraires, enveloppe, per diem, indemnité, salaire, paiement, HT, TTC ; singulier ou
+--     pluriel) suivi, à quelques mots près, d'un nombre qui termine la phrase ou qu'accompagne « par », « pour », « la »,
+--     « net »… : « Cachets 800 », « Montant : 1200 », « Devis : 1 200 », « Coût/jour 300 », « Prix unitaire 30 »,
+--     « Budget scène 4000 », « Tarif 300 par jour »
+-- Pas un montant : une mesure ou un objet compté (« Hauteur libre 4 m net », « 2 x 12 kW », « 32 A tétra », « 4 retours
+-- 15 pouces », « Devis : 2 consoles », « montants 3 m de structure »), une année de 2020 à 2039 après un mot d'argent
+-- (« Budget 2027 », « Tarifs 2027 du prestataire » ; « Cachet 2000 » reste un montant), une date ou une heure (« Devis attendu le 15/01 », « 20:05 »), un numéro
+-- (« Devis n° 12 », « Devis : v2 »), « le prestataire livre 2 consoles », « 10 HTTP », « 2 eurorack ».
+-- Pas repérés, volontairement (trop proches du vocabulaire d'un rider) : « 2k » (projecteur de 2 kW), « 450 e »
+-- (ordinal), « 450 balles », « Total 1 234 », « Location : 450 ».
+-- Les blancs (insécables, fins, retours à la ligne) comptent comme une espace. Expressions insensibles à la casse ;
+-- \m et \M : début et fin de mot.
 create or replace function droits.contient_montant(p_texte text)
 returns boolean
-language sql
+language plpgsql
 immutable
 set search_path = ''
 as $$
-  select coalesce(p_texte, '') ~* (
-       '[0-9][\s\u00a0\u202f]*[km]?[\s\u00a0\u202f]*[€$£]|[€$£][\s\u00a0\u202f]*[0-9]'
-    || '|[0-9][\s\u00a0\u202f]*[km]?[\s\u00a0\u202f]*(euros?|eur|usd|ht|ttc|chf|francs?|net|brut)\M'
-    || '|\m(eur|usd|chf)[\s\u00a0\u202f]*[0-9]'
-    || '|\m(cachet|prix|tarifs?|co[uû]ts?|budgets?|acomptes?|d[ée]fraiements?|r[ée]mun[ée]rations?|honoraires?|factures?)\M'
-    || '[\s\u00a0\u202f]*[:=]?[\s\u00a0\u202f]*[0-9]')
+declare
+  -- Un nombre : « 450 », « 1 200 », « 1.200,00 », « 0,80 », « 1'200 »
+  nombre    constant text := '[0-9]+(?:[ .''\u2019][0-9]{3})*(?:[.,][0-9]+)?';
+  -- Une devise écrite après le nombre (après « k » ou « M » éventuel)
+  devise    constant text := '(?:[€$£¥₣]|(?:euros?|eur|usd|gbp|chf|nok|sek|dkk|cad|aud|jpy|kr|dollars?|livres?|sterling|francs?)\M)';
+  -- Une devise écrite avant le nombre (sans « livre » : « le prestataire livre 2 consoles »)
+  devise_av constant text := '(?:[€$£¥₣]|\m(?:euros?|eur|usd|gbp|chf|nok|sek|dkk|jpy|dollars?)\M|\ms?fr\.)';
+  -- HT et TTC, avec ou sans points
+  taxe      constant text := '(?:(?:ht|ttc)\M|h\. ?t\.?(?![[:alpha:]])|t\. ?t\. ?c\.?(?![[:alpha:]]))';
+  -- Les mots d'argent, au singulier comme au pluriel
+  mot       constant text := '\m(?:cachets?|prix|co[uûÛ]ts?|budgets?|montants?|devis|tarifs?|buy[ -]?outs?|fees?|frais'
+                          || '|r[éeÉE]mun[éeÉE]rations?|d[éeÉE]fraiements?|acomptes?|soldes?|factures?|honoraires?'
+                          || '|enveloppes?|per[ -]?diems?|indemnit[éeÉE]s?|salaires?|paiements?|ht|ttc|h\.t\.?|t\.t\.c\.?)(?![[:alpha:]])';
+  -- Entre le mot d'argent et le nombre : rien (« Prix30 »), ou au plus 25 caractères sans chiffre ni ponctuation
+  -- (« / », « : », « - » et quelques mots compris, une année aussi : « Budget 2027 : 4 000 ») qui ne finissent pas par
+  -- une lettre (« Devis : v2 » est une version). Ni « n° » ni « # » : « Devis n° 12 » est un numéro.
+  ecart     constant text := '(?:(?:[^0-9,;.!?()\[\]{}°#]|\m20[23][0-9]\M){0,24}[^[:alnum:],;.!?()\[\]{}°#])?';
+  -- Une année de 2020 à 2039 juste après le mot d'argent n'est pas un montant (« Budget 2027 », « Tarifs 2027 du prestataire »)
+  pas_annee constant text := '(?!20[23][0-9](?![0-9]|[ .,''\u2019][0-9]))';
+  -- Après le nombre : fin du texte, ponctuation (pas une décimale, ni une date « 15/01 », ni une heure « 14:00 »), ou un
+  -- mot qui accompagne un montant (« 300 par jour », « 800 pour le groupe », « 30 la journée »). Une unité ou un objet
+  -- (« 3 m », « 12 kW », « 2 consoles ») n'en fait pas un montant.
+  fin       constant text := '(?= ?(?:$|[,.](?![0-9])|[;!?()+%=*]|[:/\-\u2013\u2014](?![0-9]{1,2}(?![0-9]))'
+                          || '|(?:nets?|bruts?|pour|par|la|le|les|max|maxi|maximum|mini|minimum|environ|hors|tout|tous)(?![[:alpha:]])'
+                          || '|l[''\u2019]))';
+  t text;
+begin
+  -- Tous les blancs (insécables, fins, retours à la ligne) ramenés à une espace
+  t := regexp_replace(coalesce(p_texte, ''), '[[:space:]\u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+', ' ', 'g');
+  return t ~* ('[0-9] ?\(? ?(?:[km] ?)?' || devise)                     -- « 450 € », « 2 k€ », « 500 GBP », « 450 (€) »
+      or t ~* '[0-9] ?(?:nets?|bruts?)\M'                             -- « 1200 net » (pas « 4 m net »)
+      or t ~* '[0-9]{3} ?couronnes?\M'                                -- « 5 000 couronnes »
+      or t ~* ('[0-9] ?(?:[[:alpha:]]{1,4} )?' || taxe)               -- « 1200HT », « 450 E HT », « 1 200 H.T. »
+      or t ~* (devise_av || ' ?[:=]? ?[0-9]')                         -- « € 90 », « CHF 800 », « Fr. 450.- »
+      or t ~* '[0-9][.,]-(?![0-9])'                                   -- notation suisse : « 450.- », « 450,- »
+      or t ~* ('\m(?:deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingts?'
+               || '|trente|quarante|cinquante|soixante|cents?|mille|millions?|milliards?)[ -](?:d[''\u2019] ?)?'
+               || '(?:euros?|dollars?|francs?)\M')                     -- « mille euros », « deux millions d'euros »
+      or t ~* ('[0-9] ?(?:de |d[''\u2019] ?)(?:cachets?|budgets?|frais|acomptes?|d[éeÉE]fraiements?|r[éeÉE]mun[éeÉE]rations?'
+               || '|honoraires?|soldes?|per[ -]?diems?|indemnit[éeÉE]s?)\M')    -- « 4 000 de budget », « 200 d'acompte »
+      or t ~* (mot || ecart || pas_annee || nombre || fin);            -- « Cachets 800 », « Coût/jour 300 »
+end;
 $$;
 
 -- Un montant n'a rien à faire dans le rider : il part chez le prestataire et chez les équipes des artistes. Il va dans le BP.
@@ -420,6 +472,8 @@ create policy journal_technique_admin_seul on public.journal as restrictive for 
 -- montant, prix, tarif, budget, paiement, facture, devis, coût, frais, défraiement, rémunération, acompte, honoraires,
 -- indemnité, salaire, per diem, Guso, IBAN), ou si sa valeur en parle (cachet, défraiement, rémunération, acompte,
 -- honoraires, paiement, facture, salaire, per diem, Guso, IBAN). Mieux vaut masquer une ligne que laisser sortir un montant.
+-- Les filtres portent sur le texte complet ; il n'est raccourci (intitulé 160 caractères, valeur 2000) qu'à la sortie,
+-- sinon un « € » placé après le 2000e caractère, ou un « cachet » après le 160e, laisserait sortir le chiffre seul.
 -- Pour la technique et la rubrique artistes ; vide pour les autres. Le passage et les balances : artistes_liste().
 create or replace function public.artistes_fiches_tech()
 returns table (id uuid, slug text, nom text, statut text, scene text, ordre int,
@@ -433,8 +487,8 @@ as $$
          case when a.horaires ->> 'arr' ~ '^[0-9]{1,2}:[0-9]{2}$' then a.horaires ->> 'arr' end,
          case when a.horaires ->> 'inst' ~ '^[0-9]{1,2}:[0-9]{2}$' then a.horaires ->> 'inst' end,
          coalesce((
-           select jsonb_agg(jsonb_build_array(l.intitule, l.valeur) order by l.n)
-             from (select left(btrim(r.ligne ->> 0), 160) as intitule, left(btrim(r.ligne ->> 1), 2000) as valeur, r.n
+           select jsonb_agg(jsonb_build_array(left(l.intitule, 160), left(l.valeur, 2000)) order by l.n)
+             from (select btrim(r.ligne ->> 0) as intitule, btrim(r.ligne ->> 1) as valeur, r.n
                      from jsonb_array_elements(case when jsonb_typeof(a.fiche_tech) = 'array' then a.fiche_tech else '[]'::jsonb end)
                           with ordinality as r(ligne, n)
                     where jsonb_typeof(r.ligne) = 'array'
@@ -522,8 +576,18 @@ revoke execute on function public.artistes_fiches_tech(), public.technique_puiss
 grant execute on function public.artistes_fiches_tech(), public.technique_puissance(),
   public.technique_historique(integer) to authenticated, service_role;
 
+-- Droits des tables (début)
+-- En production, Supabase donne par défaut tous les droits à authenticated sur une nouvelle table de public (la
+-- migration 20261209224207 ne les retire que pour anon) : DELETE, TRUNCATE (que RLS ne filtre pas, et qui ne passe ni
+-- par le journal ni par la version), REFERENCES, TRIGGER. On retire tout, puis on rend seulement ce que prévoit la
+-- conception (les règles RLS ci-dessus choisissent ensuite les lignes) :
+--   technique_rider     lecture, ajout (admin complet, si la ligne manquait), modification ; jamais DELETE ni TRUNCATE
+--   technique_points    lecture, ajout, modification, suppression ligne à ligne ; jamais TRUNCATE
+--   technique_materiel  pareil
+revoke all on public.technique_rider, public.technique_points, public.technique_materiel from public, anon, authenticated;
 grant select, insert, update on public.technique_rider to authenticated;
 grant select, insert, update, delete on public.technique_points, public.technique_materiel to authenticated;
 grant all on public.technique_rider, public.technique_points, public.technique_materiel to service_role;
+-- Droits des tables (fin)
 
 alter publication supabase_realtime add table public.technique_rider, public.technique_points, public.technique_materiel;

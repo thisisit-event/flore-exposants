@@ -1,6 +1,6 @@
 // Technique : rider modifiable par le DT, riders des artistes, bilan de puissance (migration 20261212040000_technique_rider)
 // Comptes, artistes et emplacements fictifs ; tout est retiré à la fin et la ligne du rider remise en l'état.
-export default async function ({ db, q, comme, erreur, vrai, A }) {
+export default async function ({ db, q, comme, erreur, vrai, A, fs }) {
   console.log('\nTechnique : rider modifiable, riders des artistes, bilan de puissance (20261212040000)');
 
   const DT = 'dt-rider@test.fr', LIT = 'dt-lit@test.fr', EXPO = 'expo-rider@test.fr', PLAN = 'plan-rider@test.fr',
@@ -46,6 +46,29 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
     vrai((await q(`select has_function_privilege('anon', '${f}', 'execute') p`))[0].p === false, `anon n'exécute pas ${f}`);
   }
   vrai((await erreur(null, () => q(`select * from public.technique_puissance()`))) !== null, 'anon : bilan de puissance refusé');
+
+  // --- Droits des tables pour authenticated (pas seulement anon). En production, Supabase donne par défaut tous les droits
+  // à authenticated (et anon) sur une nouvelle table de public : on le simule (grant all), puis on rejoue le bloc
+  // « Droits des tables » de la migration, qui doit tout retirer avant de rendre ce que la conception prévoit.
+  const migration = fs.readFileSync(new URL('../../supabase/migrations/20261212040000_technique_rider.sql', import.meta.url), 'utf8');
+  const blocDroits = migration.match(/-- Droits des tables \(début\)[\s\S]*?-- Droits des tables \(fin\)/);
+  vrai(!!blocDroits, 'migration : bloc « Droits des tables » présent');
+  await db.exec(`grant all on public.technique_rider, public.technique_points, public.technique_materiel to anon, authenticated`);
+  if (blocDroits) await db.exec(blocDroits[0]);
+  const PRIVS = ['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger'];
+  if (Number((await q(`show server_version_num`))[0].server_version_num) >= 170000) PRIVS.push('maintain');
+  const prevus = { technique_rider: ['select', 'insert', 'update'], technique_points: ['select', 'insert', 'update', 'delete'],
+                   technique_materiel: ['select', 'insert', 'update', 'delete'] };
+  const droitsDe = async (role, t) => {
+    const d = [];
+    for (const p of PRIVS) if ((await q(`select has_table_privilege($1, $2, $3) d`, [role, 'public.' + t, p]))[0].d) d.push(p);
+    return d.join(', ');
+  };
+  for (const [t, attendu] of Object.entries(prevus)) {
+    const reel = await droitsDe('authenticated', t);
+    vrai(reel === attendu.join(', '), `authenticated sur ${t}, même après les droits par défaut de Supabase : ${attendu.join(', ')} seulement (${reel})`);
+    vrai(await droitsDe('anon', t) === '', `anon sur ${t} : aucun droit, même après les droits par défaut de Supabase`);
+  }
 
   // --- Lecture : la rubrique technique seulement
   const lit = async (email, t) => (await comme(email, () => q(`select count(*)::int n from public.${t}`)))[0].n;
@@ -93,6 +116,35 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
   for (const t of ['1200HT', '450euros', '800 CHF']) {
     m = await erreur(DT, () => insPoint({ texte: t }));
     vrai(m && m.includes('Pas de montant'), `montant collé refusé dans le texte du point : « ${t} »`);
+  }
+  // Les 31 formats essayés par le relecteur : 26 repérés, 5 laissés volontairement (mots trop courants dans un rider :
+  // « 2k » désigne aussi un projecteur de 2 kW, « 450 e » un ordinal ; ni « balles », ni « total », ni « location »)
+  const RELECTEUR = ['500 GBP', '5 000 NOK', '500 SEK', 'Fr. 450.-', '450.-', '450,-', '450 E HT', '1 200 H.T.', '1200 T.T.C.', 'Cachets 800',
+    'cachets : 800', 'Devis : 1 200', 'Montant : 1200', '450 dollars', '450 livres', 'mille euros', '450\u2009€', '1\u2009200\u2009€', 'EUR\u2009450',
+    '450\u2007€', 'Tarifs 300', 'Prix unitaire 30', 'prix/jour 300', 'Coût/jour 300', 'Budget scène 4000', 'Enveloppe 4 000'];
+  const NON_REPERES = ['Backline 2k', '450 e', '450 balles', 'Total 1 234', 'Location : 450'];
+  vrai(RELECTEUR.length + NON_REPERES.length === 31, 'les 31 formats du relecteur sont essayés');
+  for (const t of RELECTEUR) {
+    m = await erreur(DT, () => insPoint({ texte: 'Location', action: t }));
+    vrai(m && m.includes('Pas de montant'), `montant refusé (format du relecteur) : « ${t} »`);
+  }
+  for (const t of NON_REPERES) {
+    vrai((await q(`select droits.contient_montant($1) m`, [t]))[0].m === false, `limite connue, non repéré volontairement : « ${t} »`);
+  }
+  for (const t of ['Budget 2027 : 4 000', 'Tarif 300 par jour', 'Cachet 800 pour le groupe', 'Prix 30 la journée', 'Prix 30 l\'unité', 'buyout 50 GBP',
+                   'Fee 500', 'Solde 999', '4 000 de budget', '200 d\'acompte', '5 000 couronnes', 'USD 1 200', 'TTC : 1 234', '¥ 5000', '300 ₣',
+                   'Per diem 25', 'Budget :\n4 000', '1200 HT.', 'RÉMUNÉRATION 300', 'cachet800', '450 (€)', 'Coût 300-400', 'deux millions d\'euros']) {
+    m = await erreur(DT, () => insPoint({ texte: 'Location', action: t }));
+    vrai(m && m.includes('Pas de montant'), `montant refusé : « ${t.replace('\n', ' ')} »`);
+  }
+  // Pas des montants : les trois faux positifs du relecteur, puis des lignes techniques courantes d'un rider
+  for (const t of ['Tarifs 2027 du prestataire', 'Budget 2027', 'Hauteur libre 4 m net', '2 x 12 kW', '32 A tétra', '4 retours 15 pouces',
+                   'Ampli 2 x 1 000 W, 48 kHz, prise P17 32 A tétra, 16 A mono', 'Sub 2 x 18 pouces, SM58 x 6, câble XLR 10 m',
+                   'Le prestataire livre 2 consoles', '2 couronnes de 6 m', 'Devis attendu le 15/01', 'Devis reçu à 14:00', 'Devis n° 12',
+                   'Devis : v2', 'HT 230 V', 'Prix : 2 jours de location', 'Paiement à 30 jours', 'Projecteurs 2k et 4 PAR',
+                   'fruits frais, 12 bouteilles', 'Budget lumière : 4 projecteurs', 'Coût énergétique : 12 kW']) {
+    m = await erreur(DT, () => insPoint({ texte: 'Technique', action: t }));
+    vrai(m === null, `pas un montant, accepté : « ${t} »`);
   }
   m = await erreur(DT, () => insPoint({ texte: 'Line check à 20:05, 4 DI, 2 HF, 17 entrées, scène de 10 x 5 m à 0,80 m', echeance: '2027-04-03' }));
   vrai(m === null, 'heures, quantités et dimensions acceptées (pas de faux montant)');
@@ -198,6 +250,27 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
        && histEssai.some(h => h.action === 'modification') && histEssai.some(h => h.action === 'ajout'),
     'historique : les changements du document de la direction technique y figurent (sans le contenu), pas ceux des autres outils');
 
+  // Le DT lui-même (non admin, technique en écriture) écrit le document : nouvelle version du rider, à son nom
+  const riderQui = async () => (await q(`select version, maj_par from public.technique_rider`))[0];
+  let rv = await riderQui();
+  vrai(rv.maj_par === 'admin@test.fr', 'avant le DT : la dernière version du rider est celle de l\'admin');
+  v0 = rv.version;
+  const docDT = (await comme(DT, () => q(`insert into public.outils_docs (outil, chemin, doc_id, donnees)
+    values ('technique-rider', 'donnees', 'essai-dt', '{"TECH_INFO": [["Lieu", "Hall A"]]}') returning maj_par, version`)))[0];
+  rv = await riderQui();
+  vrai(docDT.maj_par === DT && docDT.version === 1 && rv.version === v0 + 1 && rv.maj_par === DT,
+    'DT (non admin) : document de la direction technique ajouté, nouvelle version du rider à son nom');
+  const docDT2 = (await comme(DT, () => q(`update public.outils_docs set donnees = '{"TECH_INFO": [["Lieu", "Hall B"]]}'
+    where outil = 'technique-rider' and doc_id = 'essai-dt' returning maj_par, version`)))[0];
+  rv = await riderQui();
+  vrai(docDT2 && docDT2.maj_par === DT && docDT2.version === 2 && rv.version === v0 + 2 && rv.maj_par === DT,
+    'DT : document modifié, version suivante du rider, auteur réel');
+  const histDT = (await comme(LIT, () => q(`select * from public.technique_historique(500) where section = 'outils_docs'`))).filter(h => h.details.doc_id === 'essai-dt');
+  vrai(histDT.length === 2 && histDT.every(h => h.qui === DT) && histDT.some(h => h.action === 'ajout') && histDT.some(h => h.action === 'modification'),
+    'historique : l\'ajout et la modification du DT, à son nom');
+  m = await erreur(LIT, () => q(`insert into public.outils_docs (outil, chemin, doc_id, donnees) values ('technique-rider', 'donnees', 'essai-lit', '{}')`));
+  vrai(m !== null && (await riderQui()).version === v0 + 2, 'technique en lecture : document refusé, version inchangée');
+
   // --- Journal
   const jr = await q(`select action, qui, details from public.journal where section = 'technique_points' and details->>'id' = $1 order by id`, [p1.id]);
   const passage = jr.find(j => j.action === 'modification' && j.details.etat === 'fait');
@@ -220,6 +293,15 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
     'suppression : le contenu reste dans le journal');
 
   // --- Riders des artistes pour la technique
+  // Artiste W : les formats du relecteur (tous masqués), deux lignes dont l'argent est au-delà de la longueur rendue,
+  // des lignes techniques qui doivent sortir, et deux lignes trop longues (raccourcies seulement à la sortie)
+  const lignesW = [...RELECTEUR.map(t => ['Backline', t]),
+    ['Backline', 'x'.repeat(1995) + ' 450 €'],                               // le « € » est après le 2000e caractère
+    ['Divers' + ' '.repeat(10) + 'y'.repeat(150) + ' cachet', '800'],         // « cachet » est après le 160e caractère
+    ['Alimentation', '2 x 12 kW'], ['Électricité', '32 A tétra'], ['Retours', '4 retours 15 pouces'], ['Plateau', 'Hauteur libre 4 m net'],
+    ['Ampli', '2 x 1 000 W, 48 kHz'], ['Planning', 'Tarifs 2027 du prestataire'],
+    ['Patch ' + 'p'.repeat(200), 'Entrées ' + 'e'.repeat(2100)]];
+  await db.query(`insert into public.artistes (slug, nom, statut, fiche_tech) values ('rider-w', 'Artiste W', 'confirme', $1::jsonb)`, [JSON.stringify(lignesW)]);
   const fiches = await comme(DT, () => q(`select * from public.artistes_fiches_tech()`));
   const fx = fiches.find(f => f.slug === 'rider-x'), fy = fiches.find(f => f.slug === 'rider-y');
   vrai(fx && JSON.stringify(fx.fiche_tech) === JSON.stringify([['Console façade', 'Une console numérique, 24 entrées'], ['Retours', '2 wedges et 1 in-ear'],
@@ -227,6 +309,16 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
     'fiche technique : seulement les lignes techniques (ni cachet, coût, frais, défraiement, rémunération, acompte, per diem, ni montant collé ou en CHF, ni valeur non textuelle)');
   vrai(fx.arrivee === '09:10' && fx.installation === '09:20' && fx.scene === 'Scène exemple', 'heures d\'arrivée et d\'installation, scène');
   vrai(fy && JSON.stringify(fy.fiche_tech) === '[]' && fy.arrivee === null, 'fiche vide ou mal formée : liste vide, heure non conforme écartée');
+  const fw = fiches.find(f => f.slug === 'rider-w');
+  const sortiesW = fw ? fw.fiche_tech : [];
+  vrai(JSON.stringify(sortiesW.slice(0, 6)) === JSON.stringify([['Alimentation', '2 x 12 kW'], ['Électricité', '32 A tétra'], ['Retours', '4 retours 15 pouces'],
+       ['Plateau', 'Hauteur libre 4 m net'], ['Ampli', '2 x 1 000 W, 48 kHz'], ['Planning', 'Tarifs 2027 du prestataire']]) && sortiesW.length === 7,
+    'fiche : les 26 formats du relecteur masqués, les lignes techniques (kW, A, pouces, m net, année) gardées');
+  vrai(!sortiesW.some(l => l[1] === '800' || /x 450 ?$/.test(l[1])),
+    'fiche : filtres sur le texte complet (ni le « 800 » d\'un intitulé qui finit par « cachet », ni le « 450 » d\'une valeur qui finit par « € »)');
+  const longue = sortiesW[6] || ['', ''];
+  vrai(longue[0].length === 160 && longue[0].startsWith('Patch ') && longue[1].length === 2000 && longue[1].startsWith('Entrées '),
+    'fiche : intitulé et valeur raccourcis seulement à la sortie (160 et 2000 caractères)');
   vrai(Object.keys(fx).sort().join() === 'arrivee,fiche_tech,id,installation,nom,ordre,scene,slug,statut', 'ni note, ni données libres, ni horaires bruts');
   vrai(!JSON.stringify(fiches).match(/€|Payer|paiement|cachet|CHF|\$|euros|[0-9]HT|[0-9] HT|Coût|"Frais|Défraiement|Acompte|Rémunération|Per diem/i),
     'aucun montant ni paiement dans les fiches lues par la technique');
@@ -293,10 +385,10 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
   await db.query(`delete from public.emplacements where num like 'TR-%'`);
   await db.exec(`
     delete from public.technique_points; delete from public.technique_materiel;
-    delete from public.outils_docs where outil = 'essai-technique' or doc_id = 'essai-version';
+    delete from public.outils_docs where outil = 'essai-technique' or doc_id in ('essai-version', 'essai-dt', 'essai-lit');
     delete from public.outils where id = 'essai-technique';
     ${outilRider ? '' : `delete from public.outils where id = 'technique-rider';`}
-    delete from public.artistes where slug in ('rider-x', 'rider-y') or slug like 'rider-z%';
+    delete from public.artistes where slug in ('rider-x', 'rider-y', 'rider-w') or slug like 'rider-z%';
     delete from public.acces where email in (${TOUS});
     delete from public.membres where email in (${TOUS});
     alter table public.technique_rider disable trigger user;
