@@ -20,19 +20,29 @@
 --
 --   benevole_candidater(...) candidature publique (page /benevoles/ du site) : seule fonction exécutable par anon, et
 --                            seulement quand Morgan ouvre les candidatures (parametres.benevoles_candidatures_ouvertes,
---                            faux par défaut). Fermées, anon ne peut pas l'appeler et elle répond « Les candidatures
---                            ouvriront bientôt. ». Champs contrôlés, champ piège, plafond de 3 000, adresse déjà connue :
---                            réponse neutre. Aucun e-mail n'est envoyé.
+--                            faux par défaut) : fermées, rien n'est ouvert aux visiteurs anonymes (scripts/verifier-anon.sql
+--                            et le contrôle de tests/base.mjs restent vides). Fermées, un visiteur anonyme reçoit un refus
+--                            de droit (code 42501, que la page traduit par « Les candidatures ouvriront bientôt. ») et un
+--                            compte connecté reçoit directement cette phrase. Champs contrôlés (aucun signe < ou >, aucun
+--                            caractère de contrôle), champ piège, plafond de 3 000, adresse déjà connue : réponse neutre.
+--                            Aucun e-mail n'est envoyé.
 --   benevole_decider(personne, statut), equipes_affecter(poste, personne), equipes_retirer(affectation),
 --   benevole_pointer(affectation, arrive), equipes_etat() : rubrique equipes (écriture, sauf equipes_etat en lecture).
 --
+-- Statut : seulement par benevole_decider (contrôle de majorité). Un ajout par l'API arrive « candidat » (bénévole) ou
+-- « accepte » (comité, bureau, pro). Une personne qui cesse de compter (bénévole remis candidat ou en attente, toute
+-- personne refusée ou retirée) libère ses postes non pointés. Un nouvel horaire de poste ne met personne sur deux postes
+-- au même moment. La date de consentement (preuve) est posée par la base et ne change plus.
+--
 -- Accréditations (onglet Invitations) : la source « equipes » lit désormais ces tables, et seulement les bénévoles
 -- acceptés, le comité, le bureau et les pros (sauf refusés ou retirés). Bascule sans perte : tant que la reprise n'a pas
--- eu lieu (parametres.equipes_natives_le vide), les accréditations restent celles de l'ancien outil (outils_docs).
--- La première personne enregistrée hors candidature (la reprise) fait basculer ; une personne reprise avec son ancien
--- identifiant (ancien_id) garde son accréditation (même ligne, mêmes zones choisies à la main, même pointage).
+-- eu lieu (parametres.equipes_natives_le vide), les accréditations restent celles de l'ancien outil (outils_docs) et
+-- aucune personne ne s'ajoute dans le QG. Seule la reprise (source « reprise », clé secrète) fait basculer ; une personne
+-- reprise avec son ancien identifiant (ancien_id) garde son accréditation (même ligne, mêmes zones choisies à la main,
+-- même pointage).
 --
 -- Droits : rubrique equipes (lecture : voir ; écriture : ajouter, décider, placer, pointer, lire les coordonnées).
+-- Coordonnées : un compte sans l'écriture reçoit « Accès refusé. » avant toute recherche (aucune adresse ne se devine).
 -- Journal des 5 tables lu par l'admin complet seulement, sans aucune coordonnée en clair.
 -- Aucune donnée ici (dépôt public) : la reprise des données de l'outil se fait par script local, hors dépôt.
 -- Les anciennes données (outils_docs, outil « equipes ») ne sont ni modifiées ni supprimées.
@@ -45,9 +55,9 @@ alter table public.parametres
   add column equipes_natives_le timestamptz;
 
 comment on column public.parametres.benevoles_candidatures_ouvertes is
-  'Candidatures bénévoles publiques (benevole_candidater) : faux tant que Morgan n''a pas donné son feu vert. Réglé par l''admin complet.';
+  'Candidatures bénévoles publiques (benevole_candidater) : faux tant que Morgan n''a pas donné son feu vert. Vrai : anon reçoit le droit d''appeler la fonction ; faux : il le perd. Réglé par l''admin complet.';
 comment on column public.parametres.equipes_natives_le is
-  'Date à laquelle les tables Équipes (personnes, equipes, postes) sont devenues la source des accréditations. Vide : l''ancien outil (outils_docs) reste la source.';
+  'Date à laquelle les tables Équipes (personnes, equipes, postes) sont devenues la source des accréditations (posée par la reprise). Vide : l''ancien outil (outils_docs) reste la source et aucune personne ne s''ajoute dans le QG.';
 
 -- ===========================================================================
 -- 2. Listes fermées (une seule définition, reprise par les contrôles et la candidature)
@@ -312,14 +322,15 @@ begin
     if v_api then
       new.source := 'qg';          -- « candidature » et « reprise » : seulement par la fonction publique ou le script
       new.ancien_id := null;
+      -- Statut posé par la base : un bénévole arrive « candidat » (seul benevole_decider l'accepte, après le contrôle
+      -- de majorité) ; comité, bureau et pros arrivent « accepte »
+      new.statut := case when new.type = 'benevole' then 'candidat' else 'accepte' end;
+      -- Consentement (preuve) : la date est celle de l'enregistrement, jamais une date fournie
+      new.consentement_le := case when new.consentement_le is not null then now() end;
     end if;
     new.statut_le := now();
     new.statut_par := v_qui;
   else
-    if v_api then
-      new.source := old.source;
-      new.ancien_id := old.ancien_id;
-    end if;
     if new.statut is distinct from old.statut then
       if v_api then
         raise exception 'Le statut se change par « Accepter », « Mettre en attente », « Refuser » ou « Retirer ».' using errcode = '42501';
@@ -330,12 +341,42 @@ begin
       new.statut_le := old.statut_le;
       new.statut_par := old.statut_par;
     end if;
+    if v_api then
+      new.source := old.source;
+      new.ancien_id := old.ancien_id;
+      -- Consentement : posé une seule fois, à la date du jour, puis figé (ni réécrit ni effacé)
+      new.consentement_le := case when old.consentement_le is not null then old.consentement_le
+                                  when new.consentement_le is not null then now() end;
+      -- Un bénévole accepté a toujours sa majorité confirmée (changement de type ou de majorité compris)
+      if new.type = 'benevole' and new.statut = 'accepte' and new.majeur is not true
+         and (new.type is distinct from old.type or new.majeur is distinct from old.majeur) then
+        raise exception 'Majorité non confirmée : un bénévole accepté doit avoir 18 ans ou plus le 16 avril 2027. Mettez-le d''abord en attente.'
+          using errcode = '23514';
+      end if;
+    end if;
   end if;
   return new;
 end;
 $$;
 
--- Coordonnées : téléphone et e-mail contrôlés, une adresse pour une seule personne
+-- Coordonnées, premier contrôle (droits de la personne connectée, pas de security definer) : sans la rubrique equipes
+-- en écriture, refus avant toute recherche. Postgres applique la règle RLS WITH CHECK après les déclencheurs BEFORE :
+-- sans ce contrôle, la recherche d'unicité de l'adresse (ci-dessous, security definer) dirait à n'importe quel compte
+-- connecté si une adresse appartient déjà à une personne.
+create or replace function droits.personnes_coordonnees_acces()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('authenticated', 'anon') and not droits.peut('equipes', 'ecriture') then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+-- Coordonnées, second contrôle : téléphone et e-mail contrôlés, une adresse pour une seule personne
 create or replace function droits.personnes_coordonnees_controler()
 returns trigger
 language plpgsql
@@ -378,7 +419,8 @@ language plpgsql
 set search_path = ''
 as $$
 declare
-  v_n int;
+  v_n       int;
+  v_conflit record;
 begin
   new.nom := btrim(new.nom);
   new.materiel := nullif(btrim(new.materiel), '');
@@ -397,6 +439,24 @@ begin
       select count(*) into v_n from public.affectations a where a.poste_id = new.id;
       if v_n > new.besoin then
         raise exception 'Ce poste a déjà % personnes : retirez-en avant de baisser le besoin à %.', v_n, new.besoin using errcode = '23514';
+      end if;
+    end if;
+    -- Nouvel horaire : aucune personne placée ne doit se retrouver sur deux postes au même moment (même règle que
+    -- equipes_affecter)
+    if (new.jour, new.debut, new.fin) is distinct from (old.jour, old.debut, old.fin) then
+      select concat_ws(' ', pe.prenom, pe.nom) as qui, po.nom, po.jour, po.debut, po.fin into v_conflit
+        from public.affectations a
+        join public.affectations b on b.personne_id = a.personne_id and b.poste_id <> a.poste_id
+        join public.postes po on po.id = b.poste_id
+        join public.personnes pe on pe.id = a.personne_id
+       where a.poste_id = new.id
+         and droits.equipes_plage(po.jour, po.debut, po.fin) && droits.equipes_plage(new.jour, new.debut, new.fin)
+       order by po.jour, po.debut
+       limit 1;
+      if found then
+        raise exception '% est aussi sur « % » à ce moment-là (%, % à %) : retirez cette personne d''un des deux postes avant de changer l''horaire.',
+          v_conflit.qui, v_conflit.nom, v_conflit.jour, to_char(v_conflit.debut, 'HH24:MI'), to_char(v_conflit.fin, 'HH24:MI')
+          using errcode = '23514';
       end if;
     end if;
   end if;
@@ -418,9 +478,12 @@ begin
 end;
 $$;
 
--- Première personne enregistrée hors candidature (la reprise, ou un ajout dans le QG) : les tables natives deviennent
--- la source des accréditations. Une personne reprise avec son ancien identifiant reprend son accréditation telle quelle
--- (même ligne : zones choisies à la main et pointage gardés) au lieu d'en recevoir une nouvelle.
+-- Après l'ajout d'une personne hors candidature.
+-- Reprise (source « reprise », clé secrète seulement) : les tables natives deviennent la source des accréditations, dans
+-- la même instruction ; une personne reprise avec son ancien identifiant reprend son accréditation telle quelle (même
+-- ligne : zones choisies à la main et pointage gardés) au lieu d'en recevoir une nouvelle.
+-- Ajout dans le QG (source « qg ») avant la reprise : refusé. Sinon la personne n'aurait aucune accréditation, et une
+-- bascule anticipée ferait perdre aux profils de l'ancien outil leurs zones choisies à la main.
 create or replace function droits.personnes_apres_ajout()
 returns trigger
 language plpgsql
@@ -430,14 +493,18 @@ as $$
 declare
   v_avant text := current_setting('flore.accreditations_synchro', true);
 begin
-  if new.ancien_id is not null then
-    perform set_config('flore.accreditations_synchro', 'on', true);
-    update public.accreditations a
-       set source_id = new.id::text, source_cle = 'personne'
-     where a.source = 'equipes' and a.source_cle = 'profil' and a.source_id = new.ancien_id;
-    perform set_config('flore.accreditations_synchro', coalesce(nullif(v_avant, ''), 'off'), true);
+  if new.source = 'reprise' then
+    if new.ancien_id is not null then
+      perform set_config('flore.accreditations_synchro', 'on', true);
+      update public.accreditations a
+         set source_id = new.id::text, source_cle = 'personne'
+       where a.source = 'equipes' and a.source_cle = 'profil' and a.source_id = new.ancien_id;
+      perform set_config('flore.accreditations_synchro', coalesce(nullif(v_avant, ''), 'off'), true);
+    end if;
+    update public.parametres set equipes_natives_le = now() where equipes_natives_le is null;
+  elsif not droits.equipes_natives() then
+    raise exception 'L''ancien outil Équipes n''est pas encore repris : les personnes s''ajoutent ici après la reprise.';
   end if;
-  update public.parametres set equipes_natives_le = now() where equipes_natives_le is null;
   return null;
 end;
 $$;
@@ -509,6 +576,9 @@ create trigger equipes_a_controler before insert or update on public.equipes
   for each row execute function droits.equipes_controler();
 create trigger personnes_a_controler before insert or update on public.personnes
   for each row execute function droits.personnes_controler();
+-- Même table, même moment : les déclencheurs passent dans l'ordre de leur nom (a_acces avant a_controler)
+create trigger personnes_coordonnees_a_acces before insert or update on public.personnes_coordonnees
+  for each row execute function droits.personnes_coordonnees_acces();
 create trigger personnes_coordonnees_a_controler before insert or update on public.personnes_coordonnees
   for each row execute function droits.personnes_coordonnees_controler();
 create trigger postes_a_controler before insert or update on public.postes
@@ -748,12 +818,14 @@ begin
     return v_merci;
   end if;
 
+  -- Textes libres venus d'un visiteur anonyme : jamais de balise ni de caractère de contrôle. L'écran Équipes échappe
+  -- quand même chaque champ à l'affichage (la base ne remplace pas cet échappement).
   if v_prenom = '' then raise exception 'Indiquez votre prénom.' using errcode = '22023'; end if;
-  if char_length(v_prenom) > 80 or v_prenom ~ '[<>@/\\{}:;=0-9]' then
+  if char_length(v_prenom) > 80 or v_prenom ~ '[<>@/\\{}:;=0-9"&\x01-\x1f\x7f]' then
     raise exception 'Vérifiez votre prénom.' using errcode = '22023';
   end if;
   if v_nom = '' then raise exception 'Indiquez votre nom.' using errcode = '22023'; end if;
-  if char_length(v_nom) > 80 or v_nom ~ '[<>@/\\{}:;=0-9]' then
+  if char_length(v_nom) > 80 or v_nom ~ '[<>@/\\{}:;=0-9"&\x01-\x1f\x7f]' then
     raise exception 'Vérifiez votre nom.' using errcode = '22023';
   end if;
   if v_email is null then raise exception 'Indiquez une adresse e-mail valide.' using errcode = '22023'; end if;
@@ -770,7 +842,13 @@ begin
     raise exception 'Mission inconnue.' using errcode = '22023';
   end if;
   if char_length(v_ville) > 80 then raise exception 'Ville : 80 caractères au plus.' using errcode = '22023'; end if;
+  if v_ville ~ '[<>@/\\{}:;="&\x01-\x1f\x7f]' then raise exception 'Vérifiez votre ville.' using errcode = '22023'; end if;
   if char_length(v_mot) > 1000 then raise exception 'Votre message : 1 000 caractères au plus.' using errcode = '22023'; end if;
+  if v_mot ~ '[<>]' then
+    raise exception 'Votre message ne peut pas contenir les signes < et >.' using errcode = '22023';
+  end if;
+  -- Retours à la ligne et tabulations gardés, tout autre caractère de contrôle retiré
+  v_mot := nullif(btrim(regexp_replace(v_mot, '[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]', '', 'g')), '');
   if p_majeur is not true then
     raise exception 'Il faut avoir 18 ans ou plus le 16 avril 2027 pour être bénévole.' using errcode = '22023';
   end if;
@@ -800,8 +878,10 @@ begin
 end;
 $$;
 
--- Décider d'une personne : candidat, en_attente, accepte, refuse, retire. Refuser ou retirer libère ses postes
--- (sauf ceux déjà pointés) et sa responsabilité d'équipe. Rend la conséquence pour l'écran (accréditée, zones).
+-- Décider d'une personne : candidat, en_attente, accepte, refuse, retire. Une personne qui cesse de compter (bénévole
+-- remis candidat ou en attente, toute personne refusée ou retirée) libère ses postes (sauf ceux déjà pointés) et sa
+-- responsabilité d'équipe : personne n'est placé sans accréditation. Rend la conséquence pour l'écran (postes libérés,
+-- accréditée, zones).
 create or replace function public.benevole_decider(p_personne uuid, p_statut text)
 returns jsonb
 language plpgsql
@@ -826,7 +906,7 @@ begin
     raise exception 'Majorité non confirmée : une personne mineure ne peut pas être acceptée comme bénévole.' using errcode = '23514';
   end if;
   perform set_config('flore.qui', v_qui, true);
-  if p_statut in ('refuse', 'retire') then
+  if not droits.personne_active(v_p.type, p_statut) then
     delete from public.affectations where personne_id = p_personne and arrive_le is null;
     get diagnostics v_aff = row_count;
     update public.equipes set responsable_id = null where responsable_id = p_personne;
@@ -994,7 +1074,8 @@ revoke execute on function
   droits.equipes_creneaux_liste(), droits.equipes_missions_liste(), droits.equipes_creneaux(text, time, time),
   droits.equipes_plage(text, time, time), droits.personne_active(text, text), droits.personne_role(text),
   droits.benevoles_plafond(), droits.equipes_natives(),
-  droits.equipes_controler(), droits.personnes_controler(), droits.personnes_coordonnees_controler(), droits.postes_controler(),
+  droits.equipes_controler(), droits.personnes_controler(), droits.personnes_coordonnees_acces(),
+  droits.personnes_coordonnees_controler(), droits.postes_controler(),
   droits.parametres_equipes_natives(), droits.personnes_apres_ajout(), droits.benevoles_interrupteur(), droits.equipes_journal(),
   droits.equipes_ecrire(),
   public.benevole_candidater(text, text, text, text, text[], boolean, boolean, text[], boolean, text, text, text),
