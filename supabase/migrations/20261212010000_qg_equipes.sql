@@ -298,6 +298,11 @@ begin
   else
     new.code := lower(btrim(new.code));
   end if;
+  if new.responsable_id is not null and current_user in ('authenticated', 'anon')
+     and (tg_op = 'INSERT' or new.responsable_id is distinct from old.responsable_id)
+     and not exists (select 1 from public.personnes p where p.id = new.responsable_id and droits.personne_active(p.statut)) then
+    raise exception 'Le responsable d''une équipe doit être une personne acceptée.' using errcode = '22023';
+  end if;
   return new;
 end;
 $$;
@@ -842,7 +847,10 @@ declare
   v_id     uuid;
   -- Caractères invisibles ou qui changent le sens d'écriture (espaces sans largeur, marques et forçages de direction,
   -- isolats, indicateur d'ordre des octets) : ils fausseraient l'affichage d'un nom sur une liste ou un badge
-  v_invisibles constant text := '[\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]';
+  -- (liste élargie après relecture : contrôles C1, trait d'union conditionnel, remplissages Hangul, séparateurs de ligne,
+  -- sélecteurs de variante, étiquettes, caractères de mise en forme)
+  v_invisibles constant text := '[\u0080-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180E\u200B-\u200F\u2028-\u202E'
+                               || '\u2060-\u206F\u2800\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFB\U0001D173-\U0001D17A\U000E0000-\U000E007F]';
   -- Créneaux proposés par la page : jamais le démontage du dimanche
   v_creneaux   constant text[] := array_remove(droits.equipes_creneaux_liste(), 'dim_demontage');
 begin
@@ -1072,6 +1080,10 @@ begin
      where source = 'equipes' and source_id = v_a.personne_id::text and source_cle = 'personne' and arrive_le = v_avant
        and not exists (select 1 from public.affectations x where x.personne_id = v_a.personne_id and x.arrive_le is not null);
     get diagnostics v_acc = row_count;
+    -- Une personne refusée ou retirée gardait son poste parce qu'elle était déjà pointée : pointage annulé, le poste est libéré
+    if not droits.personne_active((select p.statut from public.personnes p where p.id = v_a.personne_id)) then
+      delete from public.affectations where id = p_affectation;
+    end if;
   end if;
   return jsonb_build_object('id', v_a.id, 'poste_id', v_a.poste_id, 'personne_id', v_a.personne_id,
                             'arrive_le', v_a.arrive_le, 'arrive_par', v_a.arrive_par, 'accreditation_modifiee', v_acc > 0);

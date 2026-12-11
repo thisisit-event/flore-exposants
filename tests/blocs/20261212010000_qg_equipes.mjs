@@ -225,7 +225,10 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
   vrai(bons === cas.length, `candidature : ${bons} / ${cas.length} champs contrôlés avec un message en français` + (rates.length ? ' (' + rates.join(' ; ') + ')' : ''));
   // Caractères invisibles ou qui changent le sens d'écriture (fausseraient un nom sur une liste ou un badge) : refusés
   const INVISIBLES = ['\u200B', '\u200C', '\u200D', '\u200E', '\u200F', '\u202A', '\u202B', '\u202C', '\u202D', '\u202E',
-                      '\u2066', '\u2067', '\u2068', '\u2069', '\uFEFF', '\u061C', '\u2060'];
+                      '\u2066', '\u2067', '\u2068', '\u2069', '\uFEFF', '\u061C', '\u2060',
+                      // relecture finale
+                      '\u00AD', '\u034F', '\u115F', '\u1160', '\u3164', '\uFFA0', '\u180E', '\u2028', '\u2029', '\u0085', '\u0080', '\u009F',
+                      '\u206A', '\u206F', '\uFE0F', '\u{E0041}', '\uFFF9', '\u17B4', '\u{1D173}'];
   const casInvisibles = [[{ prenom: 'Lé\u202Ea\u200B', creneaux: ['dim_demontage'] }, 'Vérifiez votre prénom.']];
   for (const c of INVISIBLES) casInvisibles.push([{ prenom: 'Lé' + c + 'a' }, 'Vérifiez votre prénom.'], [{ prenom: c + 'Léa' }, 'Vérifiez votre prénom.'],
                                                [{ nom: 'Es' + c + 'sai' }, 'Vérifiez votre nom.'], [{ ville: 'Bourg-en-Bresse' + c }, 'Vérifiez votre ville.']);
@@ -404,6 +407,25 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
   vrai(m && m.includes('refusée ou retirée'), 'placer une personne retirée : refusé');
   r = (await comme('eq-ecrit@test.fr', () => q(`select public.benevole_decider($1, 'retire') r`, [max.id])))[0].r;
   vrai(r.accreditee === false && !(await accDe(max.id)), 'bureau retiré : plus d\'accréditation');
+
+  // --- Relecture finale : ni poste gardé, ni responsabilité pour une personne qui n'est pas acceptée ---
+  const [zed] = await comme('eq-ecrit@test.fr', () => q(`insert into public.personnes (prenom, nom, type) values ('Zed', 'Essai', 'pro') returning id, statut`));
+  await comme('eq-ecrit@test.fr', () => q(`select public.benevole_decider($1, 'accepte')`, [zed.id]));
+  const [PZ] = await comme('eq-ecrit@test.fr', () => q(`insert into public.postes (nom, jour, debut, fin) values ('Relecture', 'samedi', '09:00', '11:00') returning id`));
+  await comme('eq-ecrit@test.fr', () => q(`select public.equipes_affecter($1, $2)`, [PZ.id, zed.id]));
+  const [affZ] = await q(`select id from public.affectations where personne_id = $1`, [zed.id]);
+  await comme('eq-ecrit@test.fr', () => q(`select public.benevole_pointer($1, true)`, [affZ.id]));
+  await comme('eq-ecrit@test.fr', () => q(`select public.benevole_decider($1, 'refuse')`, [zed.id]));
+  vrai((await q(`select id from public.affectations where personne_id = $1`, [zed.id])).length === 1, 'refus après pointage : le poste pointé est gardé (prévu)');
+  await comme('eq-ecrit@test.fr', () => q(`select public.benevole_pointer($1, false)`, [affZ.id]));
+  vrai((await q(`select id from public.affectations where personne_id = $1`, [zed.id])).length === 0, 'pointage annulé d\'une personne refusée : le poste est libéré');
+  m = await erreur('eq-ecrit@test.fr', () => q(`update public.equipes set responsable_id = $1 where id = $2`, [zed.id, eqScene.id]));
+  vrai(m && m.includes('personne acceptée'), 'responsable d\'équipe : une personne refusée est refusée');
+  const [cand] = await comme('eq-ecrit@test.fr', () => q(`insert into public.personnes (prenom, nom) values ('Cand', 'Essai') returning id`));
+  m = await erreur('eq-ecrit@test.fr', () => q(`update public.equipes set responsable_id = $1 where id = $2`, [cand.id, eqScene.id]));
+  vrai(m && m.includes('personne acceptée'), 'responsable d\'équipe : une simple candidate est refusée');
+  await comme('eq-ecrit@test.fr', () => q(`delete from public.personnes where id = any ($1)`, [[zed.id, cand.id]]));
+  await comme('eq-ecrit@test.fr', () => q(`delete from public.postes where id = $1`, [PZ.id]));
 
   // --- Suppressions ---
   await comme('eq-ecrit@test.fr', () => q(`select public.benevole_decider($1, 'accepte')`, [max.id]));
