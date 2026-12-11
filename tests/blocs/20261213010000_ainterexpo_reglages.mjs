@@ -67,7 +67,7 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
   vrai(art.photo_path === 'articles/rg_evier/b.jpg', 'photo inchangée quand rien n\'est envoyé');
   art = (await comme('rg-site@test.fr', () => q(INFOS, ['rg_evier', 3, '60 x 40 cm', 'Livré monté', ''])))[0];
   vrai(art.photo_path === null, 'photo retirée');
-  vrai((await comme('admin@test.fr', () => q(INFOS, ['rg_evier', 4, null, null, null])))[0].stock === 4, 'l\'admin complet enregistre aussi les détails');
+  vrai((await comme('admin@test.fr', () => q(INFOS, ['rg_evier', 3, null, 'Vu avec le site', null])))[0].commentaire_ainterexpo === 'Vu avec le site', 'l\'admin complet enregistre aussi les détails (la quantité du site reste la sienne, 20261213140000)');
 
   // 3. Retirer une option ajoutée par le site
   const RETIRER = `select public.ainterexpo_article_retirer($1) ok`;
