@@ -12327,3 +12327,479 @@ $$;
 revoke execute on function public.benevole_pointer(uuid, boolean) from public, anon;
 grant execute on function public.benevole_pointer(uuid, boolean) to authenticated, service_role;
 
+-- ======================================================================
+-- 20261213010000_ainterexpo_reglages.sql
+-- ======================================================================
+-- FLORE 2027 · QG · Espace Ainterexpo : marge réglable, détails d'une option sans toucher au prix,
+-- retrait d'une option ajoutée par le site, plan d'exploitation sans libellé de stand partenaire.
+--
+-- Pourquoi :
+--   1. La marge sur les options vendues aux exposants n'est pas encore décidée (Morgan, 11/12/2026) : elle ne doit jamais
+--      être écrite en dur dans l'écran. Elle est rangée ici (ainterexpo_reglages, une seule ligne), réglable par l'admin
+--      complet seulement ; le compte du site (Ainterexpo) ne la lit jamais. Par défaut, la pratique actuelle : coût + 15 %,
+--      arrondi à l'euro supérieur. Ce n'est qu'une proposition : options_catalogue ne change qu'au clic « Je valide ».
+--   2. ainterexpo_article_maj ne connaît que « confirmé » ou « pas proposé » : ajouter une photo, le stock, les dimensions
+--      ou un commentaire faisait passer le prix pour confirmé. ainterexpo_article_infos enregistre ces détails sans toucher
+--      au prix, à l'unité ni au statut.
+--   3. Tout ce qu'on crée doit pouvoir se supprimer : ainterexpo_article_retirer permet au site de retirer une option qu'il
+--      a lui-même ajoutée (jamais une option de FLORE, jamais une option reliée à l'espace des exposants).
+--   4. ainterexpo_plan renvoyait le libellé et l'enseigne des stands partenaires et des activations : ils peuvent porter
+--      le nom d'un partenaire pas encore annoncé. Le compte du site n'en a pas besoin (numéro, type, dimensions, kW, eau).
+-- Rien n'est envoyé à personne. Les noms internes (ainterexpo_articles…) ne changent pas.
+
+-- ===========================================================================
+-- 1. Réglages de l'espace Ainterexpo (admin complet seulement)
+-- ===========================================================================
+create table public.ainterexpo_reglages (
+  id        boolean primary key default true check (id),
+  marge_pct numeric(6, 2) not null default 15 check (marge_pct >= 0 and marge_pct <= 500),
+  arrondi   text not null default 'euro_superieur' check (arrondi in ('euro_superieur', 'centime')),
+  maj_le    timestamptz not null default now(),
+  maj_par   text check (char_length(maj_par) <= 200)
+);
+comment on table public.ainterexpo_reglages is
+  'Une seule ligne. Marge proposée sur le coût Ainterexpo pour le prix exposant d''une option (proposition seulement : options_catalogue ne change qu''au clic « Je valide » de l''admin complet). Jamais lue par le compte du site.';
+insert into public.ainterexpo_reglages (id) values (true) on conflict (id) do nothing;
+
+create or replace function droits.ainterexpo_reglages_avant()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  new.maj_le := now();
+  new.maj_par := coalesce(nullif(current_setting('flore.qui', true), ''), public.email_connecte(), 'claude');
+  return new;
+end;
+$$;
+create trigger ainterexpo_reglages_avant before update on public.ainterexpo_reglages
+  for each row execute function droits.ainterexpo_reglages_avant();
+-- Journal commun (public.journal, lu par l'équipe exposants, jamais par le site) : qui a changé la marge, quand
+create trigger ainterexpo_reglages_journal after update on public.ainterexpo_reglages
+  for each row execute function droits.journal_ligne();
+
+alter table public.ainterexpo_reglages enable row level security;
+create policy ainterexpo_reglages_lecture on public.ainterexpo_reglages for select to authenticated
+  using ((select public.est_admin_complet()));
+create policy ainterexpo_reglages_modif on public.ainterexpo_reglages for update to authenticated
+  using ((select public.est_admin_complet())) with check ((select public.est_admin_complet()));
+revoke all on public.ainterexpo_reglages from public, anon, authenticated;
+grant select, update on public.ainterexpo_reglages to authenticated;
+grant all on public.ainterexpo_reglages to service_role;
+revoke execute on function droits.ainterexpo_reglages_avant() from public, anon, authenticated;
+
+-- ===========================================================================
+-- 2. Détails d'une option (stock, dimensions, commentaire, photo) sans toucher au prix ni au statut
+-- ===========================================================================
+-- p_photo_path : null = inchangée, '' = retirer la photo.
+create or replace function public.ainterexpo_article_infos(
+  p_code text, p_stock integer, p_dimensions text, p_commentaire text, p_photo_path text default null)
+returns public.ainterexpo_articles
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_qui text := droits.ainterexpo_ecrire();
+  v_art public.ainterexpo_articles;
+begin
+  select * into v_art from public.ainterexpo_articles where code = p_code for update;
+  if not found then raise exception 'Option introuvable.'; end if;
+  if p_stock is not null and (p_stock < 0 or p_stock > 100000) then
+    raise exception 'Stock : un nombre entre 0 et 100 000.';
+  end if;
+  if char_length(coalesce(p_dimensions, '')) > 200 then raise exception 'Dimensions : 200 caractères au plus.'; end if;
+  if char_length(coalesce(p_commentaire, '')) > 2000 then raise exception 'Commentaire : 2 000 caractères au plus.'; end if;
+  if p_photo_path is not null and p_photo_path <> '' and not droits.ainterexpo_photo_valide(p_code, p_photo_path) then
+    raise exception 'Photo introuvable : envoie-la d''abord.';
+  end if;
+  perform set_config('flore.qui', v_qui, true);
+  update public.ainterexpo_articles
+     set stock                  = p_stock,
+         dimensions             = nullif(btrim(p_dimensions), ''),
+         commentaire_ainterexpo = nullif(btrim(p_commentaire), ''),
+         photo_path             = case when p_photo_path is null then photo_path else nullif(p_photo_path, '') end
+   where code = p_code
+  returning * into v_art;
+  return v_art;
+end;
+$$;
+
+-- ===========================================================================
+-- 3. Retirer une option que le site a ajoutée (statut « propose_ainterexpo », non reliée à l'espace des exposants)
+-- ===========================================================================
+-- La photo éventuelle est retirée du stockage par l'écran avant l'appel (le site a le droit de suppression dans son bucket).
+create or replace function public.ainterexpo_article_retirer(p_code text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_qui text := droits.ainterexpo_ecrire();
+  v_art public.ainterexpo_articles;
+begin
+  select * into v_art from public.ainterexpo_articles where code = p_code for update;
+  if not found then raise exception 'Option introuvable.'; end if;
+  if v_art.statut <> 'propose_ainterexpo' then
+    raise exception 'Tu ne peux retirer qu''une option que tu as ajoutée. Pour les autres : « On ne le propose pas ».';
+  end if;
+  if v_art.option_code is not null then
+    raise exception 'Cette option est déjà proposée aux exposants : demande à FLORE de la retirer.';
+  end if;
+  perform set_config('flore.qui', v_qui, true);
+  delete from public.ainterexpo_articles where code = p_code;
+  return true;
+end;
+$$;
+
+revoke execute on function public.ainterexpo_article_infos(text, integer, text, text, text),
+  public.ainterexpo_article_retirer(text) from public, anon;
+grant execute on function public.ainterexpo_article_infos(text, integer, text, text, text),
+  public.ainterexpo_article_retirer(text) to authenticated;
+
+-- ===========================================================================
+-- 4. Plan d'exploitation : ni libellé ni enseigne pour les stands partenaires et les activations
+-- ===========================================================================
+create or replace function public.ainterexpo_plan()
+returns table (num text, hall text, type text, libelle text, largeur numeric, profondeur numeric, surface numeric,
+               phase text, eau boolean, kw numeric, x numeric, y numeric, rotation numeric, attribue boolean, enseigne text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select e.num, e.hall, e.type,
+         case when e.type in ('partenaire', 'activation') then null else e.libelle end,
+         e.largeur, e.profondeur, e.surface, e.phase, e.eau, e.kw,
+         e.x, e.y, e.rotation, (e.statut = 'attribue'),
+         case when e.statut = 'attribue' and e.type not in ('partenaire', 'activation') then x.nom_affiche end
+    from public.emplacements e
+    left join public.exposants x on x.id = e.exposant_id
+   where e.statut <> 'retire'
+     and public.peut('ainterexpo', 'lecture')
+   order by e.hall, e.num
+$$;
+revoke execute on function public.ainterexpo_plan() from public, anon;
+grant execute on function public.ainterexpo_plan() to authenticated;
+
+-- ======================================================================
+-- 20261213060000_mon_profil_preferences.sql
+-- ======================================================================
+-- Mon profil : chaque membre du QG règle son nom affiché, son téléphone du jour J et ses préférences d'affichage,
+-- et demande un accès qui lui manque. Demande de Morgan du 11/12/2026 (« pouvoir personnaliser son profil »).
+--
+--   membres_preferences          une ligne par personne connectée au QG (membre actif ou admin complet) :
+--                                téléphone du jour J et préférences (page d'ouverture, favoris, barre réduite,
+--                                densité des tableaux, pastilles). Suivies d'un appareil à l'autre.
+--                                Lecture : la personne elle-même, et l'admin complet (lui seul voit les téléphones
+--                                des autres). Écriture : seulement par profil_maj, jamais en direct.
+--   profil_maj(nom, telephone, preferences)
+--                                la personne modifie SON nom affiché, SON téléphone et SES préférences.
+--                                Jamais sa fonction, ses accès ni son statut (aucun paramètre ne le permet).
+--                                Paramètre nul : inchangé. Préférences fusionnées ; une clé à null est retirée.
+--   acces_demandes               les demandes d'accès (« Demander un accès » dans Mon profil). Aucun e-mail :
+--                                la demande apparaît dans l'onglet Accès, Morgan l'accorde ou la refuse.
+--   acces_demander(rubrique, niveau, motif)        membre actif seulement ; une demande en attente par rubrique.
+--   acces_demande_traiter(id, accorder)            admin complet seulement ; accorder ajoute l'accès (ou passe
+--                                                  la lecture en écriture), refuser le note. Tout est au journal.
+--   mon_profil()                 rend aussi le téléphone et les préférences de la personne connectée.
+--   droits.rubriques_qg()        la liste des rubriques, en un seul endroit pour les nouvelles fonctions ; un test
+--                                vérifie qu'elle reste alignée sur la contrainte acces_rubrique_check.
+--
+-- Écartés par Morgan : photo de profil, mode sombre, thèmes. Rien pour anon. Aucune donnée réelle (dépôt public).
+
+-- ===========================================================================
+-- 1. Rubriques et identité QG
+-- ===========================================================================
+create or replace function droits.rubriques_qg()
+returns text[]
+language sql
+immutable
+set search_path = ''
+as $$
+  select array['tableau', 'exposants', 'plan', 'partenaires', 'activations', 'artistes', 'artistes_contrats',
+               'artistes_logistique', 'technique', 'equipes', 'invitations', 'compta', 'association', 'ainterexpo']
+$$;
+
+-- Personne connectée au QG : admin complet, ou membre actif. Un exposant connecté à son espace n'en fait pas partie.
+create or replace function droits.membre_qg()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select public.email_connecte() is not null
+     and (public.est_admin_complet()
+          or exists (select 1 from public.membres m where m.email = public.email_connecte() and m.actif))
+$$;
+
+-- ===========================================================================
+-- 2. Préférences et téléphone
+-- ===========================================================================
+create table public.membres_preferences (
+  email       text primary key
+              check (email = lower(btrim(email)) and char_length(email) <= 200),
+  telephone   text check (telephone is null or telephone ~ '^\+?[0-9 .()-]{6,25}$'),
+  preferences jsonb not null default '{}'::jsonb
+              check (jsonb_typeof(preferences) = 'object' and octet_length(preferences::text) <= 4000),
+  maj_le      timestamptz not null default now()
+);
+
+comment on table public.membres_preferences is
+  'Mon profil : téléphone du jour J et préférences d''affichage d''une personne du QG. Lecture : soi-même et l''admin complet. Écriture : profil_maj seulement.';
+
+alter table public.membres_preferences enable row level security;
+create policy membres_preferences_lecture on public.membres_preferences for select to authenticated
+  using (email = (select public.email_connecte()) or (select public.est_admin_complet()));
+
+revoke all on table public.membres_preferences from public, anon, authenticated;
+grant select on public.membres_preferences to authenticated;
+grant all on public.membres_preferences to service_role;
+
+-- Contrôle des préférences : seules les clés connues, avec le bon type
+create or replace function droits.preferences_valides(p jsonb)
+returns text
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  k text;
+  v jsonb;
+  e jsonb;
+begin
+  if p is null then return null; end if;
+  if jsonb_typeof(p) <> 'object' then return 'Préférences illisibles.'; end if;
+  for k, v in select * from jsonb_each(p) loop
+    if jsonb_typeof(v) = 'null' then continue; end if;  -- null : la clé est retirée
+    case k
+      when 'accueil' then
+        if jsonb_typeof(v) <> 'string' or (v #>> '{}') !~ '^#/[a-z0-9/_-]{1,100}$' then
+          return 'Page d''ouverture invalide.';
+        end if;
+      when 'favoris' then
+        if jsonb_typeof(v) <> 'array' or jsonb_array_length(v) > 12 then
+          return 'Favoris : 12 au plus.';
+        end if;
+        for e in select * from jsonb_array_elements(v) loop
+          if jsonb_typeof(e) <> 'string' or (e #>> '{}') !~ '^[a-z0-9/_-]{1,60}$' then
+            return 'Favori invalide.';
+          end if;
+        end loop;
+      when 'barre_reduite' then
+        if jsonb_typeof(v) <> 'boolean' then return 'Barre réduite : oui ou non.'; end if;
+      when 'densite' then
+        if jsonb_typeof(v) <> 'string' or (v #>> '{}') not in ('confort', 'compact') then
+          return 'Densité : confort ou compact.';
+        end if;
+      when 'pastilles' then
+        if jsonb_typeof(v) <> 'object' then return 'Pastilles illisibles.'; end if;
+        for e in select value from jsonb_each(v) loop
+          if jsonb_typeof(e) <> 'boolean' then return 'Pastilles : oui ou non par rubrique.'; end if;
+        end loop;
+        if exists (select 1 from jsonb_object_keys(v) c where not (c = any (droits.rubriques_qg()))) then
+          return 'Pastille d''une rubrique inconnue.';
+        end if;
+      else
+        return 'Préférence inconnue : ' || left(k, 40) || '.';
+    end case;
+  end loop;
+  return null;
+end;
+$$;
+
+create or replace function public.profil_maj(p_nom text default null, p_telephone text default null, p_preferences jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_email text := public.email_connecte();
+  v_nom   text := nullif(btrim(regexp_replace(coalesce(p_nom, ''), '[[:cntrl:]]', '', 'g')), '');
+  v_tel   text := btrim(regexp_replace(coalesce(p_telephone, ''), '[[:cntrl:]]', '', 'g'));
+  v_err   text;
+  v_prefs jsonb;
+begin
+  if not droits.membre_qg() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  if p_nom is not null then
+    if v_nom is null then raise exception 'Indiquez votre nom.' using errcode = '22023'; end if;
+    if char_length(v_nom) > 120 then raise exception 'Nom trop long (120 caractères au plus).' using errcode = '22023'; end if;
+  end if;
+  if p_telephone is not null and v_tel <> '' and v_tel !~ '^\+?[0-9 .()-]{6,25}$' then
+    raise exception 'Numéro de téléphone invalide.' using errcode = '22023';
+  end if;
+  v_err := droits.preferences_valides(p_preferences);
+  if v_err is not null then raise exception '%', v_err using errcode = '22023'; end if;
+
+  perform set_config('flore.qui', v_email, true);
+  -- Le nom affiché : celui des membres, sinon celui de l'admin complet (jamais la fonction, le rôle ni le statut)
+  if p_nom is not null then
+    update public.membres set nom = v_nom, maj_le = now() where email = v_email and nom is distinct from v_nom;
+    if not found and not exists (select 1 from public.membres m where m.email = v_email) then
+      update public.admins set nom = v_nom where email = v_email and role = 'admin';
+    end if;
+  end if;
+
+  insert into public.membres_preferences as mp (email) values (v_email) on conflict (email) do nothing;
+  select mp.preferences into v_prefs from public.membres_preferences mp where mp.email = v_email for update;
+  v_prefs := jsonb_strip_nulls(v_prefs || coalesce(p_preferences, '{}'::jsonb));
+  if octet_length(v_prefs::text) > 4000 then
+    raise exception 'Trop de préférences.' using errcode = '22023';
+  end if;
+  update public.membres_preferences
+     set telephone   = case when p_telephone is null then telephone else nullif(v_tel, '') end,
+         preferences = v_prefs,
+         maj_le      = now()
+   where email = v_email;
+  return public.mon_profil();
+end;
+$$;
+
+-- ===========================================================================
+-- 3. Demandes d'accès
+-- ===========================================================================
+create table public.acces_demandes (
+  id         uuid primary key default gen_random_uuid(),
+  email      text not null references public.membres (email) on update cascade on delete cascade,
+  rubrique   text not null check (rubrique ~ '^[a-z_]{2,40}$'),
+  niveau     text not null check (niveau in ('lecture', 'ecriture')),
+  motif      text check (motif is null or char_length(motif) <= 500),
+  statut     text not null default 'en_attente' check (statut in ('en_attente', 'accorde', 'refuse')),
+  cree_le    timestamptz not null default now(),
+  traite_le  timestamptz,
+  traite_par text
+);
+create unique index acces_demandes_une_en_attente on public.acces_demandes (email, rubrique) where statut = 'en_attente';
+
+comment on table public.acces_demandes is
+  'Demandes d''accès faites depuis Mon profil. Aucun e-mail. Lecture : la personne et l''admin complet. Écriture : acces_demander et acces_demande_traiter seulement.';
+
+alter table public.acces_demandes enable row level security;
+create policy acces_demandes_lecture on public.acces_demandes for select to authenticated
+  using (email = (select public.email_connecte()) or (select public.est_admin_complet()));
+
+revoke all on table public.acces_demandes from public, anon, authenticated;
+grant select on public.acces_demandes to authenticated;
+grant all on public.acces_demandes to service_role;
+
+create trigger acces_demandes_journal after insert or update or delete on public.acces_demandes
+  for each row execute function droits.journaliser();
+
+create or replace function public.acces_demander(p_rubrique text, p_niveau text default 'lecture', p_motif text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_email text := public.email_connecte();
+  v_motif text := nullif(btrim(regexp_replace(coalesce(p_motif, ''), '[[:cntrl:]]', ' ', 'g')), '');
+  v_d     public.acces_demandes;
+begin
+  if v_email is null or not exists (select 1 from public.membres m where m.email = v_email and m.actif)
+     or public.est_admin_complet() then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  if p_rubrique is null or not (p_rubrique = any (droits.rubriques_qg())) then
+    raise exception 'Rubrique inconnue.' using errcode = '22023';
+  end if;
+  if coalesce(p_niveau, '') not in ('lecture', 'ecriture') then
+    raise exception 'Niveau : lecture ou écriture.' using errcode = '22023';
+  end if;
+  if char_length(coalesce(v_motif, '')) > 500 then
+    raise exception 'Motif trop long (500 caractères au plus).' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.acces_demandes d where d.email = v_email and d.rubrique = p_rubrique and d.statut = 'en_attente') then
+    raise exception 'Une demande pour cette rubrique est déjà en attente.' using errcode = '23505';
+  end if;
+  if (select count(*) from public.acces_demandes d where d.email = v_email and d.statut = 'en_attente') >= 5 then
+    raise exception 'Cinq demandes sont déjà en attente.' using errcode = '23514';
+  end if;
+  perform set_config('flore.qui', v_email, true);
+  insert into public.acces_demandes (email, rubrique, niveau, motif)
+  values (v_email, p_rubrique, p_niveau, v_motif)
+  returning * into v_d;
+  return to_jsonb(v_d);
+end;
+$$;
+
+create or replace function public.acces_demande_traiter(p_id uuid, p_accorder boolean)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_qui text := public.email_connecte();
+  v_d   public.acces_demandes;
+begin
+  if not public.est_admin_complet() then
+    raise exception 'Seul l''admin complet traite les demandes d''accès.' using errcode = '42501';
+  end if;
+  if p_accorder is null then
+    raise exception 'Indiquez si l''accès est accordé (oui) ou refusé (non).' using errcode = '22023';
+  end if;
+  select * into v_d from public.acces_demandes where id = p_id for update;
+  if not found then raise exception 'Demande introuvable.' using errcode = 'P0002'; end if;
+  if v_d.statut <> 'en_attente' then raise exception 'Cette demande est déjà traitée.' using errcode = '23514'; end if;
+
+  perform set_config('flore.qui', v_qui, true);
+  if p_accorder then
+    insert into public.acces as a (email, rubrique, cible, niveau)
+    values (v_d.email, v_d.rubrique, null, v_d.niveau)
+    on conflict on constraint acces_unique
+    do update set niveau = case when excluded.niveau = 'ecriture' then 'ecriture' else a.niveau end;
+  end if;
+  update public.acces_demandes
+     set statut = case when p_accorder then 'accorde' else 'refuse' end, traite_le = now(), traite_par = v_qui
+   where id = p_id
+  returning * into v_d;
+  return to_jsonb(v_d);
+end;
+$$;
+
+-- ===========================================================================
+-- 4. mon_profil rend aussi le téléphone et les préférences (de la personne connectée seulement)
+-- ===========================================================================
+create or replace function public.mon_profil()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case when public.email_connecte() is null then null else
+           jsonb_build_object(
+             'email',       public.email_connecte(),
+             'nom',         coalesce((select m.nom from public.membres m where m.email = public.email_connecte()),
+                                     (select a.nom from public.admins a where a.email = public.email_connecte() and a.role = 'admin')),
+             'fonction',    (select m.fonction from public.membres m where m.email = public.email_connecte()),
+             'admin',       public.est_admin_complet(),
+             'telephone',   (select p.telephone from public.membres_preferences p where p.email = public.email_connecte()),
+             'preferences', coalesce((select p.preferences from public.membres_preferences p where p.email = public.email_connecte()), '{}'::jsonb))
+         end
+$$;
+
+comment on function public.mon_profil() is
+  'Profil de la personne connectée : {email, nom, fonction, admin, telephone, preferences}. Rien sur les autres personnes. Nul sans compte connecté.';
+
+-- ===========================================================================
+-- 5. Droits explicites (anon : rien), temps réel des demandes pour l'onglet Accès
+-- ===========================================================================
+revoke execute on function droits.rubriques_qg(), droits.membre_qg(), droits.preferences_valides(jsonb),
+  public.profil_maj(text, text, jsonb), public.acces_demander(text, text, text), public.acces_demande_traiter(uuid, boolean),
+  public.mon_profil()
+  from public, anon;
+grant execute on function droits.rubriques_qg(), droits.preferences_valides(jsonb) to authenticated;
+grant execute on function public.profil_maj(text, text, jsonb), public.acces_demander(text, text, text),
+  public.acces_demande_traiter(uuid, boolean), public.mon_profil() to authenticated, service_role;
+revoke execute on function droits.membre_qg() from authenticated;
+
+alter publication supabase_realtime add table public.acces_demandes;
+
