@@ -73,6 +73,8 @@
       deconnexion: async function () { await client.auth.signOut({ scope: 'local' }); ecrireLocal(CLE_DEPUIS, null); },
       rpc: rpc,
       lire: function () { return rpc('espace_lire'); },
+      // Ce qui reste de chaque option (quantités d'Ainterexpo moins les demandes des autres exposants) ; null = pas de limite connue
+      optionsRestantes: function () { return rpc('options_restantes'); },
       enregistrer: function (section, donnees) { return rpc('espace_enregistrer', { p_section: section, p_donnees: donnees }); },
       demande: function (texte) { return rpc('espace_demande', { p_texte: texte }); },
       // Adresses de connexion : l'exposant ajoute ou retire un collègue (3 adresses au plus, migration espace_exposant_refonte)
@@ -301,6 +303,7 @@
       },
       deconnexion: async function () { connecte = false; },
       lire: async function () { await attendre(150); return copie(fiche); },
+      optionsRestantes: async function () { await attendre(80); return [{ option_code: 'froid_vitrine', reste: 0 }, { option_code: 'mange_debout', reste: 2 }, { option_code: 'table', reste: 40 }]; },
       lireGuide: async function () { await attendre(60); return copie(guide); },
       // Adresses de connexion : mêmes règles que la base (3 au plus, ni la sienne ni la dernière)
       ajouterAcces: async function (email) {

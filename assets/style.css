@@ -719,3 +719,7 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .conseil-elec-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--blanc); border: 1px solid var(--ligne); border-radius: var(--rayon-petit); padding: 8px 10px; }
 .conseil-elec-option > span { display: flex; flex-direction: column; }
 .etiq-autre { align-self: flex-start; cursor: pointer; font-size: 14px; }
+/* Reste disponible chez Ainterexpo (options_restantes) */
+.option-dispo { color: #B54708; font-weight: 600; }
+.produit-option.epuise { opacity: .6; }
+.produit-option.epuise .option-dispo { color: var(--gris, #667085); }

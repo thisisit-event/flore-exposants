@@ -1460,21 +1460,36 @@
 
     // ---- Les options en cartes produit
     var cartesParCode = {};
+    // Ce qui reste chez Ainterexpo pour chaque option (la base refuse de toute façon une demande qui dépasse)
+    var restes = etat.restesOptions || {};
+    function maxOption(c) { var r = restes[c.code]; return r == null ? (c.quantite_max || 1) : Math.min(c.quantite_max || 1, r); }
+    if (api.optionsRestantes && !etat.restesLus) {
+      etat.restesLus = true;
+      api.optionsRestantes().then(function (l) {
+        etat.restesOptions = {}; (l || []).forEach(function (x) { etat.restesOptions[x.option_code] = x.reste; });
+        restes = etat.restesOptions; Object.keys(cartesParCode).forEach(function (k) { cartesParCode[k](); });
+      }).catch(function () { etat.restesLus = false; });
+    }
     function carteOption(c) {
       var out = h('output', { 'aria-live': 'polite' });
+      var dispo = h('small', { class: 'option-dispo' });
       var moins = h('button', { type: 'button', 'aria-label': 'Retirer : ' + c.libelle, text: '−' });
       var plus = h('button', { type: 'button', 'aria-label': 'Ajouter : ' + c.libelle, text: '+' });
       var el = h('div', { class: 'produit-option' },
         h('span', { class: 'produit-icone' }, icone(c)),
         h('div', { class: 'produit-texte' }, h('b', { text: c.libelle }),
           h('span', { class: 'produit-prix' + (prixConnu(c) ? '' : ' a-confirmer'), text: prixOption(c) }),
-          c.quantite_max > 1 ? h('small', { class: 'discret', text: c.quantite_max + ' au maximum' }) : null),
+          c.quantite_max > 1 ? h('small', { class: 'discret', text: c.quantite_max + ' au maximum' }) : null, dispo),
         h('div', { class: 'quantite' }, moins, out, plus));
       function maj() {
         var q = m.options[c.code] || 0;
         out.textContent = String(q);
         el.classList.toggle('choisi', q > 0);
-        moins.disabled = lecture() || q <= 0; plus.disabled = lecture() || q >= (c.quantite_max || 1);
+        var max = maxOption(c), r = restes[c.code];
+        moins.disabled = lecture() || q <= 0; plus.disabled = lecture() || q >= max;
+        var libre = r == null ? null : r - q;
+        dispo.textContent = libre == null ? '' : r <= 0 && !q ? 'Plus disponible' : libre > 0 && libre <= 3 ? 'Plus que ' + libre + ' disponible' + (libre > 1 ? 's' : '') : '';
+        dispo.hidden = !dispo.textContent; el.classList.toggle('epuise', r != null && r <= 0 && !q);
       }
       moins.addEventListener('click', function () { changer(c.code, (m.options[c.code] || 0) - 1); maj(); });
       plus.addEventListener('click', function () {
