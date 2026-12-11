@@ -1860,7 +1860,7 @@
 
   // ================================================================== Code promo de billetterie
   // Créé par FLORE dans Weezevent pour chaque exposant (exposants.code_promo, lecture seule ici), à partager à sa communauté
-  var LIEN_BILLETTERIE = 'https://flore-festival.fr/#billetterie';
+  var LIEN_BILLETTERIE = 'https://flore-festival.fr';
   function messageCodePromo(code, note) {
     var n = String(note || '').trim().replace(/[\s.;,:!]+$/, '');
     return 'Venez me voir au FLORE Festival le samedi 17 avril 2027 à Ainterexpo, Bourg-en-Bresse, le premier festival sans gluten et sans lactose. ' +
@@ -2016,10 +2016,9 @@
     var colonne = h('div', { class: 'pile' },
       carte(null, [h('h2', null, 'Votre nom affiché', marqueRequis()),
         h('div', { class: 'champ' },
-          h('label', { for: idNom, text: 'Le nom de votre stand, exactement comme il doit s\'écrire' }),
+          h('label', { for: idNom, text: 'Le nom sous lequel FLORE vous présente, exactement comme il doit s\'écrire' }),
           h('div', { class: 'aide', id: idNom + '-aide', text: 'Majuscules, accents, espaces : il apparaît tel quel sur le plan, le site et nos réseaux.' }),
           nomInput, nomCompteur, nomConseil),
-        h('div', { class: 'apercu-nom-bloc' }, h('span', { class: 'etiquette-liste', text: 'Aperçu' }), panneau),
         h('label', { class: 'case case-verif' }, caseNom, h('span', null, 'J\'ai vérifié l\'orthographe exacte de mon nom affiché.', marqueRequis()))]),
       carte(null, [h('h2', null, 'Votre texte de présentation', marqueRequis()),
         h('div', { class: 'champ' },
@@ -2673,8 +2672,21 @@
         h('span', { class: 'lat-num vide', 'aria-hidden': 'true' }), h('span', { class: 'lat-titre', text: 'Dossier de présentation' }), h('span', { class: 'sr', text: ' (nouvel onglet)' })),
       h('a', { class: 'lat-discret', href: '#/bienvenue', 'aria-current': courant === 'bienvenue' ? 'page' : null, text: 'Comment ça marche' }));
     var nom = document.getElementById('lat-nom');
-    if (nom) nom.textContent = etat.fiche.exposant.nom_affiche || '';
+    if (nom) {
+      // Logo de l'exposant au-dessus de son nom, dès qu'il est envoyé (lien signé gardé tant que le fichier ne change pas)
+      var lg = fichiersDe('logo')[0];
+      remplacer(nom, []);
+      if (lg) {
+        var im = h('img', { class: 'lat-logo', alt: '' }), cadre = h('span', { class: 'lat-logo-cadre', hidden: true }, im);
+        nom.appendChild(cadre);
+        var poser = function (u) { if (!u) return; im.onload = function () { cadre.hidden = false; }; im.src = u; };
+        if (LOGO_LAT.chemin === lg.chemin && LOGO_LAT.url) poser(LOGO_LAT.url);
+        else api.urlSignee(lg.chemin).then(function (u) { LOGO_LAT = { chemin: lg.chemin, url: u }; poser(u); }, function () {});
+      }
+      nom.appendChild(h('span', { class: 'lat-nom-texte', text: etat.fiche.exposant.nom_affiche || '' }));
+    }
   }
+  var LOGO_LAT = { chemin: null, url: null };
 
   // Anciennes adresses : #/signer/<code> ouvre le document dans Mes engagements, #/ressources ouvre le guide
   function redirection() {
