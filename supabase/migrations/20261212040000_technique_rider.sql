@@ -116,6 +116,9 @@ create index technique_materiel_ordre on public.technique_materiel (ordre);
 -- (ordinal), « 450 balles », « Total 1 234 », « Location : 450 ».
 -- Les blancs (insécables, fins, retours à la ligne) comptent comme une espace. Expressions insensibles à la casse ;
 -- \m et \M : début et fin de mot.
+-- Filet de sécurité contre un montant écrit ou collé par erreur dans le rider (il part chez le prestataire et les artistes),
+-- pas une barrière contre un rédacteur décidé (« quatre cent cinquante » passerait) : la technique n'a de toute façon accès
+-- à aucun cachet. Limites connues écrites dans le bloc de tests.
 create or replace function droits.contient_montant(p_texte text)
 returns boolean
 language plpgsql
@@ -126,9 +129,9 @@ declare
   -- Un nombre : « 450 », « 1 200 », « 1.200,00 », « 0,80 », « 1'200 »
   nombre    constant text := '[0-9]+(?:[ .''\u2019][0-9]{3})*(?:[.,][0-9]+)?';
   -- Une devise écrite après le nombre (après « k » ou « M » éventuel)
-  devise    constant text := '(?:[€$£¥₣]|(?:euros?|eur|usd|gbp|chf|nok|sek|dkk|cad|aud|jpy|kr|dollars?|livres?|sterling|francs?)\M)';
+  devise    constant text := '(?:[€$£¥₣₹₽₩₺₪]|(?:euros?|eur|usd|gbp|chf|nok|sek|dkk|cad|aud|nzd|jpy|pln|czk|huf|ron|inr|rub|kr|dollars?|livres?|sterling|francs?)\M)';
   -- Une devise écrite avant le nombre (sans « livre » : « le prestataire livre 2 consoles »)
-  devise_av constant text := '(?:[€$£¥₣]|\m(?:euros?|eur|usd|gbp|chf|nok|sek|dkk|jpy|dollars?)\M|\ms?fr\.)';
+  devise_av constant text := '(?:[€$£¥₣₹₽₩₺₪]|\m(?:euros?|eur|usd|gbp|chf|nok|sek|dkk|nzd|jpy|pln|czk|huf|ron|inr|rub|dollars?|kr|s?fr)\M\.?|\ms?fr\.)';
   -- HT et TTC, avec ou sans points
   taxe      constant text := '(?:(?:ht|ttc)\M|h\. ?t\.?(?![[:alpha:]])|t\. ?t\. ?c\.?(?![[:alpha:]]))';
   -- Les mots d'argent, au singulier comme au pluriel
@@ -138,7 +141,7 @@ declare
   -- Entre le mot d'argent et le nombre : rien (« Prix30 »), ou au plus 25 caractères sans chiffre ni ponctuation
   -- (« / », « : », « - » et quelques mots compris, une année aussi : « Budget 2027 : 4 000 ») qui ne finissent pas par
   -- une lettre (« Devis : v2 » est une version). Ni « n° » ni « # » : « Devis n° 12 » est un numéro.
-  ecart     constant text := '(?:(?:[^0-9,;.!?()\[\]{}°#]|\m20[23][0-9]\M){0,24}[^[:alnum:],;.!?()\[\]{}°#])?';
+  ecart     constant text := '(?:(?:[^0-9,;.!?\[\]{}°#]|\m20[23][0-9]\M){0,24}[^[:alnum:],;.!?()\[\]{}°#])?';
   -- Une année de 2020 à 2039 juste après le mot d'argent n'est pas un montant (« Budget 2027 », « Tarifs 2027 du prestataire »)
   pas_annee constant text := '(?!20[23][0-9](?![0-9]|[ .,''\u2019][0-9]))';
   -- Après le nombre : fin du texte, ponctuation (pas une décimale, ni une date « 15/01 », ni une heure « 14:00 »), ou un
@@ -149,13 +152,19 @@ declare
                           || '|l[''\u2019]))';
   t text;
 begin
-  -- Tous les blancs (insécables, fins, retours à la ligne) ramenés à une espace
-  t := regexp_replace(coalesce(p_texte, ''), '[[:space:]\u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+', ' ', 'g');
+  -- Caractères invisibles ou de mise en forme retirés (un copier-coller de PDF en contient : « 450⁠€ »),
+  -- puis tous les blancs (insécables, fins, retours à la ligne) ramenés à une espace
+  t := regexp_replace(coalesce(p_texte, ''),
+         '[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]',
+         '', 'g');
+  t := regexp_replace(t, '[[:space:]\u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+', ' ', 'g');
   return t ~* ('[0-9] ?\(? ?(?:[km] ?)?' || devise)                     -- « 450 € », « 2 k€ », « 500 GBP », « 450 (€) »
       or t ~* '[0-9] ?(?:nets?|bruts?)\M'                             -- « 1200 net » (pas « 4 m net »)
       or t ~* '[0-9]{3} ?couronnes?\M'                                -- « 5 000 couronnes »
       or t ~* ('[0-9] ?(?:[[:alpha:]]{1,4} )?' || taxe)               -- « 1200HT », « 450 E HT », « 1 200 H.T. »
-      or t ~* (devise_av || ' ?[:=]? ?[0-9]')                         -- « € 90 », « CHF 800 », « Fr. 450.- »
+      or t ~* (devise_av || ' ?[:=]? ?[0-9]')                         -- « € 90 », « CHF 800 », « Fr. 450.- », « kr 5000 »
+      or t ~* '\m(?:eur|usd|gbp|chf|nok|sek|dkk|nzd|jpy|pln|czk|huf|ron|inr|rub|kr)[0-9]' -- code collé : « EUR450 », « GBP1500 »
+      or t ~* ('\m(?:aud|cad)\M ?[:=]? ?' || nombre || fin)          -- « AUD 500 », « CAD 500 » (ni « fichier CAD 3D », ni « CAD : 3 vues »)
       or t ~* '[0-9][.,]-(?![0-9])'                                   -- notation suisse : « 450.- », « 450,- »
       or t ~* ('\m(?:deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingts?'
                || '|trente|quarante|cinquante|soixante|cents?|mille|millions?|milliards?)[ -](?:d[''\u2019] ?)?'
@@ -500,7 +509,7 @@ as $$
                                   || '|d[ée]fraiement|r[ée]mun[ée]ration|acompte|honoraire|indemnit|salaire|per[ -]?diem)')
               and l.valeur !~* '(cachet|d[ée]fraiement|r[ée]mun[ée]ration|acompte|honoraire|paiement|factur|guso|iban|salaire|per[ -]?diem)'
               and not droits.contient_montant(l.intitule || ' ' || l.valeur)
-              and not droits.contient_iban(l.valeur)), '[]'::jsonb)
+              and not droits.contient_iban(l.intitule || ' ' || l.valeur)), '[]'::jsonb)
     from public.artistes a
    where droits.peut('technique', 'lecture') or droits.peut('artistes', 'lecture')
    order by a.ordre, a.nom

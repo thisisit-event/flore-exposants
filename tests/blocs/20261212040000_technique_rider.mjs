@@ -137,6 +137,17 @@ export default async function ({ db, q, comme, erreur, vrai, A, fs }) {
     m = await erreur(DT, () => insPoint({ texte: 'Location', action: t }));
     vrai(m && m.includes('Pas de montant'), `montant refusé : « ${t.replace('\n', ' ')} »`);
   }
+  // Relecture finale : code de devise collé, devises hors zone euro, « kr », « Fr », « SFr », « AUD », « CAD » devant le nombre,
+  // parenthèse entre le mot et le nombre, caractères invisibles d'un copier-coller
+  for (const t of ['EUR450', 'CHF800', 'GBP1500', 'USD500', 'NOK5000', '450 PLN', '450 CZK', '450 NZD', '450 ₹', '450 ₽', 'kr 5000', 'Fr 450',
+                   'SFr 450', 'AUD 500', 'CAD 500', 'Cachet (brut) : 800', '450\u2060€', '450\u00ad€', '450\u200c€', '450\u200d€', '450\u180e€']) {
+    m = await erreur(DT, () => insPoint({ texte: 'Location', action: t }));
+    vrai(m && m.includes('Pas de montant'), `montant refusé (relecture finale) : « ${t} »`);
+  }
+  for (const t of ['Fichier CAD 3D du plan', 'Devis (v2)', 'Plan CAD : 3 vues']) {
+    m = await erreur(DT, () => insPoint({ texte: 'Technique', action: t }));
+    vrai(m === null, `pas un montant, accepté : « ${t} »`);
+  }
   // Pas des montants : les trois faux positifs du relecteur, puis des lignes techniques courantes d'un rider
   for (const t of ['Tarifs 2027 du prestataire', 'Budget 2027', 'Hauteur libre 4 m net', '2 x 12 kW', '32 A tétra', '4 retours 15 pouces',
                    'Ampli 2 x 1 000 W, 48 kHz, prise P17 32 A tétra, 16 A mono', 'Sub 2 x 18 pouces, SM58 x 6, câble XLR 10 m',
