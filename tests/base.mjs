@@ -392,7 +392,7 @@ for (const u of ['comite@test.fr', 'equipe@test.fr', 'plan@test.fr', 'vide@test.
 // mes_acces
 const ma = async u => (await comme(u, () => q(`select * from public.mes_acces()`)));
 let r18 = await ma('admin@test.fr');
-vrai(r18.length === 13 && r18.every(x => x.niveau === 'ecriture' && x.cible === null), 'mes_acces : l\'admin a les 13 rubriques');
+vrai(r18.length === 14 && r18.every(x => x.niveau === 'ecriture' && x.cible === null), 'mes_acces : l\'admin a les 14 rubriques (ainterexpo comprise)');
 vrai(!r18.some(x => x.rubrique === 'acces'), '« acces » n\'est pas une rubrique');
 r18 = await ma('comite@test.fr');
 vrai(r18.length === 1 && r18[0].rubrique === 'exposants' && r18[0].niveau === 'lecture', 'mes_acces : le comité voit seulement exposants en lecture');
@@ -2092,6 +2092,135 @@ console.log('\nProduits emballés : l\'étiquette fait foi (20261211030000)');
   vrai(m && m.includes('Quatre photos'), 'quatre photos d\'étiquette au maximum');
   await db.query(`delete from public.produits where exposant_id = $1`, [A.id]);
   await db.query(`delete from public.documents where chemin = $1`, [ch]);
+}
+
+console.log('\nParcours : produits vérifiés et produits dans la fiche publique (20261211040000)');
+{
+  await db.exec(OUVRIR);
+  const enreg = (prods) => comme('a@test.fr', () => q(`select public.espace_enregistrer('produits', $1)`, [JSON.stringify({ produits: prods })]));
+  await enreg([{ nom: 'Cookie', sans_lactose: true, composition: 'Farine de riz, sucre', prix_public: '3' }]);
+  const pid = (await q(`select id from public.produits where exposant_id = $1`, [A.id]))[0].id;
+  await comme('admin@test.fr', () => q(`update public.exposants set produits_verifies_le = now(), produits_verifies_par = 'pirate' where id = $1`, [A.id]));
+  let r = (await q(`select produits_verifies_le, produits_verifies_par from public.exposants where id = $1`, [A.id]))[0];
+  vrai(r.produits_verifies_le && r.produits_verifies_par === 'admin@test.fr', 'produits vérifiés : date et auteur réel (jamais la valeur envoyée)');
+  await enreg([{ id: pid, nom: 'Cookie', sans_lactose: true, composition: 'Farine de riz, sucre', prix_public: '3' }]);
+  vrai((await q(`select produits_verifies_le from public.exposants where id = $1`, [A.id]))[0].produits_verifies_le !== null, 'réenregistrer à l\'identique garde le repère');
+  await enreg([{ id: pid, nom: 'Cookie', sans_lactose: true, composition: 'Farine de riz, sucre, ŒUFS', prix_public: '3' }]);
+  r = (await q(`select produits_verifies_le, produits_verifies_par from public.exposants where id = $1`, [A.id]))[0];
+  vrai(r.produits_verifies_le === null && r.produits_verifies_par === null, 'une vraie modification des produits efface le repère');
+  const m = await erreur('a@test.fr', () => q(`update public.exposants set produits_verifies_le = now() where id = $1`, [A.id]));
+  vrai((await q(`select produits_verifies_le from public.exposants where id = $1`, [A.id]))[0].produits_verifies_le === null, 'l\'exposant ne peut pas se marquer vérifié');
+  const cp = (await q(`select prive.contenu_public($1) c`, [A.id]))[0].c;
+  vrai(Array.isArray(cp.produits) && cp.produits[0].nom === 'Cookie' && cp.produits[0].composition.includes('ŒUFS') && !('ingredients' in cp.produits[0]), 'fiche publique : produits avec composition, sans les photos d\'étiquettes');
+  await db.query(`delete from public.produits where exposant_id = $1`, [A.id]);
+}
+
+console.log('\nEspace Ainterexpo : boutique, questions, plan d\'exploitation (20261211050000)');
+{
+  await db.exec(`
+    insert into public.membres (email, nom, fonction) values ('site@test.fr', 'Site', 'Exploitation du site');
+    insert into public.acces (email, rubrique, niveau) values ('site@test.fr', 'ainterexpo', 'ecriture');
+    insert into public.ainterexpo_articles (code, categorie, libelle, unite, cout_ht, statut, ce_qu_on_sait, source, option_code)
+      values ('coffret_4kw', 'electricite', 'Coffret 4 kW', 'forfait', 150, 'a_confirmer', 'Prix noté au rendez-vous', 'Notes du rendez-vous', 'elec_4kw'),
+             ('table_180', 'mobilier', 'Table 180 cm', 'piece', null, 'a_chiffrer', null, null, null);
+    insert into public.questions_site (num, theme, question, ce_qu_on_sait) values (1, 'Général', 'Heure d''ouverture du hall ?', '7 h'), (2, 'Parking', 'Places réservées ?', null);
+  `);
+  await db.query(`insert into public.emplacements (num, hall, type, exposant_id, statut) values ('A90', 'A', 'exposant', $1, 'attribue')`, [A.id]);
+  const prixAvant = (await q(`select prix_ht, cout_ht from public.options_catalogue where code = 'elec_4kw'`))[0];
+
+  const acces = await comme('site@test.fr', () => q(`select rubrique from public.mes_acces()`));
+  vrai(acces.length === 1 && acces[0].rubrique === 'ainterexpo', 'le compte du site n\'a que la rubrique ainterexpo');
+
+  // Cloisonnement : aucune autre table ni vue métier lisible
+  const permises = ['ainterexpo_articles', 'questions_site', 'validations_exploitation', 'ainterexpo_journal'];
+  const objets = (await q(`select table_name t from information_schema.tables where table_schema = 'public' order by 1`)).map(r => r.t).filter(t => !permises.includes(t));
+  const fuites = [];
+  for (const t of objets) {
+    let n = 0; try { n = (await comme('site@test.fr', () => q(`select count(*)::int n from public."${t}"`)))[0].n; } catch (e) { n = 0; }
+    if (n > 0) fuites.push(t);
+  }
+  vrai(fuites.length === 0, 'le compte du site ne lit aucune autre table (' + objets.length + ' contrôlées)' + (fuites.length ? ' : FUITE ' + fuites.join(', ') : ''));
+  let lu = null; try { lu = await comme('site@test.fr', () => q(`select prix_ht from public.options_catalogue`)); } catch (e) { lu = []; }
+  vrai(lu.length === 0, 'prix exposant (options_catalogue.prix_ht) illisible');
+
+  // Plan d'exploitation : géométrie et enseigne, jamais de contact ni de note
+  const plan = await comme('site@test.fr', () => q(`select * from public.ainterexpo_plan()`));
+  const a90 = plan.find(p => p.num === 'A90');
+  const nomA = (await q(`select nom_affiche from public.exposants where id = $1`, [A.id]))[0].nom_affiche;
+  vrai(a90 && a90.enseigne === nomA && a90.attribue === true, 'plan : un emplacement attribué montre le nom d\'enseigne');
+  vrai(a90 && !['email', 'emails_acces', 'telephone', 'responsable', 'note', 'exposant_id', 'prix_ht'].some(k => k in a90), 'plan : ni contact, ni note, ni identifiant exposant, ni montant');
+  vrai((await comme('equipe@test.fr', () => q(`select * from public.ainterexpo_plan()`))).length === 0, 'plan d\'exploitation vide pour qui n\'a pas la rubrique');
+
+  // Écriture directe sans effet : seules les fonctions écrivent
+  await comme('site@test.fr', () => q(`update public.ainterexpo_articles set cout_ht = 1, option_code = null, source = 'x' where code = 'coffret_4kw'`));
+  let art = (await q(`select * from public.ainterexpo_articles where code = 'coffret_4kw'`))[0];
+  vrai(Number(art.cout_ht) === 150 && art.option_code === 'elec_4kw' && art.source === 'Notes du rendez-vous', 'mise à jour directe de la table sans effet');
+  vrai((await erreur('site@test.fr', () => q(`insert into public.ainterexpo_articles (code, categorie, libelle) values ('pirate', 'eau', 'x')`))) !== null, 'ajout direct refusé');
+
+  // « Prix OK » : orange vers vert, auteur réel, champs internes intacts, aucun prix exposant modifié
+  art = (await comme('site@test.fr', () => q(`select (public.ainterexpo_article_maj('coffret_4kw', 150, 'forfait', 3, null, null, 'confirme')).*`)))[0];
+  vrai(art.statut === 'confirme' && art.maj_par === 'site@test.fr' && art.option_code === 'elec_4kw' && art.ce_qu_on_sait === 'Prix noté au rendez-vous' && art.vu_par_morgan_le === null, '« Prix OK » : confirmé, auteur réel, option_code et notes intacts');
+  await comme('site@test.fr', () => q(`select public.ainterexpo_article_maj('coffret_4kw', 162, 'forfait', 3, '60 x 40 cm', 'Tarif 2027', 'confirme')`));
+  const prixApres = (await q(`select prix_ht, cout_ht from public.options_catalogue where code = 'elec_4kw'`))[0];
+  vrai(String(prixApres.prix_ht) === String(prixAvant.prix_ht) && String(prixApres.cout_ht) === String(prixAvant.cout_ht), 'corriger un coût ne change jamais le prix exposant');
+  const jr = await q(`select champ, avant, apres, par from public.ainterexpo_journal where table_nom = 'ainterexpo_articles' and ligne = 'coffret_4kw' and champ = 'cout_ht'`);
+  vrai(jr.length === 1 && Number(jr[0].avant) === 150 && Number(jr[0].apres) === 162 && jr[0].par === 'site@test.fr', 'journal : champ, avant, après, auteur');
+  let m = await erreur('site@test.fr', () => q(`select public.ainterexpo_article_maj('table_180', null, 'piece', null, null, null, 'confirme')`));
+  vrai(m && m.includes('prix HT'), 'confirmer sans prix refusé');
+  m = await erreur('site@test.fr', () => q(`select public.ainterexpo_article_maj('table_180', 10, 'piece', null, null, null, 'a_chiffrer')`));
+  vrai(m !== null, 'le site ne choisit que « confirmé » ou « pas proposé »');
+  m = await erreur('equipe@test.fr', () => q(`select public.ainterexpo_article_maj('table_180', 10, 'piece', null, null, null, 'confirme')`));
+  vrai(m && m.includes('Accès refusé'), 'un membre sans la rubrique ne peut rien corriger');
+  vrai((await comme('equipe@test.fr', () => q(`select code from public.ainterexpo_articles`))).length === 0, 'un membre sans la rubrique ne lit pas la boutique');
+
+  // Ajouter un article (bleu) ; le corriger le garde bleu
+  const neuf = (await comme('site@test.fr', () => q(`select (public.ainterexpo_article_ajouter('structure', 'Cloison bois 2 m', 45, 'ml')).*`)))[0];
+  vrai(neuf.code === 'ax_cloison_bois_2_m' && neuf.statut === 'propose_ainterexpo', 'ajout : code tiré du nom, statut « Ajouté par toi »');
+  vrai((await comme('site@test.fr', () => q(`select (public.ainterexpo_article_maj('ax_cloison_bois_2_m', 50, 'ml', null, null, null, 'confirme')).statut s`)))[0].s === 'propose_ainterexpo', 'un article ajouté par le site reste bleu');
+
+  // Photo : dossier articles/<code>/ d'un article existant
+  vrai((await erreur('site@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('ainterexpo', 'articles/coffret_4kw/photo.jpg')`))) === null, 'photo envoyée dans le dossier de l\'article');
+  vrai((await erreur('site@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('ainterexpo', 'articles/inconnu/photo.jpg')`))) !== null, 'photo refusée pour un article inconnu');
+  vrai((await erreur('site@test.fr', () => q(`insert into storage.objects (bucket_id, name) values ('exposants', 'x/photo.jpg')`))) !== null, 'aucun envoi dans le bucket des exposants');
+  m = await erreur('site@test.fr', () => q(`select public.ainterexpo_article_maj('coffret_4kw', 162, 'forfait', 3, null, null, 'confirme', 'articles/table_180/photo.jpg')`));
+  vrai(m !== null, 'la photo d\'un autre article est refusée');
+  vrai((await comme('site@test.fr', () => q(`select (public.ainterexpo_article_maj('coffret_4kw', 162, 'forfait', 3, null, null, 'confirme', 'articles/coffret_4kw/photo.jpg')).photo_path p`)))[0].p === 'articles/coffret_4kw/photo.jpg', 'photo rattachée à l\'article');
+
+  // L'admin marque « Vu » sans faire passer l'article pour modifié
+  const avantVu = (await q(`select maj_le, maj_par from public.ainterexpo_articles where code = 'coffret_4kw'`))[0];
+  await comme('admin@test.fr', () => q(`update public.ainterexpo_articles set vu_par_morgan_le = now() where code = 'coffret_4kw'`));
+  const apresVu = (await q(`select maj_le, maj_par, vu_par_morgan_le from public.ainterexpo_articles where code = 'coffret_4kw'`))[0];
+  vrai(apresVu.vu_par_morgan_le !== null && String(apresVu.maj_le) === String(avantVu.maj_le) && apresVu.maj_par === 'site@test.fr', '« Vu » garde la date et l\'auteur de la modification');
+
+  // Questions
+  m = await erreur('site@test.fr', () => q(`select public.ainterexpo_question_repondre(1, 'corrige', '')`));
+  vrai(m && m.includes('champ'), '« Je corrige » demande un texte');
+  let qs = (await comme('site@test.fr', () => q(`select (public.ainterexpo_question_repondre(1, 'corrige', '6 h 30')).*`)))[0];
+  vrai(qs.reponse === 'corrige' && qs.precision === '6 h 30' && qs.repondu_par === 'site@test.fr' && qs.ce_qu_on_sait === '7 h', 'réponse enregistrée, « ce qu\'on sait » intact');
+  qs = (await comme('site@test.fr', () => q(`select (public.ainterexpo_question_repondre(1, null)).*`)))[0];
+  vrai(qs.reponse === null && qs.repondu_le === null, 'annuler une réponse');
+  await comme('site@test.fr', () => q(`update public.questions_site set question = 'piratée' where num = 2`));
+  vrai((await q(`select question from public.questions_site where num = 2`))[0].question === 'Places réservées ?', 'le site ne réécrit pas nos questions');
+
+  // Validations d'exploitation
+  m = await erreur('site@test.fr', () => q(`select public.ainterexpo_valider('emplacement', 'A90', 'probleme', '')`));
+  vrai(m && m.includes('problème'), 'un problème demande un commentaire');
+  vrai((await erreur('site@test.fr', () => q(`select public.ainterexpo_valider('emplacement', 'Z99', 'ok')`))) !== null, 'emplacement inconnu refusé');
+  await comme('site@test.fr', () => q(`select public.ainterexpo_valider('emplacement', 'A90', 'ok')`));
+  await comme('site@test.fr', () => q(`select public.ainterexpo_valider('hall', 'A', 'probleme', 'Issue de secours encombrée')`));
+  await comme('admin@test.fr', () => q(`update public.validations_exploitation set traite_le = now(), traite_par = 'admin@test.fr' where cible_type = 'hall'`));
+  await comme('site@test.fr', () => q(`update public.validations_exploitation set traite_le = null where cible_type = 'hall'`));
+  vrai((await q(`select traite_le from public.validations_exploitation where cible_type = 'hall'`))[0].traite_le !== null, '« Traité » réservé à l\'admin');
+  await comme('site@test.fr', () => q(`select public.ainterexpo_valider('hall', 'A', 'probleme', 'Toujours encombrée')`));
+  vrai((await q(`select traite_le from public.validations_exploitation where cible_type = 'hall'`))[0].traite_le === null, 'un nouveau signalement rouvre le problème');
+  vrai((await comme('plan@test.fr', () => q(`select count(*)::int n from public.validations_exploitation`)))[0].n === 2, 'le plan du QG lit les validations d\'exploitation');
+
+  const pub = (await q(`select tablename from pg_publication_tables where pubname = 'supabase_realtime' and tablename = any($1)`, [permises])).length;
+  vrai(pub === 4, 'temps réel : les 4 tables de l\'espace Ainterexpo sont diffusées');
+
+  await db.exec(`delete from public.validations_exploitation; delete from public.ainterexpo_articles; delete from public.questions_site;
+                 delete from public.emplacements where num = 'A90'; delete from storage.objects where bucket_id = 'ainterexpo';
+                 delete from public.acces where email = 'site@test.fr'; delete from public.membres where email = 'site@test.fr';`);
 }
 
 const verifAnon = await q(fs.readFileSync(new URL('../scripts/verifier-anon.sql', import.meta.url), 'utf8'));
