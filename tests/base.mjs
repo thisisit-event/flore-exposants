@@ -1701,7 +1701,7 @@ console.log('\nBP 2027 : la compta lit le nom et le statut des artistes par bp_a
     const l = await comme(who, () => q(`select * from public.bp_artistes()`));
     vrai(l.length === nA && nA > 0 && l.every(r => Object.keys(r).join() === 'id,slug,nom,statut'), `BP (${who}) : bp_artistes() donne tous les artistes, 4 colonnes seulement`);
     vrai(l.some(r => r.id === bp && r.slug === 'bp-exemple' && r.nom === 'Artiste BP' && r.statut === 'pressenti'), `BP (${who}) : nom et statut justes`);
-    vrai(!JSON.stringify(l).includes('1 234') && !JSON.stringify(l).includes('999'), `BP (${who}) : ni notes ni données libres`);
+    vrai(!JSON.stringify(l).includes('1 234') && !JSON.stringify(l).includes('Solde 999'), `BP (${who}) : ni notes ni données libres`); // « Solde 999 » : un UUID aléatoire peut contenir 999
     vrai((await comme(who, () => q(`select id from public.artistes`))).length === 0, `BP (${who}) : la table artistes reste fermée`);
     vrai((await comme(who, () => q(`select id from public.artistes_couts`))).length === nC && nC > 0, `BP (${who}) : lit les coûts des artistes`);
     vrai((await comme(who, () => q(`update public.artistes set statut = 'confirme' where id = $1 returning id`, [bp]))).length === 0, `BP (${who}) : ne modifie pas un artiste`);
