@@ -10,13 +10,23 @@
 --   journal_fiche(section, cle, limite)
 --                    l'historique d'UNE fiche, du plus récent au plus ancien (50 lignes par défaut, 500 au plus) :
 --                    partenaire, artiste, note_de_frais, invitation, accreditation, emplacement, exposant, zone, option.
---                    Chaque source de la fiche est filtrée par le droit de la personne sur SA rubrique (peut) :
---                    un responsable ciblé sur un partenaire voit ce partenaire seulement, la logistique des artistes
---                    ne voit ni les coûts ni les contrats, la technique voit les riders, etc.
+--                    Règle : AUCUN élargissement. Chaque source de la fiche suit exactement la règle de lecture de
+--                    SA table (peut) : un responsable ciblé sur un partenaire voit ce partenaire seulement (et pas la
+--                    mise en place, réservée à toute la rubrique comme l'outil qui la range), la logistique des
+--                    artistes ne voit ni les coûts ni les contrats, la technique voit les riders, l'historique d'un
+--                    exposant demande toute la rubrique exposants (comme la lecture du journal), etc.
+--                    Un élément rattaché (livrable, document, invitation, coût) qui change de fiche ou de catégorie :
+--                    chaque ligne compte pour la fiche (et la catégorie) qu'il avait À CE MOMENT ; l'ancienne fiche
+--                    garde seulement « Livrable modifié : partenaire », sans rien de la nouvelle.
+--                    Fiche renommée : les droits se vérifient sur le slug actuel (l'ancien slug ne rouvre rien) ;
+--                    fiche supprimée : sur son dernier slug.
 --                    SANS MONTANTS pour qui n'a pas la compta (ni, pour un artiste, artistes_contrats) : les clés de
 --                    montant sont retirées des détails à tous les niveaux et les montants écrits dans un texte
---                    (« 3 000 € HT ») deviennent « (montant masqué) ». Les noms des champs changés restent (comme
---                    le journal des notes de frais) : on sait que le montant a changé, jamais sa valeur.
+--                    (« 3 000 € HT », espaces insécables comprises) deviennent « (montant masqué) ». Les noms des
+--                    champs changés restent (comme le journal des notes de frais) : on sait que le montant a
+--                    changé, jamais sa valeur.
+--                    SANS ADRESSES pour qui n'est pas admin complet (la table membres lui est fermée) : qui est vide
+--                    (sauf ses propres lignes) et les champs d'auteur (maj_par, par…) sont retirés ; qui_nom suffit.
 --                    Rend aussi, prêts à afficher en français : le nom de la personne, ce qui s'est passé
 --                    (« Livrable modifié : statut, note ») et l'élément concerné (titre du document, libellé…).
 --   Journal ajouté   zones, options_catalogue, guide_exposant, ressources : une ligne par ajout, modification ou
@@ -48,8 +58,11 @@ as $$
 $$;
 
 -- « Facture 2 : 3 000 € HT le 15/12 » devient « Facture 2 : (montant masqué) le 15/12 » (€, k€, euros, EUR, HT, TTC).
--- Un nombre = des chiffres, groupés par une espace (insécable comprise), un point ou une virgule suivis d'un chiffre :
--- « le 15/12, 300 € » ne masque que « 300 € » ; une heure (« 18 h ») ou un nombre seul ne sont pas touchés.
+-- Un nombre = des chiffres, groupés par une espace, un point ou une virgule suivis d'un chiffre. Espaces reconnues,
+-- entre les chiffres comme avant l'unité : ordinaire, insécable (U+00A0), fine insécable (U+202F, celle
+-- d'Intl.NumberFormat('fr-FR') et des PDF), fine (U+2009) et de chiffre (U+2007), écrites \uXXXX dans l'expression.
+-- « le 15/12, 300 € » ne masque que « 300 € » ; une heure (« 18 h ») ou un nombre sans unité (« 3000 », « 6k »)
+-- ne sont pas touchés : rien ne les distingue d'une quantité (personnes, abonnés, visiteurs).
 create or replace function droits.journal_texte_sans_montant(p_texte text)
 returns text
 language sql
@@ -57,9 +70,11 @@ immutable
 set search_path = ''
 as $$
   select regexp_replace(p_texte,
-           '[0-9]+([ .,  ][0-9]+)*[[:space:]]*(k€|€|euros?\M|eur\M)([[:space:]]*(ht|ttc)\M)?'
-           || '|[0-9]+([ .,  ][0-9]+)*[[:space:]]*(ht|ttc)\M'
-           || '|€[[:space:]]*[0-9]+([ .,  ][0-9]+)*([[:space:]]*(ht|ttc)\M)?',
+           '[0-9]+([ .,    ][0-9]+)*[[:space:]    ]*(k€|€|euros?\M|eur\M)'
+           || '([[:space:]    ]*(ht|ttc)\M)?'
+           || '|[0-9]+([ .,    ][0-9]+)*[[:space:]    ]*(ht|ttc)\M'
+           || '|€[[:space:]    ]*[0-9]+([ .,    ][0-9]+)*'
+           || '([[:space:]    ]*(ht|ttc)\M)?',
            '(montant masqué)', 'gi')
 $$;
 
@@ -88,6 +103,18 @@ begin
   end case;
   return v_res;
 end;
+$$;
+
+-- Les détails sans adresse d'auteur (maj_par, par, arrive_par, valide_par…), pour qui n'est pas admin complet
+create or replace function droits.journal_sans_auteurs(p jsonb)
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select case when jsonb_typeof(p) = 'object' then
+           (select coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb) from jsonb_each(p) as e where e.key !~ '(^|_)par$')
+         else p end
 $$;
 
 -- ===========================================================================
@@ -145,8 +172,10 @@ create trigger ressources_journal after insert or update or delete on public.res
 -- ===========================================================================
 -- 3. Lecture en français : qui, quels champs, quoi
 -- ===========================================================================
--- Le nom de la personne (membre ou admin), sinon l'adresse ; Claude, l'exposant, un import
-create or replace function droits.journal_qui_nom(p_qui text)
+-- Le nom de la personne (membre ou admin) ; Claude, l'exposant, un import ; un libellé sans @ tel quel.
+-- Sans nom : l'adresse seulement si p_adresse (admin complet, ou la personne elle-même) ; sinon « Équipe FLORE »
+-- (membre ou admin), « L'exposant » (adresse de connexion d'un exposant) ou « Ancien compte ».
+create or replace function droits.journal_qui_nom(p_qui text, p_adresse boolean default false)
 returns text
 language sql
 stable
@@ -158,9 +187,14 @@ as $$
     when p_qui = 'claude' then 'Claude'
     when p_qui = 'exposant' then 'L''exposant'
     when p_qui like 'import%' then 'Import'
+    when position('@' in p_qui) = 0 then p_qui
     else coalesce((select nullif(btrim(m.nom), '') from public.membres m where m.email = p_qui),
                   (select nullif(btrim(a.nom), '') from public.admins a where a.email = p_qui),
-                  p_qui)
+                  case when coalesce(p_adresse, false) then p_qui end,
+                  case when exists (select 1 from public.membres m where m.email = p_qui)
+                         or exists (select 1 from public.admins a where a.email = p_qui) then 'Équipe FLORE'
+                       when exists (select 1 from public.exposants e where p_qui = any (e.emails_acces)) then 'L''exposant'
+                       else 'Ancien compte' end)
   end
 $$;
 
@@ -383,64 +417,108 @@ end;
 $$;
 
 -- ===========================================================================
--- 4. Les éléments rattachés à une fiche (livrables, documents, coûts…), y compris ceux supprimés depuis
+-- 4. Les lignes des éléments rattachés à une fiche (livrables, documents, invitations, coûts), y compris supprimés
 -- ===========================================================================
--- cle : identifiant de l'élément (doc_id pour la mise en place) ; objet : son libellé ; categorie : sa catégorie
--- (type de document, catégorie du coût, chemin de la mise en place). Un élément supprimé se retrouve par sa ligne
--- d'ajout ou de suppression au journal (la ligne entière y est notée), s'il n'existe plus nulle part.
-create or replace function droits.journal_enfants(p_section text, p_parent uuid)
-returns table (cle text, objet text, categorie text)
+-- Un élément peut changer de fiche (partenaire_id, artiste_id) ou de catégorie (contrat devenu rider) : chaque ligne
+-- de son journal compte pour l'état qu'il avait À CE MOMENT, rejoué ligne à ligne. Une ligne d'ajout ou de
+-- suppression porte toute la ligne ; une modification porte seulement les champs changés (nouvelle valeur), plus
+-- les repères (id, titre, nom). Avant la première ligne qui porte le lien : l'état actuel de la table si le lien
+-- n'a jamais changé, l'état de la ligne de suppression s'il s'agit d'elle, sinon inconnu (ligne écartée).
+-- Rend, pour la fiche p_parent :
+--   les lignes faites quand l'élément lui appartenait (depart = faux) : objet = libellé à ce moment,
+--     categorie = catégorie à ce moment, categorie_avant = celle de la ligne précédente (changement de catégorie) ;
+--   la ligne qui l'a fait partir vers une autre fiche (depart = vrai) : objet et categorie d'avant le départ.
+create or replace function droits.journal_lignes_enfants(p_section text, p_parent uuid)
+returns table (jid bigint, le timestamptz, objet text, objet_avant text, categorie text, categorie_avant text, depart boolean)
 language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-#variable_conflict use_column
 declare
   v_lien text := case when p_section in ('artistes_docs', 'artistes_couts') then 'artiste_id' else 'partenaire_id' end;
+  v_nom  text := case when p_section in ('livrables', 'artistes_couts') then 'libelle'
+                      when p_section = 'invites' then 'nom' else 'titre' end;
+  v_cat  text := case when p_section in ('partenaires_docs', 'invites') then 'type' else 'categorie' end;
 begin
-  case p_section
-    when 'livrables' then
-      return query select l.id::text, l.libelle, l.categorie from public.livrables l where l.partenaire_id = p_parent;
-    when 'partenaires_docs' then
-      return query select d.id::text, d.titre, d.type from public.partenaires_docs d where d.partenaire_id = p_parent;
-    when 'association_docs' then
-      return query select d.id::text, d.titre, d.categorie from public.association_docs d where d.partenaire_id = p_parent;
-    when 'invites' then
-      return query select i.id::text, i.nom, i.type from public.invites i where i.partenaire_id = p_parent;
-    when 'artistes_docs' then
-      return query select d.id::text, d.titre, d.categorie from public.artistes_docs d where d.artiste_id = p_parent;
-    when 'artistes_couts' then
-      return query select c.id::text, c.libelle, c.categorie from public.artistes_couts c where c.artiste_id = p_parent;
-    when 'outils_docs' then
-      -- Mise en place et conférences d'un partenaire (outil « partenaires », donnees.partenaire) : documents présents
-      return query
-        select o.doc_id, coalesce(o.donnees ->> 'libelle', o.donnees ->> 'titre', o.donnees ->> 'sujet', o.donnees ->> 'nom'),
-               o.chemin
-          from public.outils_docs o
-         where o.outil = 'partenaires' and o.chemin in ('mise_en_place', 'conferences')
-           and o.donnees ->> 'partenaire' = p_parent::text;
-      return;
-    else
-      return;
-  end case;
+  if p_parent is null or p_section is null
+     or p_section not in ('livrables', 'partenaires_docs', 'association_docs', 'invites', 'artistes_docs', 'artistes_couts') then
+    return;
+  end if;
 
   return query
-    select distinct on (j.details ->> 'id') j.details ->> 'id',
-           coalesce(j.details ->> 'libelle', j.details ->> 'titre', j.details ->> 'nom'),
-           coalesce(j.details ->> 'categorie', j.details ->> 'type')
-      from public.journal j
-     where j.section = p_section
-       and j.action in ('ajout', 'suppression')
-       and j.details ->> v_lien = p_parent::text
-       and j.details ->> 'id' is not null
-       and not exists (select 1 from public.livrables x where p_section = 'livrables' and x.id = droits.uuid_ou_null(j.details ->> 'id'))
-       and not exists (select 1 from public.partenaires_docs x where p_section = 'partenaires_docs' and x.id = droits.uuid_ou_null(j.details ->> 'id'))
-       and not exists (select 1 from public.association_docs x where p_section = 'association_docs' and x.id = droits.uuid_ou_null(j.details ->> 'id'))
-       and not exists (select 1 from public.invites x where p_section = 'invites' and x.id = droits.uuid_ou_null(j.details ->> 'id'))
-       and not exists (select 1 from public.artistes_docs x where p_section = 'artistes_docs' and x.id = droits.uuid_ou_null(j.details ->> 'id'))
-       and not exists (select 1 from public.artistes_couts x where p_section = 'artistes_couts' and x.id = droits.uuid_ou_null(j.details ->> 'id'))
-     order by j.details ->> 'id', j.id desc;
+    with actuel as (
+      select t.id::text as cle, t.partenaire_id as lien, t.libelle as nom, t.categorie as cat
+        from public.livrables t where p_section = 'livrables'
+      union all
+      select t.id::text, t.partenaire_id, t.titre, t.type from public.partenaires_docs t where p_section = 'partenaires_docs'
+      union all
+      select t.id::text, t.partenaire_id, t.titre, t.categorie from public.association_docs t where p_section = 'association_docs'
+      union all
+      select t.id::text, t.partenaire_id, t.nom, t.type from public.invites t where p_section = 'invites'
+      union all
+      select t.id::text, t.artiste_id, t.titre, t.categorie from public.artistes_docs t where p_section = 'artistes_docs'
+      union all
+      select t.id::text, t.artiste_id, t.libelle, t.categorie from public.artistes_couts t where p_section = 'artistes_couts'
+    ),
+    -- Les éléments qui ont appartenu à la fiche un jour : aujourd'hui, ou d'après une ligne du journal
+    cand as (
+      select a.cle from actuel a where a.lien = p_parent
+      union
+      select j.details ->> 'id' from public.journal j
+       where j.section = p_section and j.details ->> v_lien = p_parent::text and j.details ->> 'id' is not null
+    ),
+    lignes as (
+      select j.id as jj, j.le as quand, j.action as act, j.details ->> 'id' as cle,
+             j.details ? v_lien as pl, droits.uuid_ou_null(j.details ->> v_lien) as vl,
+             j.details ? v_nom as pn, j.details ->> v_nom as vn,
+             j.details ? v_cat as pc, j.details ->> v_cat as vc
+        from public.journal j
+       where j.section = p_section and j.details ->> 'id' in (select c.cle from cand c)
+    ),
+    -- gl, gn, gc : numéro de la dernière ligne qui a fixé le lien, le libellé, la catégorie (0 : aucune encore)
+    groupes as (
+      select x.*,
+             count(*) filter (where x.pl) over w as gl,
+             count(*) filter (where x.pn) over w as gn,
+             count(*) filter (where x.pc) over w as gc,
+             bool_or(x.pl) over (partition by x.cle) as kl,
+             bool_or(x.pc) over (partition by x.cle) as kc,
+             first_value(x.act) over (partition by x.cle order by x.pl desc, x.jj) as al1,
+             first_value(x.vl) over (partition by x.cle order by x.pl desc, x.jj) as vl1,
+             first_value(x.act) over (partition by x.cle order by x.pc desc, x.jj) as ac1,
+             first_value(x.vc) over (partition by x.cle order by x.pc desc, x.jj) as vc1,
+             first_value(x.vn) over (partition by x.cle order by x.pn desc, x.jj) as vn1
+        from lignes x
+      window w as (partition by x.cle order by x.jj rows between unbounded preceding and current row)
+    ),
+    etats as (
+      select g.cle, g.jj, g.quand,
+             case when g.gl > 0 then first_value(g.vl) over (partition by g.cle, g.gl order by g.jj)
+                  when not g.kl then a.lien
+                  when g.al1 = 'suppression' then g.vl1 end as lien,
+             case when g.gc > 0 then first_value(g.vc) over (partition by g.cle, g.gc order by g.jj)
+                  when not g.kc then a.cat
+                  when g.ac1 = 'suppression' then g.vc1 end as cat,
+             case when g.gn > 0 then first_value(g.vn) over (partition by g.cle, g.gn order by g.jj)
+                  else coalesce(g.vn1, a.nom) end as nom
+        from groupes g
+        left join actuel a on a.cle = g.cle
+    ),
+    suites as (
+      select e.*, lag(e.lien) over p as lien_avant, lag(e.cat) over p as cat_avant, lag(e.nom) over p as nom_avant
+        from etats e
+      window p as (partition by e.cle order by e.jj)
+    )
+    select s.jj, s.quand,
+           case when s.lien = p_parent then s.nom else s.nom_avant end,
+           s.nom_avant,
+           case when s.lien = p_parent then s.cat else s.cat_avant end,
+           case when s.lien = p_parent then s.cat_avant end,
+           s.lien is distinct from p_parent
+      from suites s
+     where s.lien = p_parent
+        or (s.lien_avant = p_parent and s.lien is distinct from p_parent);
 end;
 $$;
 
@@ -449,17 +527,20 @@ $$;
 -- ===========================================================================
 -- section : partenaire (cle = slug ou id), artiste (slug ou id), note_de_frais (id ou numéro NDF-AAAA-NNN),
 --           invitation (id), accreditation (id), emplacement (numéro ou id), exposant (id ou slug), zone (code),
---           option (code du catalogue). Une fiche supprimée se retrouve encore par son journal.
--- Droits (lecture) : partenaire  partenaires sur ce partenaire (fiche, livrables, documents, documents officiels liés,
---                                mise en place) ; ses invitations avec, en plus, invitations ; activations sur ce
---                                partenaire : seulement la mise en place et les conférences ;
---                    artiste      artistes (fiche, documents hors contrats), artistes_logistique (logistique),
---                                artistes_contrats (contrats, factures, devis, coûts), compta (coûts),
---                                technique (riders) ;
---                    note_de_frais compta ; invitation et accreditation : invitations ;
---                    emplacement  plan ou exposants ; exposant : exposants sur cette structure ;
---                    zone         plan, invitations, technique ou exposants ; option : exposants.
--- Montants : seulement avec la compta (et, pour un artiste, artistes_contrats). Clé secrète : tout.
+--           option (code du catalogue). Une fiche supprimée ou renommée se retrouve encore par son journal.
+-- Droits (lecture), chacun celui de la table de la source :
+--   partenaire     partenaires sur ce partenaire (slug actuel) : fiche, échéances, livrables, documents,
+--                  documents officiels liés ; ses invitations avec, en plus, invitations ; la mise en place et les
+--                  conférences avec le droit sur l'outil qui les range (toute la rubrique partenaires) ;
+--   artiste        artistes (fiche, documents hors contrats), artistes_logistique (logistique),
+--                  artistes_contrats (contrats, factures, devis, coûts), compta (coûts), technique (riders) ;
+--   note_de_frais  compta ; invitation et accreditation : invitations ;
+--   emplacement    plan ou toute la rubrique exposants ; zone : plan, invitations, technique ou exposants ;
+--   option         toute la rubrique exposants ;
+--   exposant       toute la rubrique exposants (comme la lecture du journal et des échanges) : un accès ciblé sur
+--                  un exposant ne lit ni sa note interne ni ses échanges, il n'en lit donc pas l'historique.
+-- Montants : seulement avec la compta (et, pour un artiste, artistes_contrats). Adresses (qui, champs *_par) :
+-- seulement l'admin complet, ou la personne pour ses propres lignes. Clé secrète : tout.
 create or replace function public.journal_fiche(p_section text, p_cle text, p_limite int default 50)
 returns table (id bigint, le timestamptz, qui text, qui_nom text, action text, section text,
                quoi text, objet text, champs text[], details jsonb)
@@ -475,6 +556,8 @@ declare
   v_bas      text := lower(btrim(coalesce(p_cle, '')));
   v_lim      int  := least(greatest(coalesce(p_limite, 50), 1), 500);
   v_secrete  boolean := coalesce(current_setting('role', true), '') = 'service_role';
+  v_moi      text := public.email_connecte();
+  v_complet  boolean;
   v_id       uuid;
   v_txt      text;                 -- slug, numéro ou code de la fiche
   v_ok       boolean := false;     -- la personne voit au moins une source de la fiche
@@ -484,6 +567,7 @@ declare
   v_montants boolean;
   v_jids     bigint[];
   v_objets   text[];
+  v_reduits  text[];               -- ligne réduite : le champ seul (« partenaire_id » : l'élément est parti ailleurs)
 begin
   if v_fiche not in ('partenaire', 'artiste', 'note_de_frais', 'invitation', 'accreditation', 'emplacement',
                      'exposant', 'zone', 'option') then
@@ -493,6 +577,7 @@ begin
   if v_cle = '' then
     raise exception 'Indiquez la fiche dont vous voulez l''historique.' using errcode = '22023';
   end if;
+  v_complet := v_secrete or public.est_admin_complet();
 
   -- ---------------------------------------------------------------------
   -- Partenaire : la fiche (échéances comprises), ses livrables, documents, documents officiels liés,
@@ -502,55 +587,67 @@ begin
     select p.id, p.slug into v_id, v_txt from public.partenaires p
      where p.id = droits.uuid_ou_null(v_cle) or p.slug = v_bas limit 1;
     if v_id is null then
-      select droits.uuid_ou_null(j.details ->> 'id'), j.details ->> 'slug' into v_id, v_txt
+      -- Ancien slug ou fiche supprimée : l'identifiant d'après le journal, puis le slug ACTUEL (fiche renommée)
+      -- ou, fiche supprimée, son dernier slug : l'ancien slug ne rouvre jamais la fiche
+      select droits.uuid_ou_null(j.details ->> 'id') into v_id
         from public.journal j
        where j.section = 'partenaires' and (j.details ->> 'id' = v_bas or j.details ->> 'slug' = v_bas)
        order by j.id desc limit 1;
+      if v_id is not null then
+        select p.slug into v_txt from public.partenaires p where p.id = v_id;
+        if v_txt is null then
+          select j.details ->> 'slug' into v_txt
+            from public.journal j
+           where j.section = 'partenaires' and j.details ->> 'id' = v_id::text and j.details ? 'slug'
+           order by j.id desc limit 1;
+        end if;
+      end if;
     end if;
     v_a := v_secrete or droits.peut('partenaires', 'lecture', coalesce(v_txt, v_bas));
-    v_b := v_secrete or droits.peut('activations', 'lecture', coalesce(v_txt, v_bas));
-    v_c := v_secrete or droits.peut('invitations', 'lecture');
-    v_ok := v_a or v_b;
+    v_b := v_secrete or droits.peut('invitations', 'lecture');
+    v_c := v_secrete or droits.peut_outil('partenaires', 'lecture');
+    v_ok := v_a;
     if v_ok and v_id is not null then
-      select coalesce(array_agg(x.jid order by x.le desc, x.jid desc), '{}'), coalesce(array_agg(x.objet order by x.le desc, x.jid desc), '{}')
-        into v_jids, v_objets
-        from (select y.jid, y.le, y.objet from (
-                select j.id as jid, j.le, case when j.action like 'echeance%' then j.details ->> 'quoi' end as objet
+      select coalesce(array_agg(x.jid order by x.le desc, x.jid desc), '{}'),
+             coalesce(array_agg(x.objet order by x.le desc, x.jid desc), '{}'),
+             coalesce(array_agg(x.reduit order by x.le desc, x.jid desc), '{}')
+        into v_jids, v_objets, v_reduits
+        from (select y.jid, y.le, y.objet, y.reduit from (
+                select j.id as jid, j.le, case when j.action like 'echeance%' then j.details ->> 'quoi' end as objet,
+                       null::text as reduit
                   from public.journal j
-                 where v_a and j.section = 'partenaires' and j.details ->> 'id' = v_id::text
+                 where j.section = 'partenaires' and j.details ->> 'id' = v_id::text
                 union all
-                select j.id, j.le, coalesce(e.objet, j.details ->> 'libelle')
-                  from droits.journal_enfants('livrables', v_id) e
-                  join public.journal j on j.section = 'livrables' and j.details ->> 'id' = e.cle
-                 where v_a
+                select e.jid, e.le, e.objet, case when e.depart then 'partenaire_id' end
+                  from droits.journal_lignes_enfants('livrables', v_id) e
                 union all
-                select j.id, j.le, coalesce(e.objet, j.details ->> 'titre')
-                  from droits.journal_enfants('partenaires_docs', v_id) e
-                  join public.journal j on j.section = 'partenaires_docs' and j.details ->> 'id' = e.cle
-                 where v_a
+                select e.jid, e.le, e.objet, case when e.depart then 'partenaire_id' end
+                  from droits.journal_lignes_enfants('partenaires_docs', v_id) e
                 union all
-                select j.id, j.le, coalesce(e.objet, j.details ->> 'titre')
-                  from droits.journal_enfants('association_docs', v_id) e
-                  join public.journal j on j.section = 'association_docs' and j.details ->> 'id' = e.cle
-                 where v_a
+                select e.jid, e.le, e.objet, case when e.depart then 'partenaire_id' end
+                  from droits.journal_lignes_enfants('association_docs', v_id) e
                 union all
-                select j.id, j.le, coalesce(e.objet, j.details ->> 'nom')
-                  from droits.journal_enfants('invites', v_id) e
-                  join public.journal j on j.section = 'invites' and j.details ->> 'id' = e.cle
-                 where v_a and v_c
+                select e.jid, e.le, e.objet, case when e.depart then 'partenaire_id' end
+                  from droits.journal_lignes_enfants('invites', v_id) e
+                 where v_b
                 union all
-                select j.id, j.le, e.objet
-                  from droits.journal_enfants('outils_docs', v_id) e
-                  join public.journal j on j.section = 'outils_docs' and j.details ->> 'outil' = 'partenaires'
-                                       and j.details ->> 'chemin' = e.categorie and j.details ->> 'doc_id' = e.cle
-                 where v_a or v_b
+                -- Mise en place et conférences (outil « partenaires », donnees.partenaire) : documents présents ;
+                -- leurs lignes ne portent que l'adresse du document, jamais son contenu
+                select j.id, j.le,
+                       coalesce(o.donnees ->> 'libelle', o.donnees ->> 'titre', o.donnees ->> 'sujet', o.donnees ->> 'nom'),
+                       null::text
+                  from public.outils_docs o
+                  join public.journal j on j.section = 'outils_docs' and j.details ->> 'outil' = o.outil
+                                       and j.details ->> 'chemin' = o.chemin and j.details ->> 'doc_id' = o.doc_id
+                 where v_c and o.outil = 'partenaires' and o.chemin in ('mise_en_place', 'conferences')
+                   and o.donnees ->> 'partenaire' = v_id::text
               ) y
               order by y.le desc, y.jid desc
               limit v_lim) x;
     end if;
 
   -- ---------------------------------------------------------------------
-  -- Artiste : la fiche, la logistique, les documents (selon leur catégorie), les coûts
+  -- Artiste : la fiche, la logistique, les documents (selon leur catégorie à chaque ligne), les coûts
   -- ---------------------------------------------------------------------
   elsif v_fiche = 'artiste' then
     select a.id, a.slug into v_id, v_txt from public.artistes a
@@ -566,25 +663,30 @@ begin
     v_c := v_secrete or droits.peut('artistes_contrats', 'lecture') or droits.peut('compta', 'lecture');
     v_ok := v_a or v_b or v_c or droits.artistes_doc_permis('rider', 'lecture');
     if v_ok and v_id is not null then
-      select coalesce(array_agg(x.jid order by x.le desc, x.jid desc), '{}'), coalesce(array_agg(x.objet order by x.le desc, x.jid desc), '{}')
-        into v_jids, v_objets
-        from (select y.jid, y.le, y.objet from (
-                select j.id as jid, j.le, null::text as objet
+      select coalesce(array_agg(x.jid order by x.le desc, x.jid desc), '{}'),
+             coalesce(array_agg(x.objet order by x.le desc, x.jid desc), '{}'),
+             coalesce(array_agg(x.reduit order by x.le desc, x.jid desc), '{}')
+        into v_jids, v_objets, v_reduits
+        from (select y.jid, y.le, y.objet, y.reduit from (
+                select j.id as jid, j.le, null::text as objet, null::text as reduit
                   from public.journal j
                  where v_a and j.section = 'artistes' and j.details ->> 'id' = v_id::text
                 union all
-                select j.id, j.le, null::text
+                select j.id, j.le, null::text, null::text
                   from public.journal j
                  where (v_a or v_b) and j.section = 'artistes_logistique' and j.details ->> 'artiste_id' = v_id::text
                 union all
-                select j.id, j.le, coalesce(e.objet, j.details ->> 'titre')
-                  from droits.journal_enfants('artistes_docs', v_id) e
-                  join public.journal j on j.section = 'artistes_docs' and j.details ->> 'id' = e.cle
-                 where v_secrete or droits.artistes_doc_permis(coalesce(e.categorie, 'contrat'), 'lecture')
+                -- Documents : la catégorie à chaque ligne décide ; un document sorti des catégories lisibles
+                -- (rider devenu contrat) laisse seulement « Document modifié : catégorie »
+                select d.jid, d.le, case when d.ok then d.objet else d.objet_avant end,
+                       case when d.depart then 'artiste_id' when not d.ok then 'categorie' end
+                  from (select e.*, v_secrete or droits.artistes_doc_permis(coalesce(e.categorie, 'contrat'), 'lecture') as ok,
+                               e.categorie_avant is not null and droits.artistes_doc_permis(e.categorie_avant, 'lecture') as ok_avant
+                          from droits.journal_lignes_enfants('artistes_docs', v_id) e) d
+                 where d.ok or (not d.depart and d.ok_avant)
                 union all
-                select j.id, j.le, coalesce(e.objet, j.details ->> 'libelle')
-                  from droits.journal_enfants('artistes_couts', v_id) e
-                  join public.journal j on j.section = 'artistes_couts' and j.details ->> 'id' = e.cle
+                select e.jid, e.le, e.objet, case when e.depart then 'artiste_id' end
+                  from droits.journal_lignes_enfants('artistes_couts', v_id) e
                  where v_c
               ) y
               order by y.le desc, y.jid desc
@@ -617,8 +719,7 @@ begin
       end if;
     end if;
     if v_ok and v_id is not null then
-      select coalesce(array_agg(x.id order by x.le desc, x.id desc), '{}'), coalesce(array_agg(null::text order by x.le desc, x.id desc), '{}')
-        into v_jids, v_objets
+      select coalesce(array_agg(x.id order by x.le desc, x.id desc), '{}') into v_jids
         from (select j.id, j.le from public.journal j
                where j.section = case v_fiche when 'note_de_frais' then 'notes_de_frais'
                                               when 'invitation' then 'invites' else 'accreditations' end
@@ -653,8 +754,7 @@ begin
       end if;
     end if;
     if v_ok and v_txt is not null then
-      select coalesce(array_agg(x.id order by x.le desc, x.id desc), '{}'), coalesce(array_agg(null::text order by x.le desc, x.id desc), '{}')
-        into v_jids, v_objets
+      select coalesce(array_agg(x.id order by x.le desc, x.id desc), '{}') into v_jids
         from (select j.id, j.le from public.journal j
                where (v_fiche = 'emplacement' and j.section = 'emplacements' and j.details ->> 'num' = v_txt)
                   or (v_fiche = 'zone' and j.section = 'zones' and j.details ->> 'code' = v_txt)
@@ -664,17 +764,18 @@ begin
     end if;
 
   -- ---------------------------------------------------------------------
-  -- Exposant : tout ce qui est noté pour la structure (fiche, produits, options, documents, messages, relances,
-  -- emplacement, signatures, enregistrements de l'espace exposant)
+  -- Exposant : tout ce qui est noté pour la structure (fiche, note interne, produits, options, documents,
+  -- messages, relances, échanges, emplacement, signatures, enregistrements de l'espace exposant).
+  -- Toute la rubrique exposants seulement (est_admin, la règle du journal) : un accès ciblé n'y a pas droit.
   -- ---------------------------------------------------------------------
   else
+    v_ok := v_secrete or public.est_admin();
     select e.id into v_id from public.exposants e where e.id = droits.uuid_ou_null(v_cle) or e.slug = v_bas limit 1;
     if v_id is null then
       select droits.uuid_ou_null(j.details ->> 'id') into v_id from public.journal j
        where j.section = 'exposants' and (j.details ->> 'id' = v_bas or j.details ->> 'slug' = v_bas)
        order by j.id desc limit 1;
     end if;
-    v_ok := v_secrete or droits.peut('exposants', 'lecture', coalesce(v_id::text, v_bas));
     if v_ok and v_id is not null then
       select coalesce(array_agg(x.id order by x.le desc, x.id desc), '{}'), coalesce(array_agg(x.objet order by x.le desc, x.id desc), '{}')
         into v_jids, v_objets
@@ -713,15 +814,27 @@ begin
   v_montants := v_secrete or droits.peut('compta', 'lecture')
                 or (v_fiche = 'artiste' and droits.peut('artistes_contrats', 'lecture'));
 
+  -- Une ligne réduite (élément parti vers une autre fiche, ou sorti des catégories lisibles) : « modification »,
+  -- son identifiant et le champ qui l'a fait partir, rien d'autre
   return query
-    select j.id, j.le, j.qui, droits.journal_qui_nom(j.qui), j.action, j.section,
-           droits.journal_quoi(j.section, j.action, j.details, ch.champs),
+    select j.id, j.le,
+           case when v_complet or j.qui = v_moi then j.qui end,
+           droits.journal_qui_nom(j.qui, v_complet or j.qui = v_moi),
+           r.act, j.section,
+           droits.journal_quoi(j.section, r.act, r.det, ch.champs),
            case when v_montants then c.objet else droits.journal_texte_sans_montant(c.objet) end,
            ch.champs,
-           case when v_montants then j.details else droits.journal_sans_montants(j.details) end
-      from unnest(coalesce(v_jids, '{}'), coalesce(v_objets, '{}')) with ordinality as c(jid, objet, n)
+           case when v_montants then r.det else droits.journal_sans_montants(r.det) end
+      from unnest(coalesce(v_jids, '{}'), coalesce(v_objets, '{}'), coalesce(v_reduits, '{}'))
+             with ordinality as c(jid, objet, reduit, n)
       join public.journal j on j.id = c.jid
-      cross join lateral (select droits.journal_champs(j.section, j.action, j.details) as champs) ch
+      cross join lateral (
+        select case when c.reduit is null then j.action else 'modification' end as act,
+               case when c.reduit is not null
+                      then jsonb_strip_nulls(jsonb_build_object('id', j.details -> 'id', 'champs', jsonb_build_array(c.reduit)))
+                    when v_complet then j.details
+                    else droits.journal_sans_auteurs(j.details) end as det) r
+      cross join lateral (select droits.journal_champs(j.section, r.act, r.det) as champs) ch
      order by c.n;
 end;
 $$;
@@ -730,14 +843,14 @@ $$;
 -- 6. Droits explicites (anon : rien). Les aides internes ne sont appelées que par journal_fiche et les déclencheurs.
 -- ===========================================================================
 revoke execute on function droits.journal_cle_montant(text), droits.journal_texte_sans_montant(text),
-  droits.journal_sans_montants(jsonb), droits.journal_ligne(), droits.journal_qui_nom(text),
-  droits.journal_champs(text, text, jsonb), droits.journal_champ_libelle(text),
-  droits.journal_quoi(text, text, jsonb, text[]), droits.journal_enfants(text, uuid)
+  droits.journal_sans_montants(jsonb), droits.journal_sans_auteurs(jsonb), droits.journal_ligne(),
+  droits.journal_qui_nom(text, boolean), droits.journal_champs(text, text, jsonb), droits.journal_champ_libelle(text),
+  droits.journal_quoi(text, text, jsonb, text[]), droits.journal_lignes_enfants(text, uuid)
   from public, anon, authenticated;
 revoke execute on function public.journal_fiche(text, text, int) from public, anon;
 grant execute on function public.journal_fiche(text, text, int) to authenticated;
 grant execute on function droits.journal_cle_montant(text), droits.journal_texte_sans_montant(text),
-  droits.journal_sans_montants(jsonb), droits.journal_ligne(), droits.journal_qui_nom(text),
-  droits.journal_champs(text, text, jsonb), droits.journal_champ_libelle(text),
-  droits.journal_quoi(text, text, jsonb, text[]), droits.journal_enfants(text, uuid),
+  droits.journal_sans_montants(jsonb), droits.journal_sans_auteurs(jsonb), droits.journal_ligne(),
+  droits.journal_qui_nom(text, boolean), droits.journal_champs(text, text, jsonb), droits.journal_champ_libelle(text),
+  droits.journal_quoi(text, text, jsonb, text[]), droits.journal_lignes_enfants(text, uuid),
   public.journal_fiche(text, text, int) to service_role;
