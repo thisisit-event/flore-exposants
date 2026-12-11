@@ -801,3 +801,16 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .prod-confirmer { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--rayon); background: var(--alerte-fond); border: 1px solid var(--alerte-trait); }
 .prod-confirmer span { font-size: 15px; }
 .prod-confirmer .bouton { align-self: flex-start; }
+
+/* ---------- Votre espace : comparaison Jardin / Boutique ---------- */
+.espaces-comparer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 699px) { .espaces-comparer { grid-template-columns: minmax(0, 1fr); } }
+.espace-tuile { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--ligne-forte); border-radius: var(--rayon); background: var(--blanc); }
+.espace-tuile.ici { border: 2px solid var(--marine); background: var(--marine-voile); }
+.espace-tuile-tete { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.espace-tuile-tete b { font-size: 17px; }
+.espace-ici, .espace-demande { flex: none; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+.espace-ici { background: var(--marine); color: #fff; }
+.espace-demande { background: var(--soleil); color: var(--encre); }
+.espace-tuile ul { margin: 4px 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+.espace-tuile .bouton { align-self: flex-start; margin-top: auto; }

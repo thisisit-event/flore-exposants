@@ -1406,6 +1406,51 @@
   function prixConnu(c) { return c.prix_ht !== null && c.prix_ht !== undefined && c.prix_ht !== ''; }
   function prixOption(c) { return prixConnu(c) ? prix(c.prix_ht) + ' HT' + UNITES_PANIER[c.unite || 'forfait'] + (PRIX_INDICATIFS ? ' · indicatif' : '') : 'Prix à confirmer'; }
 
+  // ---- Votre espace : la différence entre le Jardin et la Boutique, et la demande de changement (validée par FLORE)
+  var COMPARAISON = {
+    jardin: ['On mange sur place : plats, parts, desserts, boissons à consommer tout de suite.', 'Tout est sans gluten et sans lactose, sans exception.',
+      'Un format mini à petit prix est obligatoire, pour que le public goûte partout.', 'Cuisson possible sur le stand, dans les règles de sécurité.'],
+    boutique: ['Vente à emporter : épicerie, biscuits, pâtes, farines, boissons, produits emballés.', 'Sans gluten, sans lactose, ou les deux : l\'un des deux suffit.',
+      'Dégustation possible, servie à la pince, sous cloche ou en vitrine réfrigérée.', 'Le public repart avec vos produits et vous retrouve après le festival.']
+  };
+  function carteEspace(e) {
+    var actuel = e.espace, attente = e.espace_demande_statut === 'en_attente';
+    var zoneForm = h('div');
+    function demander(code) {
+      var id = 'esp' + (++compteurId);
+      var motif = h('textarea', { id: id, rows: 3, maxlength: 500, placeholder: 'Par exemple : je vends surtout des produits emballés à emporter.' });
+      var msg = h('div', { 'aria-live': 'polite' });
+      var bouton = h('button', { type: 'button', class: 'bouton bouton-principal', text: 'Envoyer ma demande' });
+      bouton.addEventListener('click', async function () {
+        var t = motif.value.trim();
+        if (t.length < 5) { remplacer(msg, h('div', { class: 'message message-alerte', text: 'Expliquez en quelques mots pourquoi cet espace vous correspond mieux.' })); return; }
+        bouton.disabled = true;
+        try { await api.espaceDemander(code, t); etat.fiche = await api.lire(); afficher(true); toast('Demande envoyée à FLORE'); }
+        catch (err) { bouton.disabled = false; remplacer(msg, h('div', { class: 'message message-erreur', role: 'alert', text: messageErreur(err) })); }
+      });
+      remplacer(zoneForm, h('div', { class: 'renfort-form' },
+        h('div', { class: 'champ' }, h('label', { for: id, text: 'Pourquoi ' + ESPACES[code].nom.replace(/^L[ea] /, function (x) { return x.toLowerCase(); }) + ' vous correspond mieux ?' }), motif),
+        h('div', { class: 'actions' }, bouton, h('button', { type: 'button', class: 'bouton-lien', text: 'Annuler', onclick: function () { remplacer(zoneForm); } })), msg));
+      motif.focus();
+    }
+    var tuiles = ['jardin', 'boutique'].map(function (code) {
+      var ici = actuel === code, demande = attente && e.espace_demande === code;
+      return h('div', { class: 'espace-tuile' + (ici ? ' ici' : '') + (code === 'jardin' ? ' jardin' : ' boutique') },
+        h('div', { class: 'espace-tuile-tete' }, h('b', { text: ESPACES[code].nom }), ici ? h('span', { class: 'espace-ici', text: 'Votre espace' }) : demande ? h('span', { class: 'espace-demande', text: 'Demandé' }) : null),
+        h('span', { class: 'discret', text: ESPACES[code].lieu }),
+        h('ul', null, COMPARAISON[code].map(function (t) { return h('li', { text: t }); })),
+        !ici && !attente && !lecture() && !etat.equipe ? h('button', { type: 'button', class: 'bouton bouton-secondaire', text: actuel ? 'Demander à passer ici' : 'Choisir cet espace', onclick: function () { demander(code); } }) : null);
+    });
+    var etatDemande = null;
+    if (attente) etatDemande = h('div', { class: 'renfort-attente' }, h('b', { text: 'Demande envoyée : ' + ESPACES[e.espace_demande].nom + ', en attente de FLORE' }), e.espace_demande_motif ? h('span', { text: '« ' + e.espace_demande_motif + ' »' }) : null);
+    else if (e.espace_demande_statut === 'accorde' || e.espace_demande_statut === 'refuse') etatDemande = h('div', { class: 'renfort-reponse ' + e.espace_demande_statut },
+      h('b', { text: e.espace_demande_statut === 'accorde' ? 'Changement accepté : ' + (ESPACES[e.espace] || { nom: 'le nouvel espace' }).nom + ' est maintenant votre espace' : 'Votre demande pour ' + (ESPACES[e.espace_demande] || { nom: 'cet espace' }).nom + ' n\'a pas été retenue' }),
+      e.espace_demande_reponse ? h('span', { text: e.espace_demande_reponse }) : null);
+    return carte(null, [h('h2', { text: 'Votre espace' }),
+      h('p', { class: 'discret', text: actuel ? 'FLORE vous a placé ici. Vous pensez être mieux dans l\'autre espace ? Faites la demande : nous vous répondons ici.' : 'Choisissez l\'espace qui correspond à ce que vous vendez : FLORE valide votre choix.' }),
+      h('div', { class: 'espaces-comparer' }, tuiles), etatDemande, zoneForm]);
+  }
+
   function pageStand() {
     var f = etat.fiche, e = f.exposant, p = f.parametres;
     var esp = ESPACES[e.espace];
@@ -1559,6 +1604,7 @@
       bandeauVerrou(),
       enteteSection('stand'),
       avisBrouillon('options', s),
+      carteEspace(e),
       legendeRequis(),
       figes ? h('p', { class: 'discret', text: 'Vos options et votre stand sont figés depuis le ' + dOpt + '. La facture des options suit.' }) : null,
       h('div', { class: 'deux-colonnes' }, colonne, h('aside', { class: 'colonne-cote', 'aria-label': 'Votre panier' }, panierCote)),
