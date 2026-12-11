@@ -17,6 +17,7 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
   vrai((await erreur('rac-compta@test.fr', () => q(`insert into public.raccourcis (onglet, rubrique, libelle, url) values ('compta', 'compta', 'x', 'https://x.exemple.invalid')`))) !== null, 'un membre n\'ajoute pas de raccourci');
   vrai((await erreur('admin@test.fr', () => q(`insert into public.raccourcis (onglet, rubrique, libelle, url) values ('compta', 'compta', 'x', 'javascript:alert(1)')`))) !== null, 'adresse autre que https refusée');
   await comme('admin@test.fr', () => q(`delete from public.raccourcis where libelle = 'Mail FLORE'`));
+  vrai((await erreur('admin@test.fr', () => q(`insert into public.raccourcis (onglet, rubrique, cible, libelle, url) values ('partenaires', 'partenaires', 'Pas Bon', 'x', 'https://x.exemple.invalid')`))) !== null, 'cible : identifiant de fiche en minuscules seulement');
   vrai((await lus('admin@test.fr')) === 'Comptabilité|Visite 360°', 'l\'admin complet supprime un raccourci');
   await db.exec(`delete from public.raccourcis; delete from public.acces where email like 'rac-%'; delete from public.membres where email like 'rac-%';
     delete from public.journal where section = 'raccourcis';`);
