@@ -565,7 +565,7 @@
       return h('li', { class: 'date' + (prochaine ? ' date-prochaine' : '') + (fait ? ' date-faite' : '') },
         h('div', { class: 'date-tete' },
           h('span', { class: 'date-quand', text: x.quand }),
-          prochaine ? h('span', { class: 'date-marque', text: 'Prochaine échéance' }) : null,
+          prochaine ? h('span', { class: 'date-marque', text: 'Prochaine date' }) : null,
           x.cle === 'paiement' ? etatPaiement : x.passee ? pastille('neutre', 'Passée') : null),
         h('b', { text: x.titre }),
         h('span', { class: 'discret', text: x.texte }));
@@ -918,17 +918,17 @@
     if (S === PLACE.confirmee) phrase = 'Votre emplacement est réglé' + (e.place_confirmee_le ? ' depuis le ' + dateLongue(e.place_confirmee_le) : '') + ' : votre place est confirmée.';
     else if (e.facture_ticket === 'envoyee') phrase = 'Votre facture vous a été envoyée par e-mail : son règlement par virement confirme votre place.';
     else if (D.auj >= (p.date_paiement_emplacement || '2027-01-01')) phrase = 'Le paiement de l\'emplacement est ouvert : votre facture arrive par e-mail, son règlement par virement confirme votre place.';
-    else phrase = 'Votre place est confirmée par le paiement de l\'emplacement (' + prix(p.prix_ticket_ht || 99) + ' HT), à partir du ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + ', sur facture, par virement.';
+    else phrase = 'Rien à régler pour l\'instant. Le paiement de l\'emplacement (' + prix(p.prix_ticket_ht || 99) + ' HT, sur facture, par virement) ouvre le ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + ' : c\'est lui qui confirme votre place.';
     var suite = figee ? 'Votre fiche est figée depuis le ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' : pour toute modification, écrivez-nous dans Mes messages.'
       : (b.complet ? 'Votre dossier est complet. ' : '')
-        + 'Tout s\'enregistre au fur et à mesure, il n\'y a rien à envoyer. Vous avez jusqu\'au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' inclus.';
+        + 'Tout s\'enregistre au fur et à mesure, il n\'y a rien à envoyer. Avancez à votre rythme : vous avez jusqu\'au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' inclus.';
 
     var statut = h('section', { class: 'statut statut-' + S.classe, 'aria-labelledby': 't-statut' },
       h('div', { class: 'statut-tete' },
         h('span', { class: 'statut-sur', text: 'Votre place à FLORE ' + (p.edition || 2027) }),
         h('h2', { id: 't-statut', text: S.titre })),
       h('p', { text: phrase }),
-      D.prochaine ? h('p', { class: 'statut-echeance' }, h('span', { text: 'Prochaine échéance' }), h('b', { text: D.prochaine.quand + ' · ' + D.prochaine.titre })) : null,
+      D.prochaine ? h('p', { class: 'statut-echeance' }, h('span', { text: 'Prochaine date' }), h('b', { text: D.prochaine.quand + ' · ' + D.prochaine.titre })) : null,
       h('p', { text: suite }),
       h('div', { class: 'jauge-dossier' },
         h('div', { class: 'jauge-dossier-barre', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': b.pourcent, 'aria-label': 'Avancement du dossier' },
