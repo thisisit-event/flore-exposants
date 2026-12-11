@@ -749,3 +749,15 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .option-dispo { color: #B54708; font-weight: 600; }
 .produit-option.epuise { opacity: .6; }
 .produit-option.epuise .option-dispo { color: var(--gris, #667085); }
+
+/* ---------- Logistique : demande d'une personne ou d'un véhicule de plus ---------- */
+.lien-bouton { align-self: flex-start; background: none; border: 0; padding: 6px 0; font: inherit; font-size: 15px; font-weight: 600; color: var(--marine); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.lien-bouton:focus-visible { outline: 2px solid var(--marine); outline-offset: 2px; }
+.renfort-form { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--ligne); border-radius: var(--rayon); background: var(--zone); }
+.renfort-attente, .renfort-reponse { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--rayon); font-size: 15px; margin-top: 6px; }
+.renfort-attente { background: var(--marine-voile); border: 1px solid var(--marine); }
+.renfort-reponse.accorde { background: var(--soleil-voile); border: 1px solid var(--soleil-fonce); }
+.renfort-reponse.refuse { background: var(--alerte-fond); border: 1px solid var(--alerte-trait); }
+.renfort-form[hidden] { display: none; }
+.ligne-lien { display: grid; grid-template-columns: minmax(120px, 180px) minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+@media (max-width: 599px) { .ligne-lien { grid-template-columns: 1fr; } .ligne-lien .bouton-danger { justify-self: start; } }

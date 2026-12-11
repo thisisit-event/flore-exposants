@@ -214,6 +214,7 @@
     {"id": "degustation_froid", "section": "produits", "bloc": "vente", "type": "case", "obligatoire": true, "si": {"et": [{"espace": ["boutique"]}, {"champ": "degustation", "egal": true}]}, "libelle": "Si je propose des produits frais à goûter, ils sont dans une vitrine réfrigérée."},
     { id: 'paiement', section: 'produits', bloc: 'vente', type: 'cases', obligatoire: true, libelle: 'Paiements acceptés sur votre stand',
       options: [['especes', 'Espèces'], ['carte', 'Carte bancaire'], ['tickets', 'Tickets restaurant']] },
+    {"id": "materiel", "section": "logistique", "bloc": "materiel", "type": "cases", "libelle": "Ce que vous apportez", "aide": "Cochez ce qui vient avec vous. Ce qui se loue (tables, vitrine, frigo) se commande dans Mon stand.", "options": [["tables", "Tables"], ["nappes", "Nappes"], ["vitrine", "Vitrine"], ["frigo", "Frigo ou vitrine réfrigérée"], ["glacieres", "Glacières"], ["cuisson", "Appareil de cuisson"], ["eclairage", "Éclairage"], ["presentoir", "Présentoir ou étagère"], ["caisse", "Caisse ou terminal de paiement"], ["rallonges", "Rallonges et multiprises"], ["deco", "Décoration"], ["enseigne", "Enseigne ou kakemono"]]},
     {"id": "portions_benevoles", "section": "produits", "bloc": "vente", "type": "choix", "libelle": "Portions offertes aux bénévoles", "aide": "Facultatif. Chaque portion devient un ticket repas pour un bénévole, à échanger sur votre stand : nous comptons les tickets donnés et ceux qui restent, stand par stand.", "options": [[0, "Aucune"], [5, "5"], [10, "10"], [20, "20"], [30, "30"]]},
     {"id": "froid_transport", "section": "produits", "bloc": "froid", "type": "choix", "obligatoire": true, "libelle": "Comment vos produits frais arrivent-ils au festival ?", "options": [["aucun", "Je n'ai aucun produit frais ni surgelé"], ["camion", "Véhicule frigorifique"], ["glacieres", "Glacières avec plaques eutectiques"]]},
     {"id": "froid_stockage", "section": "produits", "bloc": "froid", "type": "choix", "obligatoire": true, "si": {"champ": "froid_transport", "dans": ["camion", "glacieres"]}, "libelle": "Sur le stand, où restent-ils au froid ?", "aide": "Une vitrine ou un frigo se commande dans Mon stand.", "options": [["commande", "Vitrine ou frigo commandé dans Mon stand"], ["propre", "Mon propre frigo ou ma vitrine"], ["glacieres", "Mes glacières, fermées entre deux services"]]},
@@ -1879,6 +1880,7 @@
     var init = {}; cles.forEach(function (k) { init[k] = e[k] || ''; });
     init.texte = texteUnique(e.texte_court, e.texte_long);
     init.autorisation_visuels = !!e.autorisation_visuels;
+    init.autres_liens = (e.autres_liens || []).map(function (x) { return { type: x.type || 'autre', url: x.url || '' }; });
     // Un nom déjà enregistré est considéré comme vérifié ; le modifier demande de cocher de nouveau
     init.nom_verifie = !!nomPropre(e.nom_affiche);
     var s = modeleSection('communication', init), m = s.m;
@@ -1886,6 +1888,26 @@
     var logo = fichiersDe('logo')[0];
     var logoImg = null;
     var photos = fichiersDe('photo');
+
+    // ---- Autres liens : LinkedIn, YouTube, Pinterest ou autre, 4 au plus
+    var TYPES_LIENS = [['linkedin', 'LinkedIn'], ['youtube', 'YouTube'], ['pinterest', 'Pinterest'], ['autre', 'Autre lien']];
+    var zoneLiens = h('div', { class: 'pile', style: 'gap:10px' });
+    function rendreLiens() {
+      remplacer(zoneLiens, m.autres_liens.map(function (l, i) {
+        var idT = 'lt' + (++compteurId), idU = 'lu' + (++compteurId);
+        return h('div', { class: 'ligne-lien' },
+          h('div', { class: 'champ' }, h('label', { for: idT, text: 'Réseau' }),
+            h('select', { id: idT, disabled: lecture(), onchange: function (ev) { l.type = ev.target.value; s.sauver(); } },
+              TYPES_LIENS.map(function (o) { var opt = h('option', { value: o[0], text: o[1] }); if (l.type === o[0]) opt.selected = true; return opt; }))),
+          h('div', { class: 'champ' }, h('label', { for: idU, text: 'Adresse' }),
+            h('input', { type: 'url', id: idU, value: l.url, maxlength: 300, inputmode: 'url', placeholder: 'https://', disabled: lecture(), oninput: function (ev) { l.url = ev.target.value; s.sauver(); } })),
+          lecture() ? h('span') : h('button', { type: 'button', class: 'bouton-danger', text: 'Retirer', 'aria-label': 'Retirer le lien ' + (i + 1), onclick: function () { m.autres_liens.splice(i, 1); s.sauver(); rendreLiens(); } }));
+      }), lecture() || m.autres_liens.length >= 4 ? null : h('button', { type: 'button', class: 'bouton bouton-secondaire', text: '+ Ajouter un lien', onclick: function () {
+        m.autres_liens.push({ type: 'linkedin', url: '' }); s.sauver(); rendreLiens();
+        var u = zoneLiens.querySelectorAll('input[type="url"]'); if (u.length) u[u.length - 1].focus();
+      } }));
+    }
+    rendreLiens();
 
     // ---- Nom affiché : grand champ, aperçu en direct, compteur, case de vérification
     var idNom = 'nom' + (++compteurId);
@@ -1965,13 +1987,13 @@
         blocFichiers('logo', logo ? 'Remplacer le logo' : 'Envoyer mon logo', { vignettes: true, imagesSeules: true, aide: 'Idéalement un PNG sur fond transparent. Pour le remplacer, supprimez d\'abord l\'actuel.' }),
         h('h3', { text: 'Photos (de 1 à 4)' }),
         blocFichiers('photo', 'Ajouter des photos', { vignettes: true, multiple: true, imagesSeules: true, photo: true, aide: 'Vos produits, votre stand, votre équipe. Allégées automatiquement.' })]),
-      carte('Vos liens', h('div', { class: 'grille-2' },
+      carte('Vos liens', [h('p', { class: 'discret', text: 'Tous facultatifs : remplissez ceux que vous utilisez, ils apparaîtront sur votre fiche.' }), h('div', { class: 'grille-2' },
         c('instagram', { label: 'Instagram', max: 200, placeholder: '@votrecompte' }),
         c('site', { label: 'Site internet', max: 300, inputmode: 'url', placeholder: 'https://' }),
         c('facebook', { label: 'Facebook', max: 300, placeholder: 'Lien de votre page' }),
         c('tiktok', { label: 'TikTok', max: 200, placeholder: '@votrecompte' }),
-        c('contact_public_tel', { label: 'Téléphone affiché au public', type: 'tel', max: 30, inputmode: 'tel', aide: 'Facultatif.' }),
-        c('contact_public_email', { label: 'E-mail affiché au public', type: 'email', max: 200, aide: 'Facultatif.' }))),
+        c('contact_public_tel', { label: 'Téléphone affiché au public', type: 'tel', max: 30, inputmode: 'tel' }),
+        c('contact_public_email', { label: 'E-mail affiché au public', type: 'email', max: 200 })), zoneLiens]),
       carte('Autorisation', h('label', { class: 'case' }, h('input', { type: 'checkbox', checked: m.autorisation_visuels, disabled: lecture(), onchange: function (ev) { m.autorisation_visuels = ev.target.checked; s.sauver(); } }),
         h('span', null, 'J\'autorise MG Entertainment / FLORE à utiliser mon nom, mon logo et mes visuels pour la communication du festival : post collaboratif Instagram et Facebook, fiche sur le site, supports imprimés. Je garantis détenir les droits sur ces éléments.', marqueRequis()))),
       etat.equipe || /[?&]equipe\b/.test(location.search) ? carteVisuels() : null);
@@ -1995,6 +2017,10 @@
         cles.forEach(function (k) { d[k] = k === 'nom_affiche' ? nom : String(m[k] || '').trim(); });
         d.texte_long = t; d.texte_court = extrait(t);
         d.autorisation_visuels = !!m.autorisation_visuels;
+        m.autres_liens.forEach(function (l) { var u = String(l.url || '').trim(); if (u && !/^[a-z]+:/i.test(u)) l.url = 'https://' + u.replace(/^\/+/, ''); });
+        var mauvais = m.autres_liens.filter(function (l) { var u = String(l.url || '').trim(); return u && !/^https?:\/\/\S+$/i.test(u); });
+        if (mauvais.length) throw new Error('Chaque lien commence par https:// : vérifiez ' + (mauvais.length > 1 ? 'vos liens' : 'votre lien') + '.');
+        d.autres_liens = m.autres_liens.filter(function (l) { return String(l.url || '').trim(); }).map(function (l) { return { type: l.type, url: String(l.url).trim() }; });
         return sauverSection('communication', d);
       }, 'communication')
     );
@@ -2399,9 +2425,54 @@
           var o = {}; cles.forEach(function (k) { o[k[0]] = ''; }); liste.push(o); s.sauver(); rendre();
         } }) : null);
     }
-    function rendreEquipe() { lignes(zoneEquipe, m.equipe, [['prenom', 'Prénom', 80], ['nom', 'Nom', 80]], 4, 1, 'Ajouter une personne', rendreEquipe); }
-    function rendreVehicules() { lignes(zoneVehicules, m.vehicules, [['type', 'Véhicule', 80, 'Voiture, utilitaire…'], ['plaque', 'Plaque', 20, 'AB-123-CD']], 2, 1, 'Ajouter un véhicule', rendreVehicules); }
+    var maxEquipe = e.equipe_max || 2, maxVehicules = e.vehicules_max === 0 ? 0 : (e.vehicules_max || 1);
+    function rendreEquipe() { lignes(zoneEquipe, m.equipe, [['prenom', 'Prénom', 80], ['nom', 'Nom', 80]], maxEquipe, 1, 'Ajouter une personne', rendreEquipe); }
+    function rendreVehicules() { lignes(zoneVehicules, m.vehicules, [['type', 'Véhicule', 80, 'Voiture, utilitaire…'], ['plaque', 'Plaque', 20, 'AB-123-CD']], Math.max(1, maxVehicules), 1, 'Ajouter un véhicule', rendreVehicules); }
     rendreEquipe(); rendreVehicules();
+
+    // Une personne ou un véhicule de plus : l'exposant explique pourquoi, FLORE accorde ou refuse
+    var renforts = [];
+    var zoneRenfortEquipe = h('div'), zoneRenfortVehicule = h('div');
+    function blocRenfort(objet, zone) {
+      var mot = objet === 'equipe' ? 'une personne' : 'un véhicule';
+      var liste = renforts.filter(function (r) { return r.objet === objet; });
+      var attente = liste.filter(function (r) { return r.statut === 'en_attente'; })[0];
+      var reponses = liste.filter(function (r) { return r.statut !== 'en_attente'; }).slice(0, 2);
+      var histo = reponses.map(function (r) {
+        return h('div', { class: 'renfort-reponse ' + r.statut },
+          h('b', { text: (r.statut === 'accorde' ? 'Accordé' : 'Refusé') + ' : ' + pluriel(r.nombre, objet === 'equipe' ? 'personne' : 'véhicule') + ' de plus' }),
+          r.reponse ? h('span', { text: r.reponse }) : null);
+      });
+      if (lecture() || etat.equipe) return remplacer(zone, histo);
+      if (attente) return remplacer(zone, histo, h('div', { class: 'renfort-attente' },
+        h('b', { text: 'Demande envoyée, en attente de FLORE' }), h('span', { text: '« ' + attente.motif + ' »' })));
+      var ouvert = false;
+      var id = 'r' + (++compteurId);
+      var motif = h('textarea', { id: id, rows: 2, maxlength: 500, placeholder: objet === 'equipe' ? 'Par exemple : une personne de plus pour le service du midi' : 'Par exemple : un camion frigorifique en plus de la voiture' });
+      var msg = h('div', { 'aria-live': 'polite' });
+      var envoyer = h('button', { type: 'button', class: 'bouton bouton-secondaire', text: 'Envoyer la demande' });
+      envoyer.addEventListener('click', async function () {
+        var t = motif.value.trim();
+        if (t.length < 5) { remplacer(msg, h('div', { class: 'message message-alerte', text: 'Expliquez en quelques mots pourquoi vous en avez besoin.' })); return; }
+        envoyer.disabled = true;
+        try { await api.renfortDemander(objet, 1, t); toast('Demande envoyée'); await chargerRenforts(); }
+        catch (err) { envoyer.disabled = false; remplacer(msg, h('div', { class: 'message message-erreur', role: 'alert', text: messageErreur(err) })); }
+      });
+      var formulaireRenfort = h('div', { class: 'renfort-form' },
+        h('div', { class: 'champ' }, h('label', { for: id, text: 'Pourquoi en avez-vous besoin ?' }), motif),
+        h('div', { class: 'actions' }, envoyer), msg);
+      var lien = h('button', { type: 'button', class: 'lien-bouton', text: 'Besoin d\'' + mot + ' de plus ? Faire une demande', onclick: function () {
+        ouvert = !ouvert; formulaireRenfort.hidden = !ouvert; if (ouvert) motif.focus();
+      } });
+      formulaireRenfort.hidden = true;
+      remplacer(zone, histo, lien, formulaireRenfort);
+    }
+    async function chargerRenforts() {
+      try { renforts = await api.renforts(); } catch (err) { renforts = []; }
+      blocRenfort('equipe', zoneRenfortEquipe); blocRenfort('vehicule', zoneRenfortVehicule);
+    }
+    blocRenfort('equipe', zoneRenfortEquipe); blocRenfort('vehicule', zoneRenfortVehicule);
+    if (api.renforts) chargerRenforts();
 
     var c = function (k, o) { return champ(Object.assign({ valeur: m[k], surSaisie: function (v) { m[k] = v; s.sauver(); } }, o)); };
     return h('div', { class: 'pile' },
@@ -2410,13 +2481,15 @@
       enteteSection('logistique'),
       avisBrouillon('logistique', s),
       legendeRequis(),
-      carte(null, [h('h2', null, 'Votre équipe sur place', marqueRequis()), h('p', { class: 'discret', text: '2 personnes, jusqu\'à 4 si besoin, réservées à celles qui montent ou tiennent le stand. Badges inclus.' }), zoneEquipe]),
-      carte(null, [h('h2', null, 'Vos véhicules', marqueRequis()), h('p', { class: 'discret', text: 'Un véhicule par stand' + (FOODTRUCK_2027 ? ' (un second pour les food trucks)' : '') + ', pour le déchargement et le parking. Aucun véhicule dans les halls.' }), zoneVehicules]),
+      carte(null, [h('h2', null, 'Votre équipe sur place', marqueRequis()), h('p', { class: 'discret', text: pluriel(maxEquipe, 'personne') + ' pour votre stand, celles qui montent ou tiennent le stand. Badges inclus.' }), zoneEquipe, zoneRenfortEquipe]),
+      carte(null, [h('h2', null, 'Vos véhicules', marqueRequis()), h('p', { class: 'discret', text: (maxVehicules > 1 ? pluriel(maxVehicules, 'véhicule') + ' autorisés' : 'Un véhicule par stand') + ', pour le déchargement et le parking. Aucun véhicule dans les halls.' }), zoneVehicules, zoneRenfortVehicule]),
       FOODTRUCK_2027 && questions('logistique', 'foodtruck', e, m.reponses).length ? carte('Votre food truck', blocQuestions('logistique', 'foodtruck', m, s)) : null,
       carte(null, [h('h2', null, 'Votre créneau de montage', marqueRequis()),
+        h('p', { class: 'discret', text: 'Indicatif : vous pourrez le changer jusqu\'au jour J. Il nous sert seulement à étaler les arrivées.' }),
         groupeRadios('arrivee', [['vendredi_14_18', 'Vendredi 16 avril, de 14h à 18h'], ['samedi_7_9', 'Samedi 17 avril, dès 7h (produits et matériel prêts à 9h)']], m.arrivee, function (v) { m.arrivee = v; s.sauver(); }),
         c('heure_arrivee_precise', { label: 'Heure d\'arrivée prévue (facultatif)', max: 100, placeholder: 'Par exemple : vers 15h30' })]),
-      carte('Votre matériel', c('materiel_apporte', { label: 'Matériel que vous apportez', max: 2000, multi: true, lignes: 4, aide: 'Tables, vitrine, réfrigérateur, éclairage, présentoirs…' })),
+      carte('Votre matériel', [blocQuestions('logistique', 'materiel', m, s),
+        c('materiel_apporte', { label: 'Autre chose, ou une précision (facultatif)', max: 2000, multi: true, lignes: 2, aide: 'Par exemple : une vitrine de 1,20 m, un frigo de 150 W.' })]),
       carte('Le jour J', c('tel_jour_j', { requis: true, label: 'Téléphone joignable le jour J', type: 'tel', max: 30, inputmode: 'tel', autocomplete: 'tel' })),
       barreEnregistrer('Enregistrer ma logistique', function () { var d = copie(m); delete d.reponses; return sauverSection('logistique', d, m.reponses); }, 'logistique')
     );

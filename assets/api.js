@@ -75,6 +75,12 @@
       lire: function () { return rpc('espace_lire'); },
       // Ce qui reste de chaque option (quantités d'Ainterexpo moins les demandes des autres exposants) ; null = pas de limite connue
       optionsRestantes: function () { return rpc('options_restantes'); },
+      // Une personne ou un véhicule de plus : demande justifiée, accordée ou refusée par FLORE (migration renforts_logistique)
+      renforts: async function () {
+        var r = await client.from('renforts').select('id,objet,nombre,motif,statut,reponse,traite_le,cree_le').order('cree_le', { ascending: false });
+        if (r.error) throw r.error; return r.data || [];
+      },
+      renfortDemander: function (objet, nombre, motif) { return rpc('renfort_demander', { p_objet: objet, p_nombre: nombre, p_motif: motif }); },
       enregistrer: function (section, donnees) { return rpc('espace_enregistrer', { p_section: section, p_donnees: donnees }); },
       demande: function (texte) { return rpc('espace_demande', { p_texte: texte }); },
       // Adresses de connexion : l'exposant ajoute ou retire un collègue (3 adresses au plus, migration espace_exposant_refonte)
@@ -197,6 +203,7 @@
     var sansCode = /[?&]sanscode\b/.test(location.search);
     // ?espace=jardin|boutique|cocon choisit l'espace de l'exposant fictif (boutique par défaut)
     var espaceDemo = (location.search.match(/[?&]espace=(jardin|boutique|cocon)\b/) || [])[1] || 'boutique';
+    var renfortsDemo = [];
     var fiche = {
       verrouille: figee, fiche_figee: figee, options_figees: figee || auj > DATES.date_options_figees,
       place_confirmee: paye,
@@ -215,7 +222,7 @@
         place_confirmee_le: paye ? '2027-01-12T10:00:00Z' : null, fiche_site_active: false, fiche_publique_le: null,
         texte_court: 'Biscuits sans gluten faits à la main, à croquer sur place ou à emporter.', texte_long: 'Une petite biscuiterie fictive du mode démonstration : sablés, cookies et galettes, préparés dans un atelier dédié.', instagram: '', site: '', facebook: '', tiktok: '', contact_public_tel: '', contact_public_email: '', autorisation_visuels: false,
         dossier: {},
-        equipe: [], vehicules: [], materiel_apporte: '', arrivee: null, heure_arrivee_precise: '', tel_jour_j: '',
+        equipe: [], vehicules: [], equipe_max: 2, vehicules_max: 1, materiel_apporte: '', arrivee: null, heure_arrivee_precise: '', tel_jour_j: '',
         atelier_partage: null, analyse_ou_certification: false, declaration_honneur: false, declaration_le: null, cgv_acceptees: false,
         message_flore: 'Bienvenue à FLORE ! Pensez à envoyer votre logo avant fin janvier pour l\'annonce sur Instagram.', message_flore_le: '2026-12-09T10:00:00Z',
         // Code promo fictif ; ?sanscode montre l'attente (« Votre code promo arrive bientôt »)
@@ -303,6 +310,12 @@
       },
       deconnexion: async function () { connecte = false; },
       lire: async function () { await attendre(150); return copie(fiche); },
+      renforts: async function () { await attendre(60); return renfortsDemo.slice(); },
+      renfortDemander: async function (objet, nombre, motif) {
+        await attendre(150);
+        if (renfortsDemo.some(function (r) { return r.objet === objet && r.statut === 'en_attente'; })) throw new Error('Une demande est déjà en attente : FLORE vous répond ici.');
+        renfortsDemo.unshift({ id: 'r' + Date.now(), objet: objet, nombre: nombre, motif: motif, statut: 'en_attente', cree_le: new Date().toISOString() });
+      },
       optionsRestantes: async function () { await attendre(80); return [{ option_code: 'froid_vitrine', reste: 0 }, { option_code: 'mange_debout', reste: 2 }, { option_code: 'table', reste: 40 }]; },
       lireGuide: async function () { await attendre(60); return copie(guide); },
       // Adresses de connexion : mêmes règles que la base (3 au plus, ni la sienne ni la dernière)
