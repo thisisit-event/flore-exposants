@@ -84,6 +84,7 @@
       enregistrer: function (section, donnees) { return rpc('espace_enregistrer', { p_section: section, p_donnees: donnees }); },
       demande: function (texte) { return rpc('espace_demande', { p_texte: texte }); },
       messagesLus: function () { return rpc('espace_messages_lus'); },
+      produitConfirmer: function (id) { return rpc('produit_confirmer', { p_id: id }); },
       // Adresses de connexion : l'exposant ajoute ou retire un collègue (3 adresses au plus, migration espace_exposant_refonte)
       ajouterAcces: function (email) { return rpc('espace_ajouter_acces', { p_email: email }); },
       retirerAcces: function (email) { return rpc('espace_retirer_acces', { p_email: email }); },
@@ -337,6 +338,7 @@
         fiche.exposant.emails_acces = l.filter(function (x) { return x !== v; }); return { fiche: copie(fiche) };
       },
       estAdmin: async function () { return false; },
+      produitConfirmer: async function (id) { await attendre(120); fiche.produits.forEach(function (x) { if (x.id === id) x.a_confirmer = false; }); return 1; },
       messagesLus: async function () { await attendre(50); fiche.demandes.forEach(function (d) { if (d.reponse) d.lu_le = new Date().toISOString(); }); return 1; },
       demande: async function (texte) {
         await attendre(300);

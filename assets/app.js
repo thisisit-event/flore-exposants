@@ -476,6 +476,7 @@
         if (p.emballe) req('produits', 'Photo de l\'étiquette de « ' + nom + ' »', (p.etiquettes || []).length > 0);
         else req('produits', 'Composition de « ' + nom + ' »', plein(p.composition));
         req('produits', 'Mention sans gluten ou sans lactose de « ' + nom + ' »', p.sans_gluten || p.sans_lactose);
+        if (p.a_confirmer) req('produits', 'Confirmer « ' + nom + ' », modifié par FLORE', false);
       });
       req('produits', 'Atelier partagé ou non', e.atelier_partage === true || e.atelier_partage === false);
       parQuestions('produits');
@@ -2036,10 +2037,16 @@
           composition: x.composition || '', prix_public: x.prix_public === null || x.prix_public === undefined ? '' : x.prix_public, format_mini: !!x.format_mini,
           ingredients: (x.ingredients || []).map(function (g) { return { nom: g.nom, marque: g.marque || '', etiquette: g.etiquette || null }; }),
           emballe: !!x.emballe, etiquettes: (x.etiquettes || []).slice(),
-          fabrication: x.fabrication || '', conservation: x.conservation || (x.frais ? 'frais' : '') };
+          fabrication: x.fabrication || '', conservation: x.conservation || (x.frais ? 'frais' : ''),
+          a_confirmer: !!x.a_confirmer, modifie_flore_le: x.modifie_flore_le || null };
       })
     };
     var s = modeleSection('produits', init), m = s.m;
+    // La marque « modifié par FLORE » vient toujours de la base, jamais d'un brouillon local
+    (function () {
+      var parId = {}; (f.produits || []).forEach(function (x) { parId[x.id] = x; });
+      (m.produits || []).forEach(function (p) { var x = p.id ? parId[p.id] : null; p.a_confirmer = !!(x && x.a_confirmer); p.modifie_flore_le = x ? x.modifie_flore_le || null : null; });
+    })();
     var charte = docActif('charte_alimentaire');
     var zoneListe = h('div', { class: 'pile', style: 'gap:14px' });
     var zoneAnalyse = h('div');
@@ -2267,6 +2274,7 @@
       return h('div', { class: 'produit' + (p.format_mini ? ' produit-mini' : '') },
         h('div', { class: 'produit-tete' }, h('span', { class: 'prod-num', text: String(i + 1) }), titre,
           lecture() ? null : h('button', { type: 'button', class: 'bouton-danger', text: 'Retirer', onclick: function () { m.produits.splice(i, 1); s.sauver(); rendreListe(); } })),
+        p.a_confirmer ? bandeauConfirmer(p) : null,
         jauge,
         h('div', { class: 'champ' }, h('label', { for: idNom }, 'Nom du produit, tel qu\'il sera affiché', marqueRequis()),
           h('input', { type: 'text', id: idNom, value: p.nom, maxlength: 120, disabled: lecture(), placeholder: cuisine ? 'Par exemple : part de pizza margherita' : 'Par exemple : cookie chocolat noisette', oninput: function (ev) { p.nom = ev.target.value; titre.textContent = p.nom.trim() || 'Nouveau produit'; maj(); } })),
@@ -2298,6 +2306,21 @@
           h('p', { class: 'discret', text: 'Un produit « sans lactose » peut contenir du lait délactosé : cochez alors Lait.' }),
           zoneAll),
         zoneAlertes);
+    }
+    // Produit modifié par FLORE : l'exposant vérifie et confirme (ses mentions et allergènes engagent sa déclaration)
+    function bandeauConfirmer(p) {
+      var quand = p.modifie_flore_le ? ' le ' + dateCourte(p.modifie_flore_le) : '';
+      if (etat.equipe || etat.apercu) return h('div', { class: 'prod-confirmer' }, h('b', { text: 'Modifié par FLORE' + quand + ', à confirmer par l\'exposant' }));
+      var bouton = h('button', { type: 'button', class: 'bouton bouton-principal', text: 'Je confirme ce produit' });
+      bouton.addEventListener('click', async function () {
+        bouton.disabled = true;
+        try { await api.produitConfirmer(p.id); etat.fiche = await api.lire(); afficher(true); toast('Produit confirmé'); }
+        catch (err) { bouton.disabled = false; toast(messageErreur(err)); }
+      });
+      return h('div', { class: 'prod-confirmer', role: 'note' },
+        h('b', { text: 'FLORE a modifié ce produit' + quand }),
+        h('span', { text: 'Vérifiez son nom, ses mentions et ses allergènes : ils engagent votre déclaration. S\'ils sont justes, confirmez. Sinon, corrigez puis enregistrez.' }),
+        p.id ? bouton : null);
     }
     // Jardin des Saveurs : au moins un format mini à petit prix, ce n'est pas un choix
     var zoneMini = h('div');

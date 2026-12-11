@@ -798,3 +798,6 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
   body.chat-ouvert .chat-lanceur { display: none; }
 }
 @media print { .chat { display: none; } }
+.prod-confirmer { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--rayon); background: var(--alerte-fond); border: 1px solid var(--alerte-trait); }
+.prod-confirmer span { font-size: 15px; }
+.prod-confirmer .bouton { align-self: flex-start; }
