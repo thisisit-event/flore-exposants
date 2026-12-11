@@ -9,6 +9,8 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
   const COMPTES = ['eq-ecrit@test.fr', 'eq-lit@test.fr', 'eq-aucun@test.fr', 'eq-ainterexpo@test.fr'];
   const FERME = 'Les candidatures ouvriront bientôt.';
   const AVANT_REPRISE = 'L\'ancien outil Équipes n\'est pas encore repris : les personnes s\'ajoutent ici après la reprise.';
+  const AVANT_REPRISE_DECIDER = 'L\'ancien outil Équipes n\'est pas encore repris : accepter, refuser et placer des personnes se fait ici après la reprise.';
+  const BASCULE_API = 'La bascule vers les tables Équipes se fait seulement par la reprise de l\'ancien outil.';
   const anonPeut = async (f = SIG) => (await q(`select has_function_privilege('anon', '${f}', 'execute') p`))[0].p;
   const commeService = async (fn) => { await db.exec('begin'); try { await db.exec('set local role service_role'); const r = await fn(); await db.exec('commit'); return r; } catch (e) { await db.exec('rollback'); throw e; } };
   const essai = async (promesse) => { try { await promesse; return null; } catch (e) { return e.message; } };
@@ -74,6 +76,37 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
   vrai((await natifs()) === null && (await q(`select count(*)::int n from public.personnes`))[0].n === 0
     && zoeIntacte && zoeIntacte.zones.join() === 'public,montage' && zoeIntacte.zones_manuelles === true,
     'après le refus : ancien outil toujours source, zones choisies à la main intactes');
+
+  // Bascule posée par l'API avant la reprise : refusée, même pour l'admin complet (elle ferait perdre leurs accréditations
+  // aux profils de l'ancien outil) ; la clé secrète (reprise d'un ancien outil vide) peut la poser
+  m = await erreur('admin@test.fr', () => q(`update public.parametres set equipes_natives_le = now()`));
+  const zoeApresTentative = (await q(`select * from public.accreditations where id = $1`, [zoeAcc.id]))[0];
+  vrai(m === BASCULE_API && (await natifs()) === null && zoeApresTentative && zoeApresTentative.zones.join() === 'public,montage'
+    && (await accEq()).some(a => a.source_id === 'yan-essai'),
+    'admin complet : la bascule ne se pose pas par l\'API (seule la reprise la fait), profils de l\'ancien outil et zones choisies à la main intacts');
+  vrai((await erreur('admin@test.fr', () => q(`update public.parametres set equipes_natives_le = null`))) === null && (await natifs()) === null,
+    'admin complet : laisser la bascule vide reste possible (enregistrer d\'autres réglages)');
+  await db.exec('begin');
+  let posePar = null;
+  try { await db.exec('set local role service_role'); await q(`update public.parametres set equipes_natives_le = now()`); posePar = (await q(`select equipes_natives_le from public.parametres`))[0].equipes_natives_le; }
+  finally { await db.exec('rollback'); }
+  vrai(posePar !== null && (await natifs()) === null, 'clé secrète (reprise d\'un ancien outil vide) : la bascule se pose');
+
+  // Avant la reprise : personne n'est accepté, refusé ni placé (sinon placé sans accréditation, l'ancien outil restant la source)
+  const [avant] = await q(`insert into public.personnes (prenom, nom, statut, source, majeur) values ('Nina', 'Avant', 'accepte', 'candidature', true) returning id`);
+  const [posteAvant] = await comme('eq-ecrit@test.fr', () => q(`insert into public.postes (nom, jour, debut, fin) values ('Avant reprise', 'samedi', '09:00', '11:00') returning id`));
+  const decAvant = [];
+  for (const s of ['accepte', 'refuse', 'en_attente']) decAvant.push(await erreur('eq-ecrit@test.fr', () => q(`select public.benevole_decider($1, $2)`, [avant.id, s])));
+  vrai(decAvant.every(x => x === AVANT_REPRISE_DECIDER) && (await q(`select statut from public.personnes where id = $1`, [avant.id]))[0].statut === 'accepte',
+    'avant la reprise : benevole_decider refusé (accepter, refuser, mettre en attente) avec un message clair, rien ne change');
+  m = await erreur('eq-ecrit@test.fr', () => q(`select public.equipes_affecter($1, $2)`, [posteAvant.id, avant.id]));
+  vrai(m === AVANT_REPRISE_DECIDER && (await q(`select count(*)::int n from public.affectations`))[0].n === 0 && !(await accDe(avant.id)),
+    'avant la reprise : equipes_affecter refusé avec un message clair, personne n\'est placé sans accréditation');
+  vrai((await erreur('eq-lit@test.fr', () => q(`select public.equipes_affecter($1, $2)`, [posteAvant.id, avant.id]))) === 'Accès refusé.'
+    && (await erreur('eq-aucun@test.fr', () => q(`select public.benevole_decider($1, 'accepte')`, [avant.id]))) === 'Accès refusé.',
+    'avant la reprise, sans l\'écriture : « Accès refusé. » d\'abord (l\'état de la reprise ne se devine pas)');
+  await comme('eq-ecrit@test.fr', () => q(`delete from public.postes where id = $1`, [posteAvant.id]));
+  await q(`delete from public.personnes where id = $1`, [avant.id]);
 
   // Reprise (clé secrète) : équipes avec leurs codes, puis la personne avec son ancien identifiant
   const [eqScene] = await commeService(() => q(`insert into public.equipes (code, nom, couleur, canal, ordre) values ('scene', 'Scène et artistes', 'violet', 'Canal 3', 1) returning *`));
@@ -190,6 +223,22 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
   const rates = [];
   for (const [modif, attendu] of cas) { const e = await essai(candidater(null, { ...BASE, ...modif })); if (e === attendu) bons++; else rates.push(JSON.stringify(modif) + ' : ' + e); }
   vrai(bons === cas.length, `candidature : ${bons} / ${cas.length} champs contrôlés avec un message en français` + (rates.length ? ' (' + rates.join(' ; ') + ')' : ''));
+  // Caractères invisibles ou qui changent le sens d'écriture (fausseraient un nom sur une liste ou un badge) : refusés
+  const INVISIBLES = ['\u200B', '\u200C', '\u200D', '\u200E', '\u200F', '\u202A', '\u202B', '\u202C', '\u202D', '\u202E',
+                      '\u2066', '\u2067', '\u2068', '\u2069', '\uFEFF', '\u061C', '\u2060'];
+  const casInvisibles = [[{ prenom: 'Lé\u202Ea\u200B', creneaux: ['dim_demontage'] }, 'Vérifiez votre prénom.']];
+  for (const c of INVISIBLES) casInvisibles.push([{ prenom: 'Lé' + c + 'a' }, 'Vérifiez votre prénom.'], [{ prenom: c + 'Léa' }, 'Vérifiez votre prénom.'],
+                                               [{ nom: 'Es' + c + 'sai' }, 'Vérifiez votre nom.'], [{ ville: 'Bourg-en-Bresse' + c }, 'Vérifiez votre ville.']);
+  bons = 0; rates.length = 0;
+  for (const [modif, attendu] of casInvisibles) {
+    const e = await essai(candidater(null, { ...BASE, ...modif }));
+    if (e === attendu) bons++; else rates.push(JSON.stringify(modif) + ' : ' + e);
+  }
+  vrai(bons === casInvisibles.length, `candidature : caractères invisibles ou de sens d'écriture refusés dans le prénom, le nom et la ville (${bons} / ${casInvisibles.length})`
+    + (rates.length ? ' (' + rates.join(' ; ') + ')' : ''));
+  const dimanche = [await essai(candidater(null, { ...BASE, creneaux: ['dim_demontage'] })),
+                    await essai(candidater(null, { ...BASE, creneaux: ['sam_matin', 'dim_demontage'] }))];
+  vrai(dimanche.every(e => e === 'Disponibilité inconnue.'), 'candidature : le démontage du dimanche (jamais proposé sur la page) est refusé');
   vrai((await q(`select count(*)::int n from public.personnes where source = 'candidature'`))[0].n === 0, 'candidature refusée : rien n\'est enregistré');
 
   // Candidature valide (anon) ; caractères de contrôle retirés du message, retours à la ligne gardés
@@ -206,8 +255,18 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
   const nb = async () => (await q(`select count(*)::int n from public.personnes where source = 'candidature'`))[0].n;
   r = (await candidater(null, { ...BASE, email: 'robot@test.fr', piege: 'http://spam' }))[0].r;
   vrai(r.ok === true && (await nb()) === 1, 'champ piège rempli : même réponse, rien d\'enregistré');
+  // Adresse déjà connue : même chemin de travail qu'une adresse nouvelle (la personne est écrite, ce qui consomme un numéro
+  // du journal, puis le contrôle d'unicité annule tout), pour que le temps de réponse ne dise pas que l'adresse existe
+  const numeroJournal = async () => BigInt((await q(`select coalesce(pg_sequence_last_value(pg_get_serial_sequence('public.journal', 'id')::regclass), 0)::text v`))[0].v);
+  const accAvantConnue = JSON.stringify(await q(`select id, zones, nom from public.accreditations order by id`));
+  const numAvant = await numeroJournal();
   r = (await candidater(null, { ...BASE, prenom: 'Autre', email: 'LEA.essai@test.fr' }))[0].r;
+  const numApres = await numeroJournal();
   vrai(r.ok === true && (await nb()) === 1, 'adresse déjà connue : même réponse, aucun doublon, rien n\'est révélé');
+  vrai(numApres > numAvant && (await q(`select count(*)::int n from public.journal where id > $1`, [numAvant.toString()]))[0].n === 0
+    && !(await q(`select 1 from public.personnes where prenom = 'Autre'`)).length
+    && JSON.stringify(await q(`select id, zones, nom from public.accreditations order by id`)) === accAvantConnue,
+    'adresse déjà connue : même travail qu\'une adresse nouvelle (personne écrite puis annulée par le contrôle d\'unicité), rien ne reste');
   await db.exec(`insert into public.personnes (prenom, nom, source, majeur) select 'Plafond', 'Essai ' || g, 'candidature', true from generate_series(1, 2999) g`);
   r = (await candidater(null, { ...BASE, email: 'apres-plafond@test.fr' }))[0].r;
   vrai(r.ok === true && (await nb()) === 3000 && !(await q(`select 1 from public.personnes_coordonnees where email = 'apres-plafond@test.fr'`)).length, 'plafond de 3 000 candidatures : même réponse, rien d\'enregistré');
@@ -287,6 +346,39 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
   r = (await comme('eq-ecrit@test.fr', () => q(`select public.benevole_decider($1, 'en_attente') r`, [jo.id])))[0].r;
   vrai(r.statut === 'en_attente' && r.affectations_retirees === 1 && r.accreditee === false
     && (await q(`select count(*)::int n from public.affectations where personne_id = $1`, [jo.id]))[0].n === 0, 'remis en attente : postes libérés, plus d\'accréditation, plus aucun poste sans badge');
+
+  // --- Changer le type ne donne jamais rien : seul « Accepter » (benevole_decider, contrôle de majorité) fait compter ---
+  const PT = await poste({ nom: 'Contrôle du type', jour: 'samedi', debut: '07:00', fin: '08:00', besoin: 5 });
+  const affDe = async (id) => (await q(`select count(*)::int n from public.affectations where personne_id = $1`, [id]))[0].n;
+  for (const [type, majeur] of [['bureau', false], ['pro', false], ['comite', false], ['bureau', true]]) {
+    const [ca] = await comme('eq-ecrit@test.fr', () => q(`insert into public.personnes (prenom, nom, type, majeur) values ('Mino', $1, 'benevole', $2) returning id, statut`, ['Essai ' + type, majeur]));
+    const t1 = await erreur('eq-ecrit@test.fr', () => q(`update public.personnes set type = $1 where id = $2`, [type, ca.id]));
+    const apres = (await q(`select type, statut from public.personnes where id = $1`, [ca.id]))[0];
+    const acc = await accDe(ca.id);
+    const place = await erreur('eq-ecrit@test.fr', () => q(`select public.equipes_affecter($1, $2)`, [PT.id, ca.id]));
+    const t2 = await erreur('eq-ecrit@test.fr', () => q(`update public.personnes set type = 'benevole' where id = $1`, [ca.id]));
+    vrai(ca.statut === 'candidat' && t1 === null && apres.type === type && apres.statut === 'candidat' && !acc
+      && place === 'Acceptez d\'abord cette candidature.' && t2 === null && (await affDe(ca.id)) === 0 && !(await accDe(ca.id)),
+      `candidat ${majeur ? 'majeur' : 'mineur'} passé en ${type} : reste candidat, aucune accréditation, aucun placement ; revenu bénévole : aucun poste`);
+    await comme('eq-ecrit@test.fr', () => q(`delete from public.personnes where id = $1`, [ca.id]));
+  }
+  // Comité, bureau, pro : seuls les acceptés comptent. En attente, candidat, refusé ou retiré : postes libérés, plus de badge,
+  // et un changement de type ne rend rien
+  const [cora] = await comme('eq-ecrit@test.fr', () => q(`insert into public.personnes (prenom, nom, type) values ('Cora', 'Essai', 'comite') returning id, statut`));
+  for (const statut of ['en_attente', 'candidat', 'refuse', 'retire']) {
+    await comme('eq-ecrit@test.fr', () => q(`select public.equipes_affecter($1, $2)`, [PT.id, cora.id]));
+    const avantDecision = !!(await accDe(cora.id)) && (await affDe(cora.id)) === 1;
+    r = (await comme('eq-ecrit@test.fr', () => q(`select public.benevole_decider($1, $2) r`, [cora.id, statut])))[0].r;
+    const t1 = await erreur('eq-ecrit@test.fr', () => q(`update public.personnes set type = 'bureau' where id = $1`, [cora.id]));
+    const place = await erreur('eq-ecrit@test.fr', () => q(`select public.equipes_affecter($1, $2)`, [PT.id, cora.id]));
+    vrai(avantDecision && r.affectations_retirees === 1 && r.accreditee === false && t1 === null && !!place
+      && (await affDe(cora.id)) === 0 && !(await accDe(cora.id)),
+      `comité accepté et placé puis « ${statut} » : poste libéré, plus de badge ; passé en bureau : toujours rien, aucun placement`);
+    await comme('eq-ecrit@test.fr', () => q(`update public.personnes set type = 'comite' where id = $1`, [cora.id]));
+    await comme('eq-ecrit@test.fr', () => q(`select public.benevole_decider($1, 'accepte')`, [cora.id]));
+  }
+  await comme('eq-ecrit@test.fr', () => q(`delete from public.personnes where id = $1`, [cora.id]));
+  await comme('eq-ecrit@test.fr', () => q(`delete from public.postes where id = $1`, [PT.id]));
 
   // --- Pointage du jour J : l'accréditation suit ---
   vrai((await erreur('eq-lit@test.fr', () => q(`select public.benevole_pointer($1)`, [aff1]))) === 'Accès refusé.', 'pointer : refusé en lecture');
