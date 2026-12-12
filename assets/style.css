@@ -450,6 +450,15 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .visuel { margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .visuel img { width: 100%; height: auto; border: 1px solid var(--ligne); border-radius: var(--rayon); }
 .visuel figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: var(--t3); color: var(--encre-douce); }
+.visuel figcaption { flex-wrap: wrap; }
+.kit-qr { display: flex; gap: 18px; align-items: flex-start; margin-bottom: 16px; }
+.kit-qr img { flex: none; width: 132px; height: 132px; border: 1px solid var(--ligne); border-radius: var(--rayon); background: #fff; }
+.kit-qr h3 { margin: 0 0 6px; }
+.kit-qr p { margin: 0 0 10px; overflow-wrap: anywhere; }
+.kit-desc { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.kit-desc h3 { margin: 6px 0 0; }
+.kit-texte { width: 100%; font: inherit; font-size: var(--t3); line-height: 1.5; padding: 10px 12px; border: 1px solid var(--ligne); border-radius: var(--rayon); background: #fff; resize: vertical; }
+@media (max-width: 560px) { .kit-qr { flex-direction: column; } }
 
 /* Accent FLORE sur les titres de carte */
 .carte > h2:first-child { background: var(--zone); }

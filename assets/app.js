@@ -1164,7 +1164,7 @@
   }
 
   // ================================================================== Visuels d'annonce (équipe FLORE)
-  // Post 3:4 (1080 × 1440) et story (1080 × 1920), à partir de la fiche : nom, texte court, logo, espace.
+  // QR code de la fiche, post 3:4 (1080 × 1440), story (1080 × 1920) et description, à partir de la fiche.
   function chargerImage(src) {
     return new Promise(function (ok, ko) {
       var i = new Image(); i.crossOrigin = 'anonymous';
@@ -1193,81 +1193,168 @@
     } catch (e) {}
   }
 
-  async function dessinerVisuel(format, e, logoUrl) {
-    var W = 1080, H = format === 'story' ? 1920 : 1440;
+  // Adresse publique de la fiche : même règle que scripts/exposants/publier.py (site) : tirée du nom public
+  function slugPublic(nom) {
+    return String(nom || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  }
+  function lienFiche(e) {
+    var pub = e.fiche_publique && e.fiche_publique.nom;
+    return 'https://flore-festival.fr/nos-exposants/' + (slugPublic(pub || e.nom_affiche) || e.slug) + '/';
+  }
+  function compteInstagram(v) {
+    v = String(v || '').trim(); if (!v) return '';
+    var m = v.match(/instagram\.com\/([A-Za-z0-9._]+)/); return '@' + (m ? m[1] : v.replace(/^@/, '').replace(/\/.*$/, ''));
+  }
+  function mentionsStand(prods) {
+    var t = [];
+    if (prods.length && prods.every(function (p) { return p.sans_gluten; })) t.push('Sans gluten');
+    if (prods.length && prods.every(function (p) { return p.sans_lactose; })) t.push('Sans lactose');
+    if (prods.length && prods.every(function (p) { return p.vegan; })) t.push('Vegan');
+    else if (prods.some(function (p) { return p.vegan; })) t.push('Options vegan');
+    return t;
+  }
+  var POLICES_KIT = null;
+  function chargerPolicesKit() {
+    if (!POLICES_KIT) {
+      POLICES_KIT = Promise.all([['800', 'telegraf-ultrabold'], ['400', 'telegraf-regular']].map(function (p) {
+        var f = new FontFace('Telegraf', 'url(assets/fonts/' + p[1] + '.woff2)', { weight: p[0] });
+        return f.load().then(function (ff) { document.fonts.add(ff); }).catch(function () {});
+      }));
+    }
+    return POLICES_KIT;
+  }
+  function pilule(x, texte, px, py, fond, encre, taille) {
+    x.font = '800 ' + taille + 'px Telegraf, sans-serif';
+    var l = x.measureText(texte).width + taille * 1.3, ht = taille * 1.9;
+    x.fillStyle = fond; x.beginPath(); x.roundRect(px, py, l, ht, ht / 2); x.fill();
+    x.fillStyle = encre; x.textBaseline = 'middle'; x.fillText(texte, px + taille * 0.65, py + ht / 2 + 1); x.textBaseline = 'top';
+    return l;
+  }
+
+  // Visuels d'annonce aux couleurs du site : post 3:4 (1080 × 1440) et story (1080 × 1920)
+  async function dessinerVisuel(format, e, logoUrl, prods) {
+    var story = format === 'story', W = 1080, H = story ? 1920 : 1440;
     var c = document.createElement('canvas'); c.width = W; c.height = H;
     var x = c.getContext('2d');
-    try { await Promise.all([document.fonts.load('700 80px Inter'), document.fonts.load('400 40px Inter')]); } catch (err) { /* polices de secours */ }
-    x.fillStyle = '#0E1E3D'; x.fillRect(0, 0, W, H);
-    // Grain léger
+    await chargerPolicesKit();
+    // Bleu FLORE, comme les fiches artistes et exposants du site
+    var gr = x.createLinearGradient(W * 0.2, 0, W * 0.8, H);
+    gr.addColorStop(0, '#2E7FB8'); gr.addColorStop(0.58, '#5C4E92'); gr.addColorStop(1, '#0B1832');
+    x.fillStyle = gr; x.fillRect(0, 0, W, H);
     var g = x.getImageData(0, 0, W, H), d = g.data;
-    for (var i = 0; i < d.length; i += 4) { var n = (Math.random() - 0.5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+    for (var i = 0; i < d.length; i += 4) { var n = (Math.random() - 0.5) * 16; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
     x.putImageData(g, 0, 0);
-    var marge = 90, y = format === 'story' ? 220 : 120;
-    x.fillStyle = '#DAEF52'; x.font = '700 38px Inter, sans-serif'; x.textBaseline = 'top';
-    x.fillText('EXPOSANT ' + (etat.fiche.parametres.edition || 2027), marge, y);
-    y += 90;
-    // Carte du logo
-    var cote = format === 'story' ? 560 : 500;
-    var cx = (W - cote) / 2;
-    x.fillStyle = '#FFFFFF'; x.beginPath(); x.roundRect ? x.roundRect(cx, y, cote, cote, 28) : x.rect(cx, y, cote, cote); x.fill();
+    x.textBaseline = 'top';
+    var marge = 90, y = story ? 250 : 96;
+    var esp = ESPACES[e.espace];
+    pilule(x, (esp ? esp.nom.replace(/^(Le|La) /, '') : 'Exposant').toUpperCase(), marge, y, 'rgba(255,255,255,.62)', '#0B1832', 28);
+    try {
+      var lf = await chargerImage('assets/logo-flore-blanc.png'), lw = 190, lh = lw * lf.height / lf.width;
+      x.drawImage(lf, W - marge - lw, y + 26 - lh / 2, lw, lh);
+    } catch (err) { /* logo FLORE indisponible */ }
+    y += story ? 130 : 110;
+    // Logo de l'exposant : format carré fixe, comme sa vignette dans le Programme
+    var cote = story ? 520 : 440;
+    x.save(); x.shadowColor = 'rgba(11,24,50,.35)'; x.shadowBlur = 50; x.shadowOffsetY = 18;
+    x.fillStyle = '#FFFFFF'; x.beginPath(); x.roundRect(marge, y, cote, cote, 48); x.fill(); x.restore();
     if (logoUrl) {
       try {
         var img = await chargerImage(logoUrl);
-        var r = Math.min((cote - 80) / img.width, (cote - 80) / img.height);
-        x.drawImage(img, cx + (cote - img.width * r) / 2, y + (cote - img.height * r) / 2, img.width * r, img.height * r);
+        x.save(); x.beginPath(); x.roundRect(marge, y, cote, cote, 48); x.clip();
+        var r = Math.max(cote / img.width, cote / img.height);
+        if (Math.abs(img.width / img.height - 1) > 0.1) r = Math.min((cote - 60) / img.width, (cote - 60) / img.height);
+        x.drawImage(img, marge + (cote - img.width * r) / 2, y + (cote - img.height * r) / 2, img.width * r, img.height * r);
+        x.restore();
       } catch (err) { /* logo indisponible */ }
     }
-    y += cote + 70;
-    x.fillStyle = '#FFFFFF'; x.font = '700 84px Inter, sans-serif';
-    lignesTexte(x, e.nom_affiche || 'Nom du stand', W - 2 * marge, 2).forEach(function (l) { x.fillText(l, marge, y); y += 94; });
-    y += 16;
-    x.fillStyle = '#C9D6E8'; x.font = '400 38px Inter, sans-serif';
-    lignesTexte(x, e.texte_court || '', W - 2 * marge, format === 'story' ? 5 : 3).forEach(function (l) { x.fillText(l, marge, y); y += 52; });
-    var esp = ESPACES[e.espace];
-    var bas = H - (format === 'story' ? 300 : 190);
-    if (esp) {
-      x.font = '700 32px Inter, sans-serif';
-      var t = esp.nom.toUpperCase(), lw = x.measureText(t).width + 48;
-      x.fillStyle = '#DAEF52'; x.beginPath(); x.roundRect ? x.roundRect(marge, bas - 80, lw, 58, 29) : x.rect(marge, bas - 80, lw, 58); x.fill();
-      x.fillStyle = '#0E1E3D'; x.fillText(t, marge + 24, bas - 68);
+    y += cote + (story ? 80 : 64);
+    x.fillStyle = '#FFFFFF'; x.font = '800 ' + (story ? 104 : 92) + 'px Telegraf, sans-serif';
+    lignesTexte(x, e.nom_affiche || 'Nom du stand', W - 2 * marge, 2).forEach(function (l) { x.fillText(l, marge, y); y += story ? 108 : 96; });
+    var sous = [e.activite, e.ville].filter(Boolean).join(' · ');
+    if (sous) {
+      y += 6; x.fillStyle = 'rgba(255,255,255,.86)'; x.font = '400 ' + (story ? 42 : 38) + 'px Telegraf, sans-serif';
+      lignesTexte(x, sous, W - 2 * marge, 2).forEach(function (l) { x.fillText(l, marge, y); y += story ? 54 : 50; });
     }
-    x.fillStyle = '#FFFFFF'; x.font = '400 34px Inter, sans-serif';
-    x.fillText('Samedi 17 avril 2027 · Ainterexpo, Bourg-en-Bresse', marge, bas + 10);
-    try {
-      var logoFlore = await chargerImage((window.FLORE_CONFIG && window.FLORE_CONFIG.base ? window.FLORE_CONFIG.base : 'https://exposants.flore-festival.fr/') + 'assets/logo-flore-blanc.png');
-      // En haut à droite, sur la ligne « EXPOSANT FLORE 2027 » : rien ne le chevauche
-      var lw2 = 200, lh2 = lw2 * logoFlore.height / logoFlore.width;
-      x.drawImage(logoFlore, W - marge - lw2, (format === 'story' ? 220 : 120) + 19 - lh2 / 2, lw2, lh2);
-    } catch (err) { /* logo FLORE indisponible */ }
+    var tags = mentionsStand(prods || []);
+    if (tags.length) {
+      y += 26; var px = marge;
+      tags.forEach(function (t) { px += pilule(x, t, px, y, '#DAEF52', '#0B1832', story ? 30 : 28) + 14; });
+    }
+    // Post : la présentation courte de l'exposant remplit l'espace avant la date
+    if (!story && e.texte_court) {
+      y += tags.length ? 100 : 40; x.fillStyle = '#FFFFFF'; x.font = '400 40px Telegraf, sans-serif';
+      lignesTexte(x, e.texte_court, W - 2 * marge, 4).forEach(function (l) { x.fillText(l, marge, y); y += 56; });
+    }
+    // Bas : la date, et pour la story une bulle vide où poser l'autocollant « lien » d'Instagram
+    var bas = story ? 1290 : H - 150;
+    x.fillStyle = '#FFFFFF'; x.font = '800 ' + (story ? 50 : 44) + 'px Telegraf, sans-serif';
+    x.fillText('Samedi 17 avril 2027', marge, bas);
+    x.fillStyle = 'rgba(255,255,255,.86)'; x.font = '400 ' + (story ? 38 : 34) + 'px Telegraf, sans-serif';
+    x.fillText('Ainterexpo, Bourg-en-Bresse', marge, bas + (story ? 64 : 56));
+    if (story) {
+      x.strokeStyle = 'rgba(255,255,255,.95)'; x.lineWidth = 3;
+      x.beginPath(); x.roundRect(180, 1450, 720, 160, 40); x.stroke();
+    }
     return c;
   }
+
+  // Description de la publication, prête à copier (même lien que le QR code et la bulle de la story)
+  function descriptionPost(e, prods) {
+    var esp = ESPACES[e.espace], noms = prods.map(function (p) { var n = String(p.nom || '').trim(); return /^[A-ZÀ-Ý][a-zà-ÿ]/.test(n) ? n.charAt(0).toLowerCase() + n.slice(1) : n; }).filter(Boolean).slice(0, 3);
+    var lieu = e.espace === 'jardin' ? 'au Jardin des Saveurs (Hall A)' : e.espace === 'boutique' ? 'à la Boutique FLORE (Hall B)' : (esp ? 'à ' + esp.nom : '');
+    var l = [(e.nom_affiche || 'Ce stand') + ' sera à FLORE !', ''];
+    if (e.texte_court) l.push(e.texte_court.trim(), '');
+    l.push('À retrouver ' + (lieu ? lieu + ' ' : '') + 'le samedi 17 avril 2027 à Ainterexpo, Bourg-en-Bresse.');
+    if (noms.length) l.push((e.espace === 'boutique' ? 'Dans sa sélection : ' : 'Au menu : ') + (noms.length > 1 ? noms.slice(0, -1).join(', ') + ' et ' + noms[noms.length - 1] : noms[0]) + '.');
+    l.push('', 'Sa fiche complète et tous ses liens : ' + lienFiche(e).replace(/^https:\/\//, ''), 'Billets sur flore-festival.fr');
+    var ig = compteInstagram(e.instagram); if (ig) l.push('', ig);
+    l.push('', '#FLOREFestival #SansGluten #SansLactose #BourgEnBresse');
+    return l.join('\n');
+  }
+
   function carteVisuels() {
-    var e = etat.fiche.exposant;
+    var e = etat.fiche.exposant, prods = etat.fiche.produits || [];
     var logo = fichiersDe('logo')[0];
     var zone = h('div', { class: 'visuels' });
-    var msg = h('div', { 'aria-live': 'polite' });
+    var url = lienFiche(e);
+    // QR code de la fiche : pour le stand, les supports imprimés, les réseaux
+    var qr = document.createElement('canvas'); qr.width = qr.height = 1200;
+    var qx = qr.getContext('2d');
+    window.FLORE_QR.dessiner(qx, url, 0, 0, 1200, '#0B1832', '#FFFFFF');
+    var qrLien = qr.toDataURL('image/png');
     var produire = async function () {
       remplacer(zone, h('div', { class: 'chargement', text: 'Préparation des visuels…' }));
-      var url = null;
-      if (logo) { try { url = await api.urlSignee(logo.chemin); } catch (err) { url = null; } }
+      var lu = null;
+      if (logo) { try { lu = await api.urlSignee(logo.chemin); } catch (err) { lu = null; } }
       var items = [];
       for (var k = 0; k < 2; k++) {
         var fmt = k ? 'story' : 'post';
-        var cv = await dessinerVisuel(fmt, e, url);
-        var lien;
+        var cv = await dessinerVisuel(fmt, e, lu, prods), lien;
         try { lien = cv.toDataURL('image/png'); } catch (err) { lien = null; }
         items.push(h('figure', { class: 'visuel' },
-          lien ? h('img', { src: lien, alt: 'Visuel ' + (k ? 'story' : 'post') }) : h('div', { class: 'message message-alerte', text: 'Le logo bloque l\'export : téléchargez-le puis réessayez.' }),
-          h('figcaption', null, h('span', { text: k ? 'Story 1080 × 1920' : 'Post 3:4, 1080 × 1440' }),
-            lien ? h('a', { class: 'bouton bouton-secondaire', href: lien, download: 'flore-exposant-' + (e.slug || 'stand') + '-' + fmt + '.png', text: 'Télécharger' }) : null)));
+          lien ? h('img', { src: lien, alt: 'Visuel ' + fmt }) : h('div', { class: 'message message-alerte', text: 'Le logo bloque l\'export : téléchargez-le puis réessayez.' }),
+          h('figcaption', null, h('span', { text: k ? 'Story 1080 × 1920, bulle prête pour le lien' : 'Post 3:4, 1080 × 1440' }),
+            lien ? h('a', { class: 'bouton bouton-secondaire', href: lien, download: 'flore-' + slugPublic(e.nom_affiche) + '-' + fmt + '.png', text: 'Télécharger' }) : null)));
       }
+      var desc = descriptionPost(e, prods);
+      var zoneTexte = h('textarea', { class: 'kit-texte', rows: 12, readonly: true }); zoneTexte.value = desc;
+      items.push(h('div', { class: 'kit-desc' }, h('h3', { text: 'Description du post' }), zoneTexte,
+        h('button', { type: 'button', class: 'bouton bouton-secondaire', text: 'Copier la description', onclick: function () {
+          (navigator.clipboard ? navigator.clipboard.writeText(desc) : Promise.reject()).then(function () { toast('Description copiée'); }, function () { zoneTexte.select(); document.execCommand('copy'); toast('Description copiée'); });
+        } })));
       remplacer(zone, items);
     };
-    return carte('Visuels d\'annonce (équipe FLORE)', [
-      h('p', { class: 'discret', text: 'Générés à partir de la fiche : nom, texte court, logo et espace. Première version du gabarit, à retravailler ensemble.' }),
-      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'bouton bouton-principal', text: 'Préparer le post et la story', onclick: produire })),
-      zone, msg]);
+    return carte('Kit d\'annonce (équipe FLORE)', [
+      h('div', { class: 'kit-qr' },
+        h('img', { src: qrLien, alt: 'QR code de la fiche FLORE', width: 132, height: 132 }),
+        h('div', null,
+          h('h3', { text: 'QR code de sa fiche FLORE' }),
+          h('p', { class: 'discret' }, 'Il mène à ', h('a', { href: url, target: '_blank', rel: 'noopener', text: url.replace(/^https:\/\//, '') }),
+            ' : ce qu\'il propose à FLORE, son emplacement et tous ses liens (site, Instagram…).'),
+          h('a', { class: 'bouton bouton-secondaire', href: qrLien, download: 'flore-' + slugPublic(e.nom_affiche) + '-qr-code.png', text: 'Télécharger le QR code' }))),
+      e.fiche_site_active ? null : h('p', { class: 'message message-alerte', text: 'La fiche n\'est pas encore en ligne : le QR code et le lien ne mèneront nulle part tant qu\'elle n\'est pas publiée sur le site.' }),
+      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'bouton bouton-principal', text: 'Préparer le post, la story et la description', onclick: produire })),
+      zone]);
   }
 
   // ================================================================== Bandeau de l'équipe (vue FLORE)
