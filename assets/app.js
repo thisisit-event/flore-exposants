@@ -825,6 +825,7 @@
               continue;
             }
             await transmettre(p, f.name, prefixe);
+            if (type === 'logo') verifierCarre(f);
           } catch (e) {
             jauge.classList.add('cache');
             remplacer(msg, h('div', { class: 'message message-erreur', role: 'alert', text: f.name + ' : ' + messageErreur(e) }));
@@ -1177,6 +1178,21 @@
     if (l.length > max) { l = l.slice(0, max); l[max - 1] = l[max - 1].replace(/\s+\S*$/, '') + '…'; }
     return l;
   }
+  // Logo : format carré attendu (vignette du Programme). Simple conseil, jamais bloquant.
+  function verifierCarre(fichier) {
+    try {
+      var u = URL.createObjectURL(fichier), im = new Image();
+      im.onload = function () {
+        URL.revokeObjectURL(u);
+        var r = im.naturalWidth / im.naturalHeight;
+        if (r < 0.9 || r > 1.1) toast('Logo reçu. Il n\'est pas carré : sur le site, il sera centré dans un carré blanc. Un logo carré rendra mieux.');
+        else if (im.naturalWidth < 800) toast('Logo reçu. Il est un peu petit (' + im.naturalWidth + ' px) : 800 px minimum pour qu\'il reste net.');
+      };
+      im.onerror = function () { URL.revokeObjectURL(u); };
+      im.src = u;
+    } catch (e) {}
+  }
+
   async function dessinerVisuel(format, e, logoUrl) {
     var W = 1080, H = format === 'story' ? 1920 : 1440;
     var c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -2028,7 +2044,7 @@
         accroche]),
       carte(null, [h('h2', null, 'Logo et photos', marqueRequis()),
         h('h3', { text: 'Logo' }),
-        blocFichiers('logo', logo ? 'Remplacer le logo' : 'Envoyer mon logo', { vignettes: true, imagesSeules: true, aide: 'Idéalement un PNG sur fond transparent. Pour le remplacer, supprimez d\'abord l\'actuel.' }),
+        blocFichiers('logo', logo ? 'Remplacer le logo' : 'Envoyer mon logo', { vignettes: true, imagesSeules: true, aide: 'Format carré, au moins 800 × 800 px. C\'est la vignette de votre fiche dans le Programme du site, comme votre enseigne. Pour le remplacer, supprimez d\'abord l\'actuel.' }),
         h('h3', { text: 'Photos (de 1 à 4)' }),
         blocFichiers('photo', 'Ajouter des photos', { vignettes: true, multiple: true, imagesSeules: true, photo: true, aide: 'Vos produits, votre stand, votre équipe. Allégées automatiquement.' })]),
       carte('Vos liens', [h('p', { class: 'discret', text: 'Tous facultatifs : remplissez ceux que vous utilisez, ils apparaîtront sur votre fiche.' }), h('div', { class: 'grille-2' },
