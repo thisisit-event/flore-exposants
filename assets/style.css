@@ -829,3 +829,31 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .espace-demande { background: var(--soleil); color: var(--encre); }
 .espace-tuile ul { margin: 4px 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
 .espace-tuile .bouton { align-self: flex-start; margin-top: auto; }
+
+/* Fiche mini-site (12/12) : couverture, couleur, photo produit */
+.couv-zone { position: relative; border-radius: var(--rayon); overflow: hidden; border: 1px solid var(--ligne); background: var(--zone); }
+.couv-zone.active { cursor: crosshair; }
+.couv-zone img { width: 100%; height: auto; max-height: 420px; object-fit: contain; margin: 0 auto; }
+.couv-repere { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(14, 30, 61, .5), 0 2px 8px rgba(14, 30, 61, .35); pointer-events: none; }
+.couv-apercus { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); gap: 12px; align-items: end; }
+.couv-apercus:empty { display: none; }
+.couv-apercu { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.couv-cadre { border-radius: var(--rayon-petit); border: 1px solid var(--ligne); background-size: cover; background-color: var(--zone); }
+.couv-apercu.tel .couv-cadre { aspect-ratio: 390 / 280; }
+.couv-apercu.ordi .couv-cadre { aspect-ratio: 1280 / 400; }
+.teintes { display: flex; flex-wrap: wrap; gap: 8px; }
+.teinte { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(14, 30, 61, .15); padding: 0; cursor: pointer; display: grid; place-items: center; }
+.teinte.auto { background: var(--blanc); border: 1px dashed var(--ligne-forte); width: auto; min-width: 56px; border-radius: 20px; padding: 0 12px; font-size: var(--t3); font-weight: 600; color: var(--encre); }
+.teinte[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--blanc), 0 0 0 4px var(--encre); }
+.teinte:disabled { cursor: default; }
+.teinte-libre { width: 64px; height: 40px; padding: 2px; border: 1px solid var(--ligne); border-radius: var(--rayon-petit); background: var(--blanc); }
+.apercu-couv { height: 84px; background-size: cover; background-position: center; }
+.fiche-apercu .apercu { border-top: 3px solid var(--marque, var(--marine)); }
+.apercu-bouton { align-self: flex-start; background: var(--marque, var(--marine)); color: #fff; font-weight: 600; font-size: var(--t3); padding: 7px 12px; border-radius: var(--rayon-petit); }
+.prod-photo { display: flex; gap: 14px; align-items: center; }
+.prod-photo-cadre { width: 88px; height: 88px; flex: none; border-radius: var(--rayon-petit); overflow: hidden; border: 1px solid var(--ligne); background: var(--zone); display: grid; place-items: center; color: var(--pale); font-size: var(--t3); }
+.prod-photo-cadre.vide { border-style: dashed; }
+.prod-photo-cadre img { width: 100%; height: 100%; object-fit: cover; }
+.fiche-apercu .apercu { background: var(--blanc); color: var(--encre); border-top: 0; border-bottom: 1px solid var(--ligne); }
+.fiche-apercu .apercu .apercu-espace { color: var(--marque, var(--marine)); }
+.fiche-apercu .apercu-logo { border: 1px solid var(--ligne); }

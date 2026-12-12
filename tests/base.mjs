@@ -2079,7 +2079,7 @@ console.log('\nIngrédients et photos d\'étiquettes (20261211020000)');
   m = await erreur('a@test.fr', () => q(`select public.espace_enregistrer('produits', $1)`, [JSON.stringify({ produits: [{ id: r.id, nom: 'Cookie', ingredients: Array.from({ length: 31 }, (_, i) => ({ nom: 'i' + i })) }] })]));
   vrai(m && m.includes('30 ingrédients'), '30 ingrédients au maximum par produit');
   vrai((await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f.produits[0].ingredients.length === 2, 'l\'espace relit les ingrédients');
-  vrai((await q(`select prosrc like '%then 150 else 5 end%' ok from pg_proc where proname = 'dossier_enregistrer'`))[0].ok, 'jusqu\'à 150 photos d\'étiquettes par exposant');
+  vrai((await q(`select prosrc like '%''etiquette'' then 150 %' ok from pg_proc where proname = 'dossier_enregistrer'`))[0].ok, 'jusqu\'à 150 photos d\'étiquettes par exposant');
   await db.query(`delete from public.produits where exposant_id = $1`, [A.id]);
   await db.query(`delete from public.documents where chemin = $1`, [ch]);
 }

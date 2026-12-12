@@ -123,7 +123,7 @@
     etiquette: { titre: 'Photos d\'étiquettes', court: 'vos étiquettes' },
     presentoir: { titre: 'Photo de votre installation', court: 'votre installation' }
   };
-  var MAX_DOCS = { logo: 1, photo: 4, presentoir: 2, etiquette: 150 };
+  var MAX_DOCS = { logo: 1, photo: 4, presentoir: 2, etiquette: 150, couverture: 1, produit: 100 };
   var ETATS_DOC = { recu: ['attente', 'Reçu'], valide: ['ok', 'Validé'], a_refaire: ['alerte', 'À refaire'] };
   var ETATS_DEMANDE = { recue: ['attente', 'Reçue'], en_cours: ['attente', 'En cours'], repondue: ['ok', 'Répondue'] };
   var REGLES = [
@@ -2031,11 +2031,133 @@
     init.autres_liens = (e.autres_liens || []).map(function (x) { return { type: x.type || 'autre', url: x.url || '' }; });
     // Un nom déjà enregistré est considéré comme vérifié ; le modifier demande de cocher de nouveau
     init.nom_verifie = !!nomPropre(e.nom_affiche);
+    init.couleur_fiche = e.couleur_fiche || '';
+    init.couverture_point = e.couverture_point || '';
+    init.lieu = Object.assign({ type: '', nom: '', adresse: '', code_postal: '', ville: '', google_maps: '' }, e.lieu_physique || {});
+    init.guide_accord = !!e.guide_accord;
     var s = modeleSection('communication', init), m = s.m;
     var esp = ESPACES[e.espace];
     var logo = fichiersDe('logo')[0];
     var logoImg = null;
     var photos = fichiersDe('photo');
+
+    // ---- Photo de couverture : aperçu téléphone et ordinateur, point à garder visible
+    var couv = fichiersDe('couverture')[0], couvUrl = null, couvInfo = h('div', { 'aria-live': 'polite' });
+    var couvChoix = h('div'), couvApercus = h('div', { class: 'couv-apercus' });
+    function pointXY() { var r = /^(\d+)% (\d+)%$/.exec(m.couverture_point || ''); return r ? [+r[1], +r[2]] : [50, 50]; }
+    function rendreCouv() {
+      if (!couvUrl) return;
+      var xy = pointXY(), pos = xy[0] + '% ' + xy[1] + '%';
+      var img = h('img', { src: couvUrl, alt: 'Votre photo de couverture : touchez ce qui doit rester visible' });
+      var repere = h('span', { class: 'couv-repere', style: 'left:' + xy[0] + '%;top:' + xy[1] + '%' });
+      var zone = h('div', { class: 'couv-zone' + (lecture() ? '' : ' active') }, img, repere);
+      if (!lecture()) zone.addEventListener('click', function (ev) {
+        var b = img.getBoundingClientRect();
+        var x = Math.round(Math.max(0, Math.min(100, (ev.clientX - b.left) / b.width * 100)));
+        var y = Math.round(Math.max(0, Math.min(100, (ev.clientY - b.top) / b.height * 100)));
+        m.couverture_point = x + '% ' + y + '%'; s.sauver(); rendreCouv(); majApercu();
+      });
+      img.addEventListener('load', function () {
+        var w = img.naturalWidth, hh = img.naturalHeight;
+        remplacer(couvInfo, w < 1200 || !hh || w / hh < 1.3
+          ? h('div', { class: 'message message-info', text: 'Cette photo est ' + (w / hh < 1.3 ? 'verticale ou carrée' : 'un peu petite') + ' : votre fiche affichera un fond flouté tiré de cette photo, c\'est prévu pour. Pour une couverture en grand, choisissez une photo horizontale d\'au moins 1 200 px de large.' })
+          : null);
+      }, { once: true });
+      remplacer(couvChoix, h('div', { class: 'pile', style: 'gap:8px' },
+        lecture() ? null : h('p', { class: 'discret', text: 'Touchez sur la photo ce qui doit toujours rester visible : votre vitrine, un produit, un visage.' }), zone));
+      remplacer(couvApercus, [['Sur téléphone', 'tel'], ['Sur ordinateur', 'ordi']].map(function (o) {
+        return h('figure', { class: 'couv-apercu ' + o[1] },
+          h('div', { class: 'couv-cadre', style: 'background-image:url("' + couvUrl + '");background-position:' + pos }),
+          h('figcaption', { class: 'discret', text: o[0] }));
+      }));
+    }
+    if (couv) api.urlSignee(couv.chemin).then(function (u) { couvUrl = u; rendreCouv(); majApercu(); }).catch(function () {});
+
+    // ---- Couleur de la fiche (facultative) : celle du logo par défaut, toujours assez foncée pour rester lisible
+    function lum(hex) {
+      var c = [1, 3, 5].map(function (k) { var v = parseInt(hex.substr(k, 2), 16) / 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); });
+      return .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
+    }
+    function lisible(hex) {
+      if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return null;
+      var r = parseInt(hex.substr(1, 2), 16), g = parseInt(hex.substr(3, 2), 16), b = parseInt(hex.substr(5, 2), 16), k = 1;
+      var hx = function (v) { return ('0' + Math.round(v).toString(16)).slice(-2); };
+      var cur = hex.toLowerCase();
+      while (1.05 / (lum(cur) + .05) < 4.5 && k > .05) { k -= .04; cur = '#' + hx(r * k) + hx(g * k) + hx(b * k); }
+      return cur;
+    }
+    var PALETTE = [['#2f6b55', 'Vert sapin'], ['#1f4e79', 'Bleu'], ['#2d5f6e', 'Bleu canard'], ['#7a2e3a', 'Bordeaux'],
+                   ['#8a4b14', 'Caramel'], ['#5b3f86', 'Violet'], ['#6b5b2e', 'Olive'], ['#3a3a3a', 'Anthracite']];
+    var couleursLogo = [], zoneCouleur = h('div', { class: 'pile', style: 'gap:10px' });
+    function couleurActive() { return lisible(m.couleur_fiche) || couleursLogo[0] || '#15395b'; }
+    function rendreCouleur() {
+      var pastille = function (hex, nom, valeur) {
+        var actif = (m.couleur_fiche || '') === valeur;
+        return h('button', { type: 'button', class: 'teinte' + (valeur ? '' : ' auto'), 'aria-pressed': String(actif), title: nom, 'aria-label': nom, disabled: lecture(),
+          style: hex ? 'background:' + hex : null, onclick: function () { m.couleur_fiche = valeur; s.sauver(); rendreCouleur(); majApercu(); } },
+          valeur ? null : h('span', { text: 'Auto' }));
+      };
+      var idAutre = 'coul' + (++compteurId);
+      var ajustee = m.couleur_fiche && lisible(m.couleur_fiche) !== m.couleur_fiche.toLowerCase();
+      remplacer(zoneCouleur,
+        couleursLogo.length ? h('div', { class: 'pile', style: 'gap:6px' }, h('span', { class: 'prod-ligne-titre', text: 'Tirées de votre logo' }),
+          h('div', { class: 'teintes' }, pastille(null, 'Automatique : la couleur de votre logo', ''), couleursLogo.map(function (c) { return pastille(c, 'Couleur de votre logo ' + c, c); }))) : null,
+        h('div', { class: 'pile', style: 'gap:6px' }, h('span', { class: 'prod-ligne-titre', text: couleursLogo.length ? 'Ou une teinte de notre palette' : 'Une teinte de notre palette' }),
+          h('div', { class: 'teintes' }, couleursLogo.length ? null : pastille(null, 'Automatique', ''), PALETTE.map(function (c) { return pastille(c[0], c[1], c[0]); }))),
+        h('div', { class: 'champ champ-court' }, h('label', { for: idAutre, text: 'Ou votre couleur exacte' }),
+          h('input', { type: 'color', id: idAutre, class: 'teinte-libre', value: lisible(m.couleur_fiche) || '#15395b', disabled: lecture(), onchange: function (ev) { m.couleur_fiche = ev.target.value.toLowerCase(); s.sauver(); rendreCouleur(); majApercu(); } })),
+        ajustee ? h('p', { class: 'discret', text: 'Légèrement assombrie sur votre fiche, pour que le texte reste lisible sur fond blanc.' }) : null);
+    }
+    // Couleurs du logo : lues dans le navigateur (fichier privé, jamais envoyé ailleurs)
+    function couleursDuLogo(url) {
+      return fetch(url).then(function (r) { return r.blob(); }).then(createImageBitmap).then(function (bmp) {
+        var cv = document.createElement('canvas'); cv.width = cv.height = 32;
+        var cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0, 32, 32);
+        var px = cx.getImageData(0, 0, 32, 32).data, cases = {};
+        for (var i = 0; i < px.length; i += 4) {
+          if (px[i + 3] < 200) continue;
+          var r = px[i], g = px[i + 1], b = px[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          if (mx - mn < 40 || mx < 40 || mn > 225) continue;
+          var hue = mx === r ? ((g - b) / (mx - mn) + 6) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4;
+          var k = Math.floor(hue * 2);
+          cases[k] = cases[k] || [0, 0, 0, 0]; cases[k][0] += r; cases[k][1] += g; cases[k][2] += b; cases[k][3]++;
+        }
+        var hx = function (v) { return ('0' + Math.round(v).toString(16)).slice(-2); };
+        return Object.keys(cases).map(function (k) { return cases[k]; }).filter(function (c) { return c[3] >= 6; })
+          .sort(function (a, b) { return b[3] - a[3]; }).slice(0, 3)
+          .map(function (c) { return lisible('#' + hx(c[0] / c[3]) + hx(c[1] / c[3]) + hx(c[2] / c[3])); });
+      });
+    }
+    rendreCouleur();
+
+    // ---- Où vous trouver toute l'année : uniquement ce que l'exposant déclare, jamais d'horaires
+    var TYPES_LIEU = [['boutique', 'Une boutique ou une épicerie'], ['restaurant', 'Un restaurant, un salon de thé ou un café'],
+                      ['atelier', 'Un atelier ouvert au public'], ['marches', 'Sur les marchés'],
+                      ['en_ligne', 'En ligne uniquement'], ['magasins', 'Dans des magasins qui revendent mes produits']];
+    var AVEC_ADRESSE = ['boutique', 'restaurant', 'atelier'];
+    var GMAPS = /^https:\/\/(www\.google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl\/maps|g\.page)\/\S*$/i;
+    var zoneLieu = h('div', { class: 'pile' });
+    function rendreLieu() {
+      var L = m.lieu, adr = AVEC_ADRESSE.indexOf(L.type) >= 0;
+      var lc = function (k, o) { return champ(Object.assign({ valeur: L[k] || '', surSaisie: function (v) { L[k] = v; s.sauver(); } }, o)); };
+      remplacer(zoneLieu,
+        h('div', { class: 'prod-pastilles', role: 'group', 'aria-label': 'Où vous trouver' }, TYPES_LIEU.map(function (o) {
+          return h('button', { type: 'button', class: 'prod-pastille', 'aria-pressed': String(L.type === o[0]), disabled: lecture(), onclick: function () {
+            L.type = L.type === o[0] ? '' : o[0]; s.sauver(); rendreLieu();
+          } }, o[1]);
+        })),
+        adr ? h('div', { class: 'pile' },
+          lc('nom', { label: 'Nom du lieu, s\'il diffère de votre nom affiché', max: 120 }),
+          lc('adresse', { label: 'Adresse', max: 200, autocomplete: 'street-address', placeholder: 'Numéro et rue' }),
+          h('div', { class: 'grille-2' }, lc('code_postal', { label: 'Code postal', max: 12, inputmode: 'numeric', autocomplete: 'postal-code' }), lc('ville', { label: 'Ville', max: 120, autocomplete: 'address-level2' })),
+          lc('google_maps', { label: 'Lien de votre fiche Google Maps (facultatif)', max: 500, inputmode: 'url', placeholder: 'https://maps.app.goo.gl/…',
+            aide: 'Sur Google Maps, ouvrez votre établissement, touchez Partager, puis copiez le lien. Le public y trouvera vos horaires à jour : FLORE ne les affiche jamais elle-même.' }))
+          : L.type === 'marches' ? lc('nom', { label: 'Vos marchés (facultatif)', max: 120, placeholder: 'Par exemple : marché de la Croix-Rousse, le samedi' })
+          : null,
+        L.type ? h('label', { class: 'case' }, h('input', { type: 'checkbox', checked: !!m.guide_accord, disabled: lecture(), onchange: function (ev) { m.guide_accord = ev.target.checked; s.sauver(); } }),
+          h('span', { text: 'J\'accepte que FLORE présente aussi cette adresse dans son Guide des bonnes adresses sans gluten et sans lactose.' })) : null);
+    }
+    rendreLieu();
 
     // ---- Autres liens : LinkedIn, YouTube, Pinterest ou autre, 4 au plus
     var TYPES_LIENS = [['linkedin', 'LinkedIn'], ['youtube', 'YouTube'], ['pinterest', 'Pinterest'], ['autre', 'Autre lien']];
@@ -2098,11 +2220,16 @@
 
     // ---- Aperçu de la fiche publique
     var apercu = h('div');
-    if (logo) api.urlSignee(logo.chemin).then(function (u) { logoImg = u; majApercu(); }).catch(function () {});
+    if (logo) api.urlSignee(logo.chemin).then(function (u) {
+      logoImg = u; majApercu();
+      couleursDuLogo(u).then(function (l) { couleursLogo = l.filter(Boolean); rendreCouleur(); majApercu(); }).catch(function () {});
+    }).catch(function () {});
     var vignettesPhotos = photos.slice(0, 4).map(function (d) { return vignette(d); });
     function majApercu() {
       var liens = [m.instagram, m.site, m.facebook, m.tiktok].map(function (x) { return String(x || '').trim(); }).filter(Boolean);
-      remplacer(apercu, h('div', { class: 'fiche-apercu' },
+      var xy = pointXY(), teinte = couleurActive();
+      remplacer(apercu, h('div', { class: 'fiche-apercu', style: '--marque:' + teinte },
+        h('div', { class: 'apercu-couv', style: couvUrl ? 'background-image:url("' + couvUrl + '");background-position:' + xy[0] + '% ' + xy[1] + '%' : 'background-color:' + teinte }),
         h('div', { class: 'apercu' },
           h('div', { class: 'apercu-logo' }, logoImg ? h('img', { src: logoImg, alt: '' }) : 'Votre logo'),
           h('div', null,
@@ -2111,7 +2238,8 @@
         h('div', { class: 'fiche-apercu-corps' },
           h('p', { class: 'texte-libre', text: (m.texte || '').trim() || 'Votre texte de présentation apparaîtra ici.' }),
           vignettesPhotos.length ? h('div', { class: 'vignettes vignettes-petites' }, vignettesPhotos) : null,
-          liens.length ? h('p', { class: 'discret', text: liens.join(' · ') }) : null)));
+          liens.length ? h('p', { class: 'discret', text: liens.join(' · ') }) : null,
+          h('span', { class: 'apercu-bouton', text: 'Voir sur le plan' }))));
     }
     var c = function (k, o) { return champ(Object.assign({ valeur: m[k], surSaisie: function (v) { m[k] = v; s.sauver(); majApercu(); } }, o)); };
     majNom(); majTexte(); majApercu();
@@ -2134,6 +2262,17 @@
         blocFichiers('logo', logo ? 'Remplacer le logo' : 'Envoyer mon logo', { vignettes: true, imagesSeules: true, aide: 'Format carré, au moins 800 × 800 px. C\'est la vignette de votre fiche dans le Programme du site, comme votre enseigne. Pour le remplacer, supprimez d\'abord l\'actuel.' }),
         h('h3', { text: 'Photos (de 1 à 4)' }),
         blocFichiers('photo', 'Ajouter des photos', { vignettes: true, multiple: true, imagesSeules: true, photo: true, aide: 'Vos produits, votre stand, votre équipe. Allégées automatiquement.' })]),
+      carte(null, [h('h2', { text: 'Photo de couverture (facultatif)' }),
+        h('p', { class: 'discret', text: 'Le grand bandeau en haut de votre fiche. Idéalement une photo horizontale : votre vitrine, votre stand, vos produits. Sans photo, votre fiche prend un fond à vos couleurs.' }),
+        couv ? h('div', { class: 'pile' }, couvChoix, couvInfo, couvApercus, h('ul', { class: 'fichiers' }, ligneFichier(couv)),
+            lecture() ? null : h('p', { class: 'discret', text: 'Pour la changer, supprimez d\'abord celle-ci.' }))
+          : blocFichiers('couverture', 'Envoyer ma photo de couverture', { imagesSeules: true, photo: true, aide: 'Au moins 1 200 px de large. Allégée automatiquement.' })]),
+      carte(null, [h('h2', { text: 'Couleur de votre fiche (facultatif)' }),
+        h('p', { class: 'discret', text: 'Elle colore les liens, les boutons et le bandeau de votre fiche, pour qu\'elle vous ressemble. Sans choix, nous prenons la couleur de votre logo.' }),
+        zoneCouleur]),
+      carte(null, [h('h2', { text: 'Où vous trouver toute l\'année ? (facultatif)' }),
+        h('p', { class: 'discret', text: 'Après le festival, le public veut vous retrouver. Indiquez seulement ce qui est vrai toute l\'année : nous l\'affichons tel quel sur votre fiche, avec un bouton Itinéraire.' }),
+        zoneLieu]),
       carte('Vos liens', [h('p', { class: 'discret', text: 'Tous facultatifs : remplissez ceux que vous utilisez, ils apparaîtront sur votre fiche.' }), h('div', { class: 'grille-2' },
         c('instagram', { label: 'Instagram', max: 200, placeholder: '@votrecompte' }),
         c('site', { label: 'Site internet', max: 300, inputmode: 'url', placeholder: 'https://' }),
@@ -2168,6 +2307,15 @@
         var mauvais = m.autres_liens.filter(function (l) { var u = String(l.url || '').trim(); return u && !/^https?:\/\/\S+$/i.test(u); });
         if (mauvais.length) throw new Error('Chaque lien commence par https:// : vérifiez ' + (mauvais.length > 1 ? 'vos liens' : 'votre lien') + '.');
         d.autres_liens = m.autres_liens.filter(function (l) { return String(l.url || '').trim(); }).map(function (l) { return { type: l.type, url: String(l.url).trim() }; });
+        d.couleur_fiche = m.couleur_fiche || '';
+        d.couverture_point = m.couverture_point || '';
+        var L = {}, avecAdr = AVEC_ADRESSE.indexOf(m.lieu.type) >= 0;
+        ['type', 'nom', 'adresse', 'code_postal', 'ville', 'google_maps'].forEach(function (k) { var v = String(m.lieu[k] || '').trim(); if (v) L[k] = v; });
+        if (!avecAdr) { delete L.adresse; delete L.code_postal; delete L.ville; delete L.google_maps; if (m.lieu.type !== 'marches') delete L.nom; }
+        if (L.google_maps && !GMAPS.test(L.google_maps)) throw new Error('Le lien Google Maps doit venir du bouton Partager de votre fiche Google (il commence par https://maps.app.goo.gl/ ou https://www.google.fr/maps/).');
+        if (avecAdr && !L.adresse) throw new Error('Indiquez l\'adresse de votre lieu, ou retirez votre choix dans « Où vous trouver toute l\'année ? ».');
+        d.lieu_physique = L;
+        d.guide_accord = !!(m.lieu.type && m.guide_accord);
         return sauverSection('communication', d);
       }, 'communication')
     );
@@ -2187,7 +2335,7 @@
           ingredients: (x.ingredients || []).map(function (g) { return { nom: g.nom, marque: g.marque || '', etiquette: g.etiquette || null }; }),
           emballe: !!x.emballe, etiquettes: (x.etiquettes || []).slice(),
           fabrication: x.fabrication || '', conservation: x.conservation || (x.frais ? 'frais' : ''),
-          a_confirmer: !!x.a_confirmer, modifie_flore_le: x.modifie_flore_le || null };
+          a_confirmer: !!x.a_confirmer, modifie_flore_le: x.modifie_flore_le || null, photo_document: x.photo_document || null };
       })
     };
     var s = modeleSection('produits', init), m = s.m;
@@ -2394,7 +2542,7 @@
       var jauge = h('div', { class: 'prod-points', 'aria-live': 'polite' });
       function points() {
         var ing = p.emballe ? (p.etiquettes || []).length > 0 : (p.ingredients || []).length > 0;
-        return [['Nom', !!String(p.nom || '').trim()], [p.emballe ? 'Étiquette' : 'Ingrédients', ing], ['Mentions', p.sans_gluten || p.sans_lactose],
+        return [['Nom', !!String(p.nom || '').trim()], ['Photo', !!p.photo_document], [p.emballe ? 'Étiquette' : 'Ingrédients', ing], ['Mentions', p.sans_gluten || p.sans_lactose],
           ['Fabrication', !!p.fabrication], ['Conservation', !!p.conservation], ['Prix', p.prix_public !== '' && p.prix_public !== null && p.prix_public !== undefined]];
       }
       function majPoints() {
@@ -2425,6 +2573,7 @@
           lecture() ? null : h('button', { type: 'button', class: 'bouton-danger', text: 'Retirer', onclick: function () { m.produits.splice(i, 1); s.sauver(); rendreListe(); } })),
         p.a_confirmer ? bandeauConfirmer(p) : null,
         jauge,
+        blocPhotoProduit(p, maj),
         h('div', { class: 'champ' }, h('label', { for: idNom }, 'Nom du produit, tel qu\'il sera affiché', marqueRequis()),
           h('input', { type: 'text', id: idNom, value: p.nom, maxlength: 120, disabled: lecture(), placeholder: cuisine ? 'Par exemple : part de pizza margherita' : 'Par exemple : cookie chocolat noisette', oninput: function (ev) { p.nom = ev.target.value; titre.textContent = p.nom.trim() || 'Nouveau produit'; maj(); } })),
         h('div', { class: 'prod-genre', role: 'group', 'aria-label': 'Type de produit' },
@@ -2455,6 +2604,50 @@
           h('p', { class: 'discret', text: 'Un produit « sans lactose » peut contenir du lait délactosé : cochez alors Lait.' }),
           zoneAll),
         zoneAlertes);
+    }
+    // Photo du produit : une par produit, recadrée en carré sur la fiche. Envoyée tout de suite, rattachée à l'enregistrement.
+    function blocPhotoProduit(p, maj) {
+      var zone = h('div', { class: 'prod-photo' });
+      var supprimerDoc = function (id) {
+        return enreg('document_supprimer', { id: id }).then(function (r) {
+          etat.fiche = r.fiche; if (r.chemin) return api.supprimerFichier(r.chemin).catch(function () {});
+        }).catch(function () { /* déjà retirée ou validée : on la laisse */ });
+      };
+      function rendre(message) {
+        var doc = p.photo_document ? (etat.fiche.documents || []).filter(function (d) { return d.id === p.photo_document; })[0] : null;
+        var idF = 'pp' + (++compteurId);
+        var input = h('input', { type: 'file', id: idF, class: 'sr', accept: 'image/*', disabled: lecture(), onchange: function () {
+          var f = input.files && input.files[0]; input.value = ''; if (!f) return; envoyer(f);
+        } });
+        var cadre = h('div', { class: 'prod-photo-cadre' + (doc ? '' : ' vide') });
+        if (doc) api.urlSignee(doc.chemin).then(function (u) { cadre.appendChild(h('img', { src: u, alt: 'Photo de ' + (p.nom || 'ce produit') })); }).catch(function () {});
+        else cadre.appendChild(h('span', { text: 'Photo' }));
+        remplacer(zone, cadre, h('div', { class: 'pile', style: 'gap:6px' },
+          h('b', { text: 'Photo du produit' }),
+          h('span', { class: 'discret', text: message || 'Le produit seul, de face, bien éclairé. Recadrée en carré sur votre fiche.' }),
+          lecture() ? null : h('div', { class: 'actions' },
+            input, h('label', { for: idF, class: 'bouton bouton-secondaire', text: doc ? 'Changer la photo' : 'Ajouter une photo' }),
+            doc ? h('button', { type: 'button', class: 'bouton-lien', text: 'Retirer', onclick: function () {
+              var id = p.photo_document; p.photo_document = null; maj(); rendre(); supprimerDoc(id);
+            } }) : null)));
+      }
+      async function envoyer(f) {
+        rendre('Envoi en cours…');
+        try {
+          var pr = await F.preparer(f, 'produit');
+          var chemin = etat.fiche.exposant.id + '/produit/' + F.nomFichier(f.name, pr.ext);
+          await api.envoyerFichier(chemin, pr.blob, pr.type, function (x) { rendre('Envoi : ' + Math.round(x * 100) + NBSP + '%'); });
+          var r;
+          try { r = await enreg('document_ajouter', { type: 'produit', chemin: chemin, nom_original: f.name, taille: pr.blob.size, format: pr.type }); }
+          catch (e) { try { await api.supprimerFichier(chemin); } catch (e2) { /* rien */ } throw e; }
+          etat.fiche = r.fiche;
+          var ancien = p.photo_document; p.photo_document = r.document_id; maj(); rendre();
+          if (ancien) supprimerDoc(ancien);
+          toast('Photo ajoutée : enregistrez vos produits pour la garder.');
+        } catch (e) { rendre(); toast(messageErreur(e)); }
+      }
+      rendre();
+      return zone;
     }
     // Produit modifié par FLORE : l'exposant vérifie et confirme (ses mentions et allergènes engagent sa déclaration)
     function bandeauConfirmer(p) {
