@@ -1102,7 +1102,9 @@
   // Partenaires déjà annoncés sur le site, en petit, en ligne, dans le vide à droite au-dessus du bandeau (Schär est déjà en haut).
   // Logos complets du CDN (accès croisé autorisé), jamais une marque de certification.
   var CDN_LOGOS = 'https://enjoylife.b-cdn.net/Flore/web/logo-';
-  var PARTENAIRES_AFFICHE = ['gutsense', 'radio-scoop', 'afdiag', 'sans-gluten-pizza'];
+  // Tailles et ordre selon les contrats : Gutsense Majeur = grand logo ; AFDIAG et Sans Gluten Pizza Officiels = logo standard ;
+  // Radio Scoop (convention média) = taille égale aux autres, toujours le plus à droite. Schär (Fondateur) reste seul en haut à droite.
+  var PARTENAIRES_AFFICHE = [{ n: 'gutsense', grand: true }, { n: 'afdiag' }, { n: 'sans-gluten-pizza' }, { n: 'radio-scoop' }];
   function ajusterTexte(x, texte, poids, taille, largeur) {
     do { x.font = poids + ' ' + taille + 'px Telegraf, sans-serif'; taille -= 2; } while (x.measureText(texte).width > largeur && taille > 30);
   }
@@ -1112,18 +1114,20 @@
     var x = c.getContext('2d');
     x.drawImage(fond, 0, 0, AFF_W, AFF_H);
     var y0 = Math.round(AFF_H * AFF_BANDEAU), bh = AFF_H - y0, m = 118, cote = bh - 140, yc = y0 + 70;
-    var logos = await Promise.all(PARTENAIRES_AFFICHE.map(function (n) { return chargerImage(CDN_LOGOS + n + '-flore-festival.webp').catch(function () { return null; }); }));
+    var logos = await Promise.all(PARTENAIRES_AFFICHE.map(function (pa) { return chargerImage(CDN_LOGOS + pa.n + '-flore-festival.webp').then(function (img) { return { img: img, grand: pa.grand }; }, function () { return null; }); }));
     logos = logos.filter(Boolean);
     if (logos.length) {
-      var tw = 214, th = 140, ec = 20, xr = AFF_W - m - logos.length * tw - (logos.length - 1) * ec, yr = y0 - 56 - th;
+      var ec = 20, bas = y0 - 56, dim = function (l) { return l.grand ? { w: 300, h: 196 } : { w: 196, h: 128 }; };
+      var total = logos.reduce(function (a, l) { return a + dim(l).w; }, 0) + (logos.length - 1) * ec, tx = AFF_W - m - total;
       x.textBaseline = 'alphabetic'; x.fillStyle = '#FFFFFF'; x.font = '400 34px Telegraf, sans-serif';
-      x.fillText('Nos partenaires', xr, yr - 18);
-      logos.forEach(function (img, i) {
-        var tx = xr + i * (tw + ec);
+      x.fillText('Nos partenaires', tx, bas - Math.max.apply(null, logos.map(function (l) { return dim(l).h; })) - 18);
+      logos.forEach(function (l) {
+        var d = dim(l), ty = bas - d.h, img = l.img;
         x.save(); x.shadowColor = 'rgba(11,24,50,.25)'; x.shadowBlur = 18; x.shadowOffsetY = 6;
-        x.fillStyle = '#FFFFFF'; x.beginPath(); x.roundRect(tx, yr, tw, th, 18); x.fill(); x.restore();
-        var r = Math.min((tw - 36) / img.width, (th - 30) / img.height);
-        x.drawImage(img, tx + (tw - img.width * r) / 2, yr + (th - img.height * r) / 2, img.width * r, img.height * r);
+        x.fillStyle = '#FFFFFF'; x.beginPath(); x.roundRect(tx, ty, d.w, d.h, 18); x.fill(); x.restore();
+        var r = Math.min((d.w - 34) / img.width, (d.h - 28) / img.height);
+        x.drawImage(img, tx + (d.w - img.width * r) / 2, ty + (d.h - img.height * r) / 2, img.width * r, img.height * r);
+        tx += d.w + ec;
       });
     }
     x.fillStyle = '#F5F1E8'; x.fillRect(0, y0, AFF_W, bh);
