@@ -402,7 +402,6 @@
 
   var PAGES = [
     { id: 'accueil', titre: 'Accueil' },
-    { id: 'parcours', titre: 'Mon parcours' },
     { id: 'bienvenue', titre: 'Comment ça marche' },
     { id: 'coordonnees', titre: 'Mon profil', num: 1, groupe: 'dossier' },
     { id: 'stand', titre: 'Mon stand et mes options', court: 'Mon stand', num: 2, groupe: 'dossier' },
@@ -415,6 +414,7 @@
     { id: 'guide', titre: 'Guide exposant', groupe: 'aide' },
     { id: 'infos', titre: 'Infos pratiques', groupe: 'aide' },
     { id: 'demandes', titre: 'Mes messages', groupe: 'aide' },
+    { id: 'presentation', titre: 'Dossier de présentation', groupe: 'aide' },
     // Anciennes adresses : #/signer et #/signer/<code> mènent à Mes engagements, #/ressources au guide
     { id: 'signer', titre: 'Mes engagements' },
     { id: 'ressources', titre: 'Guide exposant' }
@@ -1004,9 +1004,7 @@
         h('b', { text: x.titre }),
         h('span', { class: 'dossier-etat', text: x.sans ? 'Non concerné' : x.fait ? 'Terminé' : 'À faire' })));
     };
-    var dossier = carte('Votre dossier', h('div', { class: 'pile', style: 'gap:10px' },
-      h('p', { class: 'discret', text: b.etapesFaites + ' étape' + (b.etapesFaites > 1 ? 's' : '') + ' terminée' + (b.etapesFaites > 1 ? 's' : '') + ' sur ' + b.etapesTotal + '. Dans l\'ordre que vous voulez, jusqu\'au ' + limite + ' inclus.' }),
-      h('ol', { class: 'dossier-liste' }, ess.concat(ryt).map(ligne))));
+    var listeDossier = h('ol', { class: 'dossier-liste' }, ess.concat(ryt).map(ligne));
 
     var ress = guideSections().length;
     return h('div', { class: 'pile' },
@@ -1015,12 +1013,11 @@
       encadreMessage(),
       bandeauVerrou(),
       aFaire,
-      dossier,
+      blocParcours(f, listeDossier),
       carteDates(f, phrase),
       h('p', { class: 'aide-accueil' }, 'Besoin d\'aide ? ',
         h('a', { href: '#/regles', text: 'Vos questions' }), ' · ',
         ress ? h('a', { href: '#/guide', text: 'Le guide exposant' }) : null, ress ? ' · ' : null,
-        h('a', { href: '#/bienvenue', text: 'Comment ça marche' }), ' · ',
         h('a', { href: '#/demandes', text: 'Écrire à FLORE' })));
   }
 
@@ -1059,23 +1056,33 @@
     return L;
   }
   var ETAT_SIT = { ok: { mot: 'Validé', signe: '✓' }, cours: { mot: 'En cours', signe: '' }, avenir: { mot: 'À venir', signe: '' } };
-  function pageParcours() {
-    var L = situationDe(etat.fiche);
+  // Mon parcours, dans l'accueil : 8 étapes en colonne ; l'étape Dossier montre ses 7 parties
+  function blocParcours(f, listeDossier) {
+    var L = situationDe(f);
     var faits = L.filter(function (x) { return x.etat === 'ok'; }).length;
-    return h('div', { class: 'pile parcours' },
-      heroFlore('Mon parcours', faits + ' étape' + (faits > 1 ? 's' : '') + ' validée' + (faits > 1 ? 's' : '') + ' sur ' + L.length + ', de l\'ouverture de votre espace au jour J. Tout se met à jour tout seul.'),
+    return h('section', { class: 'carte parcours', id: 'parcours', 'aria-labelledby': 't-parcours' },
+      h('div', { class: 'parcours-tete' }, h('h2', { id: 't-parcours', text: 'Mon parcours' }),
+        h('span', { class: 'discret', text: faits + ' étape' + (faits > 1 ? 's' : '') + ' validée' + (faits > 1 ? 's' : '') + ' sur ' + L.length + ' · tout se met à jour tout seul' })),
       h('ol', { class: 'situation' }, L.map(function (x) {
         var E = ETAT_SIT[x.etat];
         return h('li', { class: 'situation-etape situation-' + x.etat },
           h('span', { class: 'situation-rond', 'aria-hidden': 'true', text: E.signe }),
           h('div', { class: 'situation-corps' },
-            h('div', { class: 'situation-tete' }, h('h2', { text: x.titre }), h('span', { class: 'situation-etat', text: (E.signe ? E.signe + ' ' : '') + E.mot })),
+            h('div', { class: 'situation-tete' }, h('h3', { text: x.titre }), h('span', { class: 'situation-etat', text: (E.signe ? E.signe + ' ' : '') + E.mot })),
             h('p', { text: x.texte }),
-            x.action ? h('a', { class: 'bouton bouton-principal', href: x.action.href, text: x.action.texte }) : null,
+            x.cle === 'dossier' && listeDossier ? listeDossier : null,
+            x.action && x.cle !== 'dossier' ? h('a', { class: 'bouton bouton-principal', href: x.action.href, text: x.action.texte }) : null,
             x.lien ? h('a', { class: 'bouton bouton-secondaire', href: x.lien.href, target: '_blank', rel: 'noopener', text: x.lien.texte }) : null));
-      })),
-      h('p', { class: 'aide-accueil' }, 'Une question sur votre parcours ? ', h('a', { href: '#/demandes', text: 'Écrivez-nous' })));
+      })));
   }
+
+  // Dossier de présentation : la page du site, affichée dans l'espace (toujours la version en ligne)
+  function pagePresentation() {
+    return h('div', { class: 'pile presentation' },
+      heroFlore('Dossier de présentation', 'Le festival en quelques pages. Il évolue avec FLORE : vous voyez toujours la dernière version.'),
+      h('iframe', { class: 'presentation-cadre', src: 'https://flore-festival.fr/dossier/', title: 'Dossier de présentation FLORE' }));
+  }
+
 
   // ================================================================== Message d'accueil (première arrivée, puis « Comment ça marche »)
   function cleBienvenue() { return 'flore-bienvenue-vue-' + etat.fiche.exposant.id; }
@@ -1145,6 +1152,56 @@
     scotch: 'M12 12m-7 0a7 7 0 1 0 14 0 7 7 0 1 0-14 0M12 12m-2.5 0a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M19 12h3', feu: 'M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 2 3 4',
     boisson: 'M7 3h10l-1.5 17h-7zM7.5 8h9', horloge: 'M12 12m-9 0a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 7v5l3 2', lieu: 'M12 21s-7-6-7-12a7 7 0 0 1 14 0c0 6-7 12-7 12zM12 9m-2.5 0a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0'
   };
+  // Icônes du menu pour les onglets sans numéro (même trait que les pictos)
+  var ICO_MENU = {
+    accueil: 'M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5',
+    demandes: 'M4 5h16v11H9l-5 4z',
+    regles: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01',
+    guide: 'M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 2h13v-4M8 7h7',
+    infos: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01',
+    presentation: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6'
+  };
+  // Titres de section : une icône choisie d'après le titre, pour repérer chaque bloc d'un coup d'œil
+  var ICO_TITRE = [
+    [/équipe|personnes/i, 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3 2.7-5 6-5s6 2 6 5M16 5a3 3 0 0 1 0 6M18 15c1.8.6 3 2.4 3 5'],
+    [/véhicule|food truck/i, PICTO.vehicule],
+    [/électricité/i, 'M13 3 5 14h6l-1 7 8-11h-6z'],
+    [/froid/i, PICTO.froid],
+    [/cuisson|sécurité/i, PICTO.extincteur],
+    [/contamination/i, PICTO['contamination-croisee']],
+    [/créneau|montage|dates|jour j/i, PICTO.horloge],
+    [/matériel|kit/i, PICTO.colis],
+    [/fabriquez/i, 'M3 11l9-7 9 7M5 9.5V20h14V9.5'],
+    [/produit|étiquette/i, PICTO['allergenes-et-affichage']],
+    [/photo/i, 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z'],
+    [/factur|paiement/i, PICTO.caisse],
+    [/emplacement|place/i, PICTO.lieu],
+    [/option/i, PICTO['votre-stand']],
+    [/lien/i, 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1'],
+    [/souhait|promesse/i, 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z'],
+    [/contact|question|demande|message/i, 'M4 5h16v11H9l-5 4z'],
+    [/à faire/i, 'M5 12l5 5L20 7'],
+    [/parcours/i, PICTO.bienvenue],
+    [/règle/i, 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01'],
+    [/donnée|image|autorisation|document|condition|déclaration|charte|engagement/i, 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6']
+  ];
+  function decorerTitres(racine) {
+    racine.querySelectorAll('.carte > h2:first-child').forEach(function (t) {
+      if (t.querySelector('.titre-ico')) return;
+      var txt = t.textContent || '', d = null;
+      for (var i = 0; i < ICO_TITRE.length; i++) if (ICO_TITRE[i][0].test(txt)) { d = ICO_TITRE[i][1]; break; }
+      if (!d) return;
+      var sp = document.createElement('span');
+      sp.className = 'titre-ico'; sp.setAttribute('aria-hidden', 'true');
+      sp.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>';
+      t.insertBefore(sp, t.firstChild);
+    });
+  }
+  function icoMenu(id) {
+    var sp = h('span', { class: 'lat-ico', 'aria-hidden': 'true' });
+    sp.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + (ICO_MENU[id] || ICO_MENU.infos) + '"/></svg>';
+    return sp;
+  }
   function picto(cle, taille) {
     var sp = h('span', { class: 'picto', 'aria-hidden': 'true' });
     sp.innerHTML = '<svg viewBox="0 0 24 24" width="' + (taille || 28) + '" height="' + (taille || 28) + '" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' + (PICTO[cle] || PICTO['bienvenue']) + '"/></svg>';
@@ -1205,65 +1262,26 @@
       return { id: t.id, titre: t.titre, questions: t.questions.filter(function (q) { return !q.esp || !esp || q.esp.indexOf(esp) >= 0; }) };
     }).filter(function (t) { return t.questions.length; });
   }
-  // Les règles en petit quiz : on répond Oui ou Non, puis la réponse et sa raison s'affichent.
-  // Rien n'est enregistré en base : les réponses restent sur l'appareil, et « Recommencer » efface tout.
-  function cleRegles() { return 'flore-regles-quiz-' + etat.fiche.exposant.id; }
-  function reglesReponses() { try { var o = JSON.parse(localStorage.getItem(cleRegles()) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
+  // Vos questions : une FAQ. Chaque question avec sa réponse visible tout de suite, groupées par thème.
+  // Mise à jour au fil des questions des exposants (assets/regles.js).
   var VERDICT = { oui: 'Oui', non: 'Non', si: 'Oui, si…', info: 'À savoir' };
   function pageRegles() {
-    var themes = reglesPourMoi(), toutes = [];
-    themes.forEach(function (t) { t.questions.forEach(function (q, i) { q.cle = t.id + '-' + i; toutes.push(q); }); });
-    var rep = reglesReponses();
-    var horsQuiz = function (q) { return q.v === 'info' || q.confirmer; };
-    var juste = function (q, r) { return horsQuiz(q) || (r === 'oui' ? q.v !== 'non' : q.v === 'non'); };
-    var score = h('div', { class: 'quiz-score' });
-    function majScore() {
-      var vues = toutes.filter(function (q) { return rep[q.cle]; });
-      var bonnes = vues.filter(function (q) { return !horsQuiz(q) && juste(q, rep[q.cle]); }).length;
-      var aRepondre = vues.filter(function (q) { return !horsQuiz(q); }).length;
-      remplacer(score,
-        h('div', { class: 'quiz-chiffres' },
-          h('b', { text: vues.length === toutes.length ? 'Terminé, merci !' : vues.length + ' question' + (vues.length > 1 ? 's' : '') + ' sur ' + toutes.length }),
-          aRepondre ? h('span', { text: bonnes + ' bonne' + (bonnes > 1 ? 's' : '') + ' réponse' + (bonnes > 1 ? 's' : '') + ' sur ' + aRepondre }) : null),
-        h('div', { class: 'regles-barre', 'aria-hidden': 'true' }, h('span', { style: 'width:' + Math.round(100 * vues.length / Math.max(1, toutes.length)) + '%' })),
-        vues.length ? h('button', { type: 'button', class: 'lien-bouton', text: 'Recommencer', onclick: function () {
-          rep = {}; try { localStorage.removeItem(cleRegles()); } catch (e) { /* rien */ } afficher(true);
-        } }) : null);
-    }
-    function carteQuestion(q) {
-      var zone = h('div', { class: 'quiz-carte' });
-      function rendre() {
-        var r = rep[q.cle];
-        if (!r) {
-          return remplacer(zone, h('p', { class: 'quiz-q', text: q.q }),
-            q.confirmer ? h('p', { class: 'quiz-confirmer', text: 'En cours de confirmation avec Ainterexpo : nous vous répondrons ici.' }) : null,
-            h('div', { class: 'quiz-choix' }, horsQuiz(q)
-              ? h('button', { type: 'button', class: 'quiz-bouton', text: 'Voir la réponse', onclick: function () { choisir('vu'); } })
-              : [h('button', { type: 'button', class: 'quiz-bouton', text: 'Oui', onclick: function () { choisir('oui'); } }),
-                 h('button', { type: 'button', class: 'quiz-bouton', text: 'Non', onclick: function () { choisir('non'); } })]));
-        }
-        var ok = juste(q, r);
-        zone.classList.add('repondue');
-        remplacer(zone, h('p', { class: 'quiz-q', text: q.q }),
-          h('div', { class: 'quiz-reponse quiz-' + (q.confirmer ? 'confirmer' : q.v) },
-            h('div', { class: 'quiz-tete' },
-              h('span', { class: 'quiz-verdict', text: q.confirmer ? 'À confirmer' : VERDICT[q.v] }),
-              horsQuiz(q) ? null : h('span', { class: 'quiz-bilan ' + (ok ? 'bien' : 'rate'), text: ok ? '✓ Bien vu' : 'Pas tout à fait' })),
-            q.confirmer ? h('p', { class: 'quiz-confirmer', text: 'En cours de confirmation avec Ainterexpo : nous vous répondrons ici. Ce que nous savons aujourd\'hui :' }) : null,
-            h('p', { text: q.r }),
-            q.guide ? lienGuide(q.guide, 'En savoir plus dans le guide') : null));
-      }
-      function choisir(x) {
-        rep[q.cle] = x; try { localStorage.setItem(cleRegles(), JSON.stringify(rep)); } catch (e) { /* rien */ }
-        rendre(); majScore();
-      }
-      rendre();
-      return zone;
-    }
+    var themes = reglesPourMoi();
     var filtre = 'tout';
     var blocs = themes.map(function (t) {
       return h('section', { class: 'regles-theme', 'data-theme': t.id, 'aria-labelledby': 'rt-' + t.id },
-        h('h2', { id: 'rt-' + t.id, text: t.titre }), t.questions.map(carteQuestion));
+        h('h2', { id: 'rt-' + t.id, text: t.titre }),
+        t.questions.map(function (q) {
+          var v = q.confirmer ? 'confirmer' : q.v;
+          return h('article', { class: 'faq quiz-' + v },
+            h('h3', { class: 'faq-q', text: q.q }),
+            h('div', { class: 'faq-r' },
+              h('span', { class: 'quiz-verdict', text: q.confirmer ? 'À confirmer' : VERDICT[q.v] }),
+              h('div', { class: 'faq-texte' },
+                q.confirmer ? h('p', { class: 'quiz-confirmer', text: 'En cours de confirmation avec Ainterexpo : nous vous répondrons ici. Ce que nous savons aujourd\'hui :' }) : null,
+                h('p', { text: q.r }),
+                q.guide ? lienGuide(q.guide, 'En savoir plus dans le guide') : null)));
+        }));
     });
     var puces = h('div', { class: 'regles-filtres', role: 'group', 'aria-label': 'Thèmes' },
       [{ id: 'tout', titre: 'Tout' }].concat(themes).map(function (t) {
@@ -1275,12 +1293,12 @@
         });
         return b;
       }));
-    majScore();
     return h('div', { class: 'pile regles' },
-      heroFlore('Vos questions', 'Les questions que se posent les exposants, avec nos réponses. Testez-vous : répondez Oui ou Non, la réponse et sa raison s\'affichent. Nous l\'enrichissons au fil de vos questions.'),
-      score, puces, blocs,
-      h('p', { class: 'aide-accueil' }, 'Une question qui n\'est pas ici ? ', h('a', { href: '#/demandes', text: 'Écrivez-nous' })));
+      heroFlore('Vos questions', 'Les questions que se posent les exposants, avec nos réponses. Nous les complétons au fil de vos questions.'),
+      puces, blocs,
+      h('p', { class: 'aide-accueil' }, 'Votre question n\'est pas ici ? ', h('a', { href: '#/demandes', text: 'Écrivez-nous' })));
   }
+
 
 
   // ================================================================== Engagements (avec les documents à signer)
@@ -3210,7 +3228,7 @@
 
 
   var RENDUS = {
-    accueil: pageAccueil, parcours: pageParcours, stand: pageStand, coordonnees: pageCoordonnees, communication: pageCommunication,
+    accueil: pageAccueil, presentation: pagePresentation, stand: pageStand, coordonnees: pageCoordonnees, communication: pageCommunication,
     produits: pageProduits, documents: pageDocuments, logistique: pageLogistique, demandes: function () { return window.FLORE_ECHANGES ? window.FLORE_ECHANGES.page() : pageDemandes(); }, infos: pageInfos,
     engagements: pageEngagements, regles: pageRegles, guide: pageGuide, bienvenue: pageBienvenue,
     // Anciennes adresses, redirigées dans afficher()
@@ -3238,9 +3256,8 @@
     var lien = function (p) {
       var x = parId[p.id];
       var puce = p.num ? h('span', { class: 'lat-num' + (x && x.sans ? ' sans' : x && x.fait ? ' fait' : ''), 'aria-hidden': 'true', text: String(p.num) })
-        : h('span', { class: 'lat-num vide', 'aria-hidden': 'true' });
+        : icoMenu(p.id);
       var reste = x && !x.fait && !x.sans ? h('span', { class: 'lat-reste', text: String(x.manque.length) }) : null;
-      if (p.id === 'parcours') { var sit = situationDe(etat.fiche); reste = h('span', { class: 'lat-reste', text: sit.filter(function (z) { return z.etat === 'ok'; }).length + '/' + sit.length }); }
       if (p.id === 'demandes' && window.FLORE_ECHANGES && window.FLORE_ECHANGES.nonLus) {
         var nl = window.FLORE_ECHANGES.nonLus(etat.fiche);
         if (nl) reste = h('span', { class: 'lat-nouveau', text: String(nl), title: nl > 1 ? nl + ' nouvelles réponses' : 'Nouvelle réponse' });
@@ -3253,16 +3270,13 @@
     var avecGuide = guideSections().length > 0;
     remplacer(zone,
       lien(PAGES[0]),
-      lien(PAGES[1]),
       lien(PAGES.filter(function (p) { return p.id === 'demandes'; })[0]),
       h('div', { class: 'lat-groupe' }, h('span', { text: 'Dossier ' + (etat.fiche.parametres.edition || 2027) }), h('span', { class: 'lat-pourcent', text: b.pourcent + '\u202f%' })),
       h('div', { class: 'lat-jauge', 'aria-hidden': 'true' }, h('span', { style: 'width:' + b.pourcent + '%' })),
       PAGES.filter(function (p) { return p.groupe === 'dossier'; }).map(lien),
       h('div', { class: 'lat-groupe' }, h('span', { text: 'Ressources' })),
       PAGES.filter(function (p) { return p.groupe === 'aide' && p.id !== 'demandes' && (p.id !== 'guide' || avecGuide); }).map(lien),
-      h('a', { class: 'lat-lien', href: 'https://flore-festival.fr/dossier/', target: '_blank', rel: 'noopener' },
-        h('span', { class: 'lat-num vide', 'aria-hidden': 'true' }), h('span', { class: 'lat-titre', text: 'Dossier de présentation' }), h('span', { class: 'sr', text: ' (nouvel onglet)' })),
-      h('a', { class: 'lat-discret', href: '#/bienvenue', 'aria-current': courant === 'bienvenue' ? 'page' : null, text: 'Comment ça marche' }));
+      null);
     var nom = document.getElementById('lat-nom');
     if (nom) {
       // Logo de l'exposant au-dessus de son nom, dès qu'il est envoyé (lien signé gardé tant que le fichier ne change pas)
@@ -3303,7 +3317,7 @@
     var hsh = window.FLORE_ROUTE.hash(), m;
     if ((m = hsh.match(/^#\/signer(?:\/([a-z0-9_]+))?/))) return '#/engagements' + (m[1] ? '/' + m[1] : '');
     if (/^#\/ressources/.test(hsh)) return '#/guide';
-    if (/^#\/situation/.test(hsh)) return '#/parcours';
+    if (/^#\/(situation|parcours)/.test(hsh)) return '#/accueil';
     // Première arrivée : le message d'accueil, une fois par appareil (jamais dans la vue FLORE)
     if (!etat.apercu && !etat.bienvenueFaite && !bienvenueVue() && pageCourante() === 'accueil') return '#/bienvenue';
     return null;
@@ -3331,6 +3345,7 @@
     }
     app.dataset.page = id; document.body.dataset.page = id;
     remplacer(app, h('div', { class: 'pile' }, etat.apercu ? bandeauEquipe() : null, bandeauAnnonce(), contenu));
+    decorerTitres(app);
     if (window.FLORE_ECHANGES) window.FLORE_ECHANGES.placer(app, id);
     if (window.FLORE_ECHANGES && window.FLORE_ECHANGES.chat) window.FLORE_ECHANGES.chat();
     document.body.classList.remove('menu-ouvert');

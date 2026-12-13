@@ -675,7 +675,7 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .lien-regles:hover b { text-decoration: underline; }
 
 /* Les règles FLORE */
-.regles { max-width: 720px; margin-left: auto; margin-right: auto; width: 100%; }
+.pile.regles { width: 100%; padding-left: 0; }
 .regles-avance { display: flex; align-items: center; gap: 12px; }
 .regles-compte { font-size: 14px; white-space: nowrap; }
 .regles-barre { flex: 1; height: 6px; background: var(--ligne); border-radius: 3px; overflow: hidden; }
@@ -1064,3 +1064,40 @@ p.quiz-confirmer { font-size: 14px; color: var(--alerte); font-weight: 600; }
 .interdit .picto::after { content: ''; position: absolute; left: 8px; right: 8px; top: 50%; height: 2.5px; background: var(--erreur); transform: rotate(-45deg); border-radius: 2px; }
 .interdit b { font-size: 14px; line-height: 1.3; }
 @media (max-width: 559px) { .interdits { grid-template-columns: 1fr 1fr; } .infos-lieu { flex-wrap: wrap; } }
+
+/* Vos questions : FAQ, la réponse visible tout de suite */
+.faq { background: var(--blanc); border: 1px solid var(--ligne); border-radius: var(--rayon); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.faq-q { font-size: 16px; font-weight: 700; line-height: 1.35; margin: 0; }
+.faq-r { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; }
+.faq-r .quiz-verdict { white-space: nowrap; margin-top: 1px; }
+.faq-texte { display: flex; flex-direction: column; gap: 6px; }
+.faq-texte p { margin: 0; line-height: 1.5; color: var(--encre); }
+@media (max-width: 559px) { .faq-r { grid-template-columns: 1fr; gap: 6px; } .faq-r .quiz-verdict { justify-self: start; } }
+
+/* Titres de section : bandeau sombre, texte clair, icône (repérage net entre les blocs) */
+.carte > h2:first-child { background: var(--marine); color: #fff; border-bottom: 0; border-radius: calc(var(--rayon) - 1px) calc(var(--rayon) - 1px) 0 0; display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.carte > h2:first-child .requis { color: var(--soleil); }
+.titre-ico { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, .12); color: var(--soleil); }
+
+/* Menu : une icône à la place du point pour les onglets sans numéro */
+.lat-ico { width: 26px; height: 26px; flex: none; display: grid; place-items: center; color: var(--nuit-texte); }
+.lat-lien[aria-current="page"] .lat-ico { color: var(--soleil); }
+
+/* Mon parcours, dans l'accueil */
+.parcours-tete { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.parcours-tete h2 { margin: 0; }
+.situation-tete h3 { margin: 0; font-size: 16px; }
+.situation .dossier-liste { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); margin-top: 4px; }
+
+/* Dossier de présentation intégré */
+.presentation-cadre { width: 100%; height: calc(100vh - 230px); min-height: 560px; border: 1px solid var(--ligne); border-radius: var(--rayon); background: var(--blanc); }
+
+/* Vos questions sur ordinateur : les thèmes en colonne à gauche, les réponses à droite */
+@media (min-width: 1100px) {
+  .regles { display: grid; grid-template-columns: 210px minmax(0, 1fr); column-gap: 28px; row-gap: 12px; align-items: start; }
+  .regles > .hero-flore, .regles > :first-child { grid-column: 1 / -1; }
+  .regles > .regles-filtres { grid-column: 1; grid-row: 2 / span 20; flex-direction: column; flex-wrap: nowrap; position: sticky; top: 16px; }
+  .regles > .regles-filtres .regles-filtre { text-align: left; }
+  .regles > .regles-theme, .regles > .aide-accueil { grid-column: 2; }
+  .regles > .regles-theme h2 { margin-top: 0; }
+}
