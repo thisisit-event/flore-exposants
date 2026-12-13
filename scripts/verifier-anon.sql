@@ -7,6 +7,10 @@ select 'fonction' as type, n.nspname || '.' || p.proname || '(' || pg_get_functi
    -- Fermées, anon n'a pas ce droit : si la ligne apparaît alors, c'est une anomalie et elle reste signalée.
    and not (p.oid is not distinct from to_regprocedure('public.benevole_candidater(text, text, text, text, text[], boolean, boolean, text[], boolean, text, text, text)')
             and coalesce((select (to_jsonb(x) ->> 'benevoles_candidatures_ouvertes')::boolean from public.parametres x limit 1), false))
+   -- Même règle pour la candidature au Club Influence (migration 20261214130000_club_influence, page /club-influence/),
+   -- seulement quand Morgan a ouvert ces candidatures (parametres.club_candidatures_ouvertes).
+   and not (p.oid is not distinct from to_regprocedure('public.club_candidater(text, text, text, text, text, text, jsonb, text, integer, text[], text, text[], text, boolean, text)')
+            and coalesce((select (to_jsonb(x) ->> 'club_candidatures_ouvertes')::boolean from public.parametres x limit 1), false))
 union all
 select 'table', table_schema || '.' || table_name || ' : ' || string_agg(privilege_type, ',')
   from information_schema.role_table_grants
