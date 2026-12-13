@@ -1,0 +1,211 @@
+/* FLORE 2027 · Espaces partenaire et Club Influence : aux couleurs du site (fond fleuri, Telegraf, soleil lime, encre marine).
+   Faits pour valoriser la marque ou la créatrice : grand en-tête, frise jusqu'au 17 avril, cartes généreuses. */
+@font-face { font-family: 'Telegraf'; src: url('fonts/telegraf-regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Telegraf'; src: url('fonts/telegraf-ultrabold.woff2') format('woff2'); font-weight: 800; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('fonts/InterVariable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+
+:root {
+  --encre: #0E1E3D; --encre-2: #15395B; --doux: #4E5F72; --pale: #8A96A3;
+  --ciel: #4DA9DF; --ciel-fonce: #2E7FB8; --ciel-pale: #E7F4FB;
+  --soleil: #DAEF52; --soleil-fonce: #B9CE33; --soleil-voile: #F4F9D3;
+  --creme: #F7F3EA; --ligne: #E6E0D3;
+  --ok: #1F7A4D; --ok-fond: #E6F4EC; --err: #C0392E;
+  --r: 22px; --r-petit: 14px;
+  --ombre: 0 18px 50px rgba(14, 30, 61, .14), 0 2px 6px rgba(14, 30, 61, .06);
+  --titre: 'Telegraf', 'Inter', system-ui, sans-serif;
+  --texte: 'Inter', system-ui, -apple-system, sans-serif;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body.vip { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--creme); color: var(--encre); font: 400 16px/1.55 var(--texte); -webkit-font-smoothing: antialiased; }
+.vip img { max-width: 100%; display: block; }
+.vip a { color: var(--ciel-fonce); text-underline-offset: 3px; }
+.vip h1, .vip h2, .vip h3 { font-family: var(--titre); font-weight: 800; line-height: 1.05; margin: 0; letter-spacing: -.01em; }
+.vip p { margin: 0; }
+.cache { display: none !important; }
+
+/* Barre du haut, posée sur l'en-tête */
+.vip-barre { position: absolute; inset: 0 0 auto; z-index: 5; }
+.vip-barre-in { max-width: 1120px; margin: 0 auto; padding: 18px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.vip .vip-marque { display: flex; align-items: center; gap: 12px; color: #fff; text-decoration: none; font: 400 14px var(--texte); }
+.vip-marque img { width: 92px; height: auto; }
+.vip-marque span { padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, .16); backdrop-filter: blur(6px); }
+.vip-sortie { height: 36px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, .45); border-radius: 999px; background: rgba(14, 30, 61, .25); color: #fff; font: 600 13px var(--texte); cursor: pointer; white-space: nowrap; backdrop-filter: blur(6px); }
+
+/* En-tête fleuri */
+.vip-hero { position: relative; padding: 96px 24px 120px; color: #fff; background: url('fond-flore.jpg') center / cover no-repeat; overflow: hidden; }
+.vip-hero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(14, 30, 61, .05) 0%, rgba(14, 30, 61, .35) 60%, rgba(14, 30, 61, .75) 100%); }
+.vip-hero::after { content: ''; position: absolute; right: -80px; top: -60px; width: 360px; height: 360px; border-radius: 50%; background: radial-gradient(circle, rgba(218, 239, 82, .35), rgba(218, 239, 82, 0) 70%); }
+.vip-hero-in { position: relative; z-index: 2; max-width: 1120px; margin: 0 auto; display: flex; align-items: flex-end; gap: 26px; }
+.vip-logo { flex: none; width: 116px; height: 116px; border-radius: 28px; background: #fff; display: grid; place-items: center; padding: 16px; box-shadow: var(--ombre); }
+.vip-logo img { max-height: 84px; width: auto; object-fit: contain; }
+.vip-logo b { font: 800 44px var(--titre); color: var(--encre-2); }
+.vip-avatar { border-radius: 50%; background: linear-gradient(135deg, var(--soleil), #fff 160%); }
+.vip-avatar b { color: var(--encre); }
+.vip-hero-t { flex: 1; min-width: 0; }
+.vip-badge { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: var(--soleil); color: var(--encre); font: 800 13px var(--titre); letter-spacing: .04em; text-transform: uppercase; }
+.vip-hero h1 { margin: 14px 0 10px; font-size: clamp(36px, 6vw, 64px); color: #fff; text-shadow: 0 2px 18px rgba(14, 30, 61, .25); overflow-wrap: anywhere; }
+.vip-hero p { font-size: 17px; color: rgba(255, 255, 255, .92); }
+.vip-j { flex: none; text-align: center; padding: 16px 22px; border-radius: var(--r); background: rgba(14, 30, 61, .45); border: 1px solid rgba(255, 255, 255, .25); backdrop-filter: blur(8px); }
+.vip-j b { display: block; font: 800 46px/1 var(--titre); color: var(--soleil); font-variant-numeric: tabular-nums; }
+.vip-j span { font-size: 13px; color: rgba(255, 255, 255, .9); }
+
+/* Cartes de chiffres, à cheval sur l'en-tête */
+#vip-app { flex: 1; width: 100%; outline: none; }
+.vip-corps { position: relative; z-index: 3; max-width: 1120px; margin: -76px auto 0; padding: 0 24px 56px; }
+.vip-stats { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 14px; }
+.vip-stat { padding: 20px 22px; border-radius: var(--r); background: #fff; box-shadow: var(--ombre); }
+.vip-stat b { display: block; font: 800 32px/1.05 var(--titre); color: var(--encre); font-variant-numeric: tabular-nums; }
+.vip-stat span { font-size: 14px; color: var(--doux); }
+.vip-stat-anneau { display: flex; align-items: center; gap: 16px; background: var(--encre); color: #fff; }
+.vip-stat-anneau b { color: var(--soleil); }
+.vip-stat-anneau span { color: rgba(255, 255, 255, .8); }
+.vip-anneau { flex: none; width: 74px; height: 74px; }
+.vip-anneau circle { fill: none; stroke-width: 9; }
+.vip-anneau .fond { stroke: rgba(255, 255, 255, .14); }
+.vip-anneau .plein { stroke: var(--soleil); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset 1s ease; }
+.vip-anneau text { fill: #fff; font: 800 18px var(--titre); }
+
+/* Onglets en pilules */
+.vip-onglets { display: flex; gap: 8px; margin: 28px 0 22px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+.vip-onglets::-webkit-scrollbar { display: none; }
+.vip-onglets button { flex: none; height: 44px; padding: 0 18px; border: 1px solid var(--ligne); border-radius: 999px; background: #fff; font: 600 15px var(--texte); color: var(--doux); cursor: pointer; transition: background .15s, color .15s; }
+.vip-onglets button:hover { color: var(--encre); }
+.vip-onglets button[aria-current] { background: var(--encre); border-color: var(--encre); color: #fff; }
+.vip-onglets i { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 6px; border-radius: 10px; background: var(--soleil); color: var(--encre); font-style: normal; font-size: 12px; font-weight: 800; }
+
+/* Grilles et cartes */
+.vip-deux { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; align-items: start; }
+.vip-pile { display: grid; gap: 18px; }
+.vip-carte { padding: 24px 26px; border-radius: var(--r); background: #fff; box-shadow: 0 2px 14px rgba(14, 30, 61, .07); }
+.vip-carte > header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+.vip-carte h2 { font-size: 26px; color: var(--encre); }
+.vip-carte h3 { font-size: 20px; color: var(--encre); }
+.vip-sur { font: 800 12px var(--titre); letter-spacing: .08em; text-transform: uppercase; color: var(--ciel-fonce); }
+.vip-carte-nuit { background: linear-gradient(150deg, var(--encre), var(--encre-2)); color: #fff; }
+.vip-carte-nuit h2, .vip-carte-nuit h3 { color: #fff; }
+.vip-carte-nuit .vip-sur { color: var(--soleil); }
+.vip-carte-soleil { background: var(--soleil); }
+.vip-intro { color: var(--doux); font-size: 16px; margin-bottom: 16px; }
+.vip-vide { padding: 26px; border: 2px dashed var(--ligne); border-radius: var(--r); background: #fff; color: var(--doux); text-align: center; }
+
+/* Frise jusqu'au 17 avril */
+.vip-frise { list-style: none; margin: 0; padding: 0; position: relative; }
+.vip-frise::before { content: ''; position: absolute; left: 21px; top: 10px; bottom: 30px; width: 3px; border-radius: 2px; background: linear-gradient(180deg, var(--soleil-fonce), var(--ciel) 70%, var(--encre)); }
+.vip-etape { position: relative; display: grid; grid-template-columns: 46px 1fr; gap: 14px; padding: 8px 0 18px; }
+.vip-pastille { position: relative; z-index: 1; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: #fff; border: 3px solid var(--ligne); font: 800 13px var(--titre); color: var(--pale); }
+.vip-etape.fait .vip-pastille { background: var(--soleil); border-color: var(--soleil); color: var(--encre); }
+.vip-etape.cours .vip-pastille { border-color: var(--ciel); color: var(--ciel-fonce); }
+.vip-etape.final .vip-pastille { background: var(--encre); border-color: var(--encre); color: var(--soleil); width: 46px; height: 46px; }
+.vip-etape-t { padding-top: 4px; }
+.vip-etape-t small { display: block; font: 800 12px var(--titre); letter-spacing: .06em; text-transform: uppercase; color: var(--ciel-fonce); }
+.vip-etape-t b { display: block; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.vip-etape-t span { font-size: 13px; color: var(--pale); }
+.vip-etape.fait .vip-etape-t b { color: var(--doux); }
+.vip-etape.final .vip-etape-t b { font: 800 22px var(--titre); }
+.vip-ici { position: relative; display: grid; grid-template-columns: 46px 1fr; gap: 14px; align-items: center; padding: 0 0 18px; }
+.vip-ici i { justify-self: center; position: relative; z-index: 1; width: 18px; height: 18px; border-radius: 50%; background: var(--ciel); box-shadow: 0 0 0 6px rgba(77, 169, 223, .25); animation: vip-pouls 2s ease-in-out infinite; }
+.vip-ici span { font: 800 13px var(--titre); letter-spacing: .06em; text-transform: uppercase; color: var(--ciel-fonce); }
+@keyframes vip-pouls { 50% { box-shadow: 0 0 0 12px rgba(77, 169, 223, 0); } }
+@media (prefers-reduced-motion: reduce) { .vip-ici i { animation: none; } }
+
+/* Listes */
+.vip-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.vip-ligne { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--r-petit); background: var(--creme); }
+.vip-ligne > div { flex: 1; min-width: 0; }
+.vip-ligne b { display: block; font-size: 16px; font-weight: 600; }
+.vip-ligne small { font-size: 13px; color: var(--doux); }
+.vip-ico { flex: none; width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: var(--encre); color: var(--soleil); font: 800 13px var(--titre); }
+.vip-ico-soleil { background: var(--soleil); color: var(--encre); font-size: 18px; }
+.vip-pill { flex: none; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.vip-p-fait { background: var(--ok); color: #fff; }
+.vip-p-cours { background: var(--soleil); color: var(--encre); }
+.vip-p-avenir { background: var(--ciel-pale); color: var(--ciel-fonce); }
+.vip-p-non { background: #F3E1DF; color: var(--err); }
+
+/* Boutons et champs */
+.vip-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--encre); color: #fff; font: 800 15px var(--titre); letter-spacing: .01em; text-decoration: none; cursor: pointer; white-space: nowrap; transition: transform .15s; }
+.vip a.vip-btn { color: #fff; }
+.vip-btn:hover { transform: translateY(-1px); }
+.vip-btn:disabled { opacity: .55; cursor: default; transform: none; }
+.vip-btn-soleil { background: var(--soleil); color: var(--encre) !important; }
+.vip-btn-blanc { background: #fff; color: var(--encre) !important; border: 1px solid var(--ligne); }
+.vip-btn-non { background: #fff; color: var(--err) !important; border: 1px solid #EDBAB5; }
+.vip-lien { padding: 0; border: 0; background: none; font: 600 14px var(--texte); color: var(--ciel-fonce); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.vip label { display: grid; gap: 6px; font-size: 13px; font-weight: 700; color: var(--encre-2); }
+.vip label small { font-weight: 400; color: var(--pale); }
+.vip input, .vip textarea, .vip select { width: 100%; min-height: 48px; padding: 12px 14px; border: 1.5px solid var(--ligne); border-radius: 14px; background: #FDFBF7; font: 400 16px var(--texte); color: var(--encre); }
+.vip textarea { resize: vertical; line-height: 1.5; }
+.vip input:focus, .vip textarea:focus, .vip select:focus { outline: none; border-color: var(--ciel); background: #fff; }
+.vip-form { display: grid; gap: 14px; }
+.vip-form .vip-btn { justify-self: start; }
+.vip-champs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.vip-msg { font-size: 14px; font-weight: 600; }
+.vip-msg:empty { display: none; }
+.vip-msg.err { color: var(--err); }
+.vip-msg.ok { color: var(--ok); }
+.vip-case { display: flex !important; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: var(--r-petit); background: var(--creme); font-size: 15px !important; font-weight: 500 !important; color: var(--encre) !important; cursor: pointer; }
+.vip-case input { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: var(--ok); }
+
+/* Échanges */
+.vip-fil { display: grid; gap: 12px; max-height: 58vh; overflow-y: auto; padding: 4px 2px 12px; }
+.vip-m { display: grid; gap: 4px; max-width: 78%; }
+.vip-m small { font-size: 12px; color: var(--pale); }
+.vip-m-flore { justify-self: start; }
+.vip-m-moi { justify-self: end; text-align: right; }
+.vip-bulle { padding: 12px 16px; border-radius: 18px; font-size: 15px; line-height: 1.5; text-align: left; }
+.vip-m-flore .vip-bulle { background: var(--ciel-pale); border-bottom-left-radius: 6px; }
+.vip-m-moi .vip-bulle { background: var(--encre); color: #fff; border-bottom-right-radius: 6px; }
+.vip-saisie { display: flex; gap: 10px; align-items: flex-end; padding-top: 14px; border-top: 1px solid var(--ligne); }
+.vip-saisie textarea { flex: 1; }
+
+/* Billet d'invitation */
+.vip-billet { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 16px; padding: 22px 24px; border-radius: var(--r); background: var(--soleil); color: var(--encre); overflow: hidden; }
+.vip-billet::before, .vip-billet::after { content: ''; position: absolute; right: 108px; width: 26px; height: 26px; border-radius: 50%; background: #fff; }
+.vip-billet::before { top: -13px; } .vip-billet::after { bottom: -13px; }
+.vip-billet h3 { font-size: 24px; }
+.vip-billet p { font-size: 14px; margin-top: 6px; }
+.vip-billet-n { display: grid; place-items: center; width: 92px; padding-left: 16px; border-left: 2px dashed rgba(14, 30, 61, .3); text-align: center; }
+.vip-billet-n b { font: 800 44px/1 var(--titre); }
+.vip-billet-n span { font-size: 12px; font-weight: 700; }
+
+/* Code promo */
+.vip-code { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; border-radius: var(--r-petit); border: 2px dashed var(--soleil); background: rgba(255, 255, 255, .06); }
+.vip-code b { font: 800 28px var(--titre); letter-spacing: .06em; color: var(--soleil); overflow-wrap: anywhere; }
+
+/* Connexion */
+.vip-cx { position: relative; min-height: 100vh; display: grid; place-items: center; padding: 100px 20px 40px; background: url('fond-flore.jpg') center / cover no-repeat; }
+.vip-cx-carte { width: 100%; max-width: 460px; display: grid; gap: 14px; padding: 34px 32px; border-radius: 28px; background: #fff; box-shadow: var(--ombre); }
+.vip-cx-carte h1 { font-size: 34px; color: var(--encre); }
+.vip-cx-carte p { color: var(--doux); }
+.vip-code-saisie { font: 800 30px var(--titre) !important; letter-spacing: .35em; text-align: center; }
+.vip-pied { padding: 22px; text-align: center; font-size: 13px; color: var(--doux); }
+.vip-apercu header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 18px; background: var(--encre); color: #fff; }
+.vip-apercu iframe { display: block; width: 100%; height: 72vh; border: 0; background: #fff; }
+.vip-apercu { border-radius: var(--r); overflow: hidden; background: #fff; box-shadow: var(--ombre); }
+
+@media (max-width: 860px) {
+  .vip-hero { padding: 84px 20px 104px; }
+  .vip-hero-in { flex-wrap: wrap; align-items: center; gap: 16px; }
+  .vip-hero-t { flex: 1 1 100%; order: 3; }
+  .vip-j { margin-left: auto; }
+  .vip-hero h1 { margin-top: 12px; }
+  .vip-logo { width: 84px; height: 84px; border-radius: 22px; padding: 12px; }
+  .vip-logo b { font-size: 32px; }
+  .vip-j { padding: 10px 16px; display: flex; align-items: baseline; gap: 8px; }
+  .vip-j b { font-size: 30px; display: inline; }
+  .vip-corps { padding: 0 16px 40px; margin-top: -64px; }
+  .vip-stats { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .vip-stat { padding: 14px 12px; border-radius: 18px; }
+  .vip-stat b { font-size: 20px; }
+  .vip-stat span { font-size: 12px; line-height: 1.3; display: block; }
+  .vip-stat-anneau b { font-size: 28px; }
+  .vip-stat-anneau { grid-column: 1 / -1; }
+  .vip-deux, .vip-champs { grid-template-columns: 1fr; }
+  .vip-carte { padding: 20px 18px; }
+  .vip-m { max-width: 92%; }
+  .vip-saisie { flex-direction: column; align-items: stretch; }
+  .vip-marque span { display: none; }
+  .vip-billet::before, .vip-billet::after { right: 94px; }
+  .vip-billet-n { width: 76px; padding-left: 12px; }
+}
