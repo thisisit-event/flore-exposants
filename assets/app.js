@@ -3281,7 +3281,7 @@
       frais ? ['froid', 'Frigo ou glacière, et un thermomètre', '4 °C maximum pour le frais.'] : null,
       ['rallonge', 'Rallonges aux normes', 'Marquage CE, câble déroulé.'],
       cuit ? ['extincteur', 'Votre extincteur', 'Poudre ABC 6 kg ou CO2 2 kg, classe F avec une friteuse.'] : null,
-      ['poubelle', 'Sacs pour trier vos déchets', 'Vous repartez avec un stand propre.']
+      ['poubelle', 'Sacs et bidons pour vos déchets', 'Vous remportez tout, liquides compris : rien ne reste dans le hall.']
     ].filter(Boolean);
     var INTERDITS = [
       ['vehicule', 'Pas de véhicule dans le hall'], ['colis', 'Pas de colis livrés sur place'], ['scotch', 'Ni scotch ni perçage'],

@@ -1156,3 +1156,40 @@ p.quiz-confirmer { font-size: 14px; color: var(--alerte); font-weight: 600; }
   .fac-totaux { min-width: 0; width: 100%; }
   .fac-pied .bouton-payer, .fac-outils .bouton { align-self: stretch; text-align: center; flex: 1 1 100%; }
 }
+
+/* Mes paiements : couleur et contraste (en-tête marine, statut plein, montant mis en valeur) */
+.fac-resume { border: 0; box-shadow: 0 2px 4px rgba(14, 30, 61, .06), 0 10px 24px rgba(14, 30, 61, .08); }
+.fac-resume > div:first-child { background: var(--ok-fond); }
+.fac-resume > div:first-child b { color: var(--ok); }
+.fac-resume-du { background: var(--alerte-fond); }
+.fac-resume-du b { color: var(--alerte); }
+.fac-resume > div:last-child { background: var(--marine); color: #fff; }
+.fac-resume > div:last-child small { color: var(--soleil); }
+.fac-resume > div + div { border-left-color: rgba(14, 30, 61, .08); }
+.facture { border: 0; box-shadow: 0 2px 4px rgba(14, 30, 61, .06), 0 12px 28px rgba(14, 30, 61, .10); }
+.fac-tete { background: var(--marine); color: #fff; padding: 16px 20px; }
+.fac-objet { color: var(--soleil); font-weight: 600; }
+.fac-titre b { font-size: 19px; }
+.fac-tete .pastille { font-size: 13px; font-weight: 700; padding: 5px 12px; border-radius: 99px; border: 0; }
+.fac-cours .fac-tete .pastille { background: #F07A2E; color: #fff; }
+.fac-ok .fac-tete .pastille { background: #3BAA5C; color: #fff; }
+.fac-avenir .fac-tete .pastille, .fac-rembourse .fac-tete .pastille { background: rgba(255, 255, 255, .16); color: #fff; }
+.fac-meta { background: var(--marine-fonce); color: #fff; padding: 12px 20px 14px; }
+.fac-meta dt { color: rgba(255, 255, 255, .65); }
+.fac-meta-montant dd { font-size: 24px; color: var(--soleil); }
+.fac-ok .fac-meta-montant dd { color: #8FE0A6; }
+.fac-cours { box-shadow: 0 0 0 2px #F07A2E, 0 12px 28px rgba(240, 122, 46, .18); }
+.fac-doc { background: #fff; }
+.fac-avenir .fac-doc { background: repeating-linear-gradient(135deg, #fff 0 14px, #F4F6F9 14px 15px); }
+.fac-parties > div { background: var(--marine-voile); border-radius: 8px; padding: 10px 12px; }
+.fac-parties b { color: var(--marine-fonce); }
+.fac-lignes { border-color: #D5E2EE; }
+.fac-lignes th { background: var(--marine-voile); color: var(--marine); }
+.fac-ttc { background: var(--marine); color: #fff; border: 0; border-radius: 8px; padding: 9px 12px; margin-top: 6px; }
+.fac-totaux > div:not(.fac-ttc) { padding: 0 12px; }
+.fac-pied { background: #FAFBFC; }
+.fac-cours .fac-pied { background: #FFF6EF; }
+.fac-ok .fac-pied { background: var(--ok-fond); }
+.fac-pied .bouton-payer { box-shadow: 0 4px 0 var(--soleil-fonce), 0 8px 18px rgba(185, 206, 51, .35); font-weight: 700; }
+.fac-pied .bouton-payer:hover { transform: translateY(-1px); }
+.fac-moyens { color: var(--marine); font-weight: 500; }

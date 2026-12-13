@@ -54,7 +54,7 @@ window.FLORE_REGLES = [
     { confirmer: true, q: 'Ma décoration doit-elle être ignifugée ?', v: 'oui',
       r: 'C\'est la règle de sécurité incendie des halls recevant du public. Toiles, tissus, bâches, décors et mobilier que vous apportez : classés feu M1 ou équivalent, avec le certificat à présenter sur demande. Un élément non conforme est refusé le jour J.' },
     { q: 'Puis-je scotcher ou percer ?', v: 'non',
-      r: 'Le hall et le mobilier sont loués à Ainterexpo : pâte à fixe ou suspension sans trace uniquement. Tout élément sali ou abîmé nous est refacturé, et nous le refacturons.' }
+      r: 'Le hall et le mobilier sont loués à Ainterexpo : pâte à fixe ou suspension sans trace uniquement. Toute dégradation (sol, murs, mobilier, matériel loué) est facturée à l\'exposant responsable.' }
   ] },
   { id: 'jour-j', titre: 'Le jour J', questions: [
     { q: 'Quand puis-je m\'installer ?', v: 'info', guide: 'jour-j-et-apres',
@@ -73,8 +73,8 @@ window.FLORE_REGLES = [
       r: 'Prévoyez votre fond de caisse et votre terminal de carte bancaire.' },
     { q: 'Qui surveille mon stand ?', v: 'info',
       r: 'Vous : gardez toujours une personne sur votre stand, et votre caisse avec vous. FLORE n\'est pas responsable des vols, pertes ou casses.' },
-    { q: 'Que faire de mes déchets ?', v: 'info',
-      r: 'Vous les triez sur place et rendez votre stand propre, en parfait état.' }
+    { q: 'Que faire de mes déchets et de mes liquides ?', v: 'info',
+      r: 'Vous remportez tout : sacs, cartons, emballages, eaux de lavage, huiles, fonds de cuve. Rien ne reste dans le hall ni dans ses poubelles, et vous rendez votre stand propre, en parfait état. Un nettoyage ou une évacuation à faire derrière vous est facturé.' }
   ] },
   { id: 'respect', titre: 'Si une règle n\'est pas respectée', questions: [
     { q: 'Que se passe-t-il si mon dossier n\'est pas conforme ?', v: 'info',
