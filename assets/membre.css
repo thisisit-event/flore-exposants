@@ -1,0 +1,65 @@
+/* FLORE 2027 · Espace équipe (benevole/) : ce qui s'ajoute au design commun des espaces (vip.css). */
+.mb-photo img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.mb-photo-grand { width: 120px !important; height: 120px !important; margin: 14px 0; font-size: 44px; }
+.mb-photo-carte { display: flex; flex-direction: column; align-items: flex-start; }
+.mb-photo-btn { cursor: pointer; margin-top: 14px; }
+.mb-h { font: 700 13px/1.3 var(--texte) !important; text-transform: uppercase; letter-spacing: .06em; color: var(--ciel-fonce); margin: 18px 0 2px !important; }
+
+/* Ce qui reste à faire */
+.mb-taches { margin-top: 12px; }
+.vip .mb-tache { width: 100%; text-align: left; border: 0; cursor: pointer; font: inherit; color: inherit; background: var(--soleil-voile); border-left: 4px solid var(--soleil-fonce); }
+.vip .mb-tache.fait { background: var(--ok-fond); border-left-color: var(--ok); opacity: .85; }
+.mb-tache .vip-ico { flex: none; }
+.vip .mb-ico-vide { background: #fff; border: 2px dashed var(--soleil-fonce); }
+.mb-tache div { flex: 1; min-width: 0; }
+.mb-go { flex: none; align-self: center; background: var(--encre); color: #fff; font: 700 13px var(--texte); padding: 7px 14px; border-radius: 999px; }
+
+/* Disponibilités */
+.mb-rapides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.vip .mb-rapide { display: grid; grid-template-columns: 30px 1fr; column-gap: 10px; align-items: center; text-align: left; padding: 12px 14px; border-radius: var(--r-petit);
+  border: 2px solid var(--ligne); background: #fff; cursor: pointer; font: inherit; color: var(--encre); transition: border-color .15s, background .15s; }
+.mb-rapide b { font: 800 16px/1.15 var(--titre); }
+.mb-rapide small { grid-column: 2; color: var(--doux); font-size: 13px; }
+.mb-coche { grid-row: span 2; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--creme); font-weight: 800; }
+.vip .mb-rapide.on { border-color: var(--encre); background: var(--soleil); }
+.mb-rapide.on .mb-coche { background: var(--encre); color: var(--soleil); }
+.vip .mb-rapide:disabled { opacity: .6; cursor: progress; }
+
+.mb-frise { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 10px; margin-top: 16px; }
+.mb-frise > span { font: 700 13px var(--texte); }
+.mb-f-barre { position: relative; height: 26px; border-radius: 8px; background: repeating-linear-gradient(90deg, var(--creme) 0 calc(100% / 17 - 1px), var(--ligne) calc(100% / 17 - 1px) calc(100% / 17)); }
+.mb-f-barre i { position: absolute; top: 0; bottom: 0; border-radius: 8px; }
+.mb-f-dispo { background: var(--soleil); }
+.mb-f-mission { background: var(--encre); }
+.mb-f-barre .mb-f-mission { top: 7px; bottom: 7px; background: var(--encre); border-radius: 4px; }
+.mb-f-mission.hors { background: var(--err) !important; }
+.mb-f-heures { display: flex; justify-content: space-between; margin: 4px 0 0 84px; font-size: 12px; color: var(--pale); }
+.mb-f-leg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 12px !important; font-size: 13px; color: var(--doux); }
+.mb-f-leg i { display: inline-block; width: 18px; height: 10px; border-radius: 3px; margin-right: -8px; }
+
+.mb-jours { display: grid; gap: 14px; margin-top: 12px; }
+.mb-jour { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--ligne); }
+.mb-jour > b { flex-basis: 100%; font-size: 15px; }
+.mb-plage { display: inline-flex; align-items: center; gap: 8px; background: var(--soleil-voile); border: 1px solid var(--soleil-fonce); border-radius: 999px; padding: 5px 6px 5px 12px; font-size: 14px; font-weight: 600; }
+.vip .mb-plage button { width: 24px; height: 24px; border-radius: 50%; border: 0; background: var(--encre); color: #fff; cursor: pointer; font: 700 15px/1 var(--texte); }
+
+/* Papiers */
+.mb-conv { max-height: 360px; overflow: auto; margin: 14px 0; padding: 18px 20px; background: var(--creme); border: 1px solid var(--ligne); border-radius: var(--r-petit); font-size: 14.5px; }
+.mb-conv h4 { margin: 14px 0 4px; font: 700 14px var(--texte); color: var(--encre); }
+.mb-conv h4:first-child { margin-top: 0; }
+.mb-signee { background: var(--ok-fond); color: var(--ok); font-weight: 700; padding: 12px 16px; border-radius: var(--r-petit); }
+.mb-oui-non { border: 0; margin: 0; padding: 12px 0; border-bottom: 1px solid var(--ligne); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.mb-oui-non legend { float: left; width: 100%; padding: 0; margin-bottom: 8px; font-size: 14.5px; color: var(--doux); }
+.mb-oui-non legend b { color: var(--encre); }
+.mb-oui-non label { position: relative; cursor: pointer; }
+.mb-oui-non input { position: absolute; opacity: 0; }
+.mb-oui-non span { display: inline-block; padding: 7px 18px; border-radius: 999px; border: 2px solid var(--ligne); font-weight: 700; font-size: 14px; background: #fff; }
+.mb-oui-non input:checked + span { background: var(--encre); border-color: var(--encre); color: #fff; }
+.mb-oui-non input:focus-visible + span { outline: 3px solid var(--ciel); outline-offset: 2px; }
+.mb-hors { display: block; margin-top: 6px; color: var(--err) !important; font-weight: 600; }
+
+@media (max-width: 640px) {
+  .mb-rapides { grid-template-columns: 1fr; }
+  .mb-frise { grid-template-columns: 56px 1fr; }
+  .mb-f-heures { margin-left: 66px; }
+}

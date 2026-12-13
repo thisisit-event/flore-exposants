@@ -953,7 +953,7 @@
   function heroFlore(titre, sous) {
     var f = etat.fiche, p = f.parametres, D = lesDates(f);
     var jours = Math.round((Date.parse((p.date_festival || '2027-04-17') + 'T12:00:00Z') - Date.parse(D.auj + 'T12:00:00Z')) / 864e5);
-    var logo = h('span', { class: 'hero-logo', hidden: true }), lg = fichiersDe('logo')[0];
+    var logo = h('a', { class: 'hero-logo', href: '/', 'aria-label': 'Retour à l\'accueil', title: 'Accueil', hidden: true }), lg = fichiersDe('logo')[0];
     if (lg) api.urlSignee(lg.chemin).then(function (u) { logo.appendChild(h('img', { src: u, alt: '' })); logo.hidden = false; }).catch(function () {});
     return h('section', { class: 'hero-accueil', 'aria-labelledby': 't-hero' },
       h('div', { class: 'hero-corps' }, logo,

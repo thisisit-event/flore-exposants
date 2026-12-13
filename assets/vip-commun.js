@@ -98,6 +98,17 @@
   async function demarrer(o) {
     opts = o; app = document.getElementById('vip-app'); sortie = document.getElementById('vip-sortie');
     sortie.addEventListener('click', deconnexion);
+    // La photo de profil (ou le logo) de l'en-tête ramène toujours à l'accueil de l'espace, comme partout
+    app.addEventListener('click', function (ev) {
+      var l = ev.target.closest('.vip-hero .vip-logo'); if (!l) return;
+      var o = app.querySelector('.vip-onglets button');
+      if (o && o.getAttribute('aria-current') !== 'page') o.click();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    app.addEventListener('keydown', function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('.vip-hero .vip-logo')) { ev.preventDefault(); ev.target.click(); } });
+    new MutationObserver(function () {
+      app.querySelectorAll('.vip-hero .vip-logo:not([role])').forEach(function (l) { l.setAttribute('role', 'button'); l.setAttribute('tabindex', '0'); l.setAttribute('aria-label', 'Retour à l\'accueil'); l.title = 'Accueil'; });
+    }).observe(app, { childList: true, subtree: true });
     if (DEMO) { await charger(); return; }
     client = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: o.session } });
     var s = (await client.auth.getSession()).data.session;
