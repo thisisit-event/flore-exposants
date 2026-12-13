@@ -947,3 +947,37 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .situation-etat { font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; border: 1px solid var(--ligne-forte); color: var(--encre-douce); background: var(--blanc); }
 .situation-ok .situation-etat { background: var(--ok-fond); color: var(--ok); border-color: var(--ok-trait); }
 .situation-cours .situation-etat { background: var(--marine); color: #fff; border-color: var(--marine); }
+
+/* Mon parcours : frise d'ensemble (tablette et ordinateur), détail en cartes ; sur mobile, ligne de temps compacte */
+.parcours-frise { display: none; }
+@media (min-width: 720px) {
+  .parcours-frise { display: grid; grid-template-columns: repeat(7, 1fr); list-style: none; margin: 0; padding: 18px 8px 14px; background: var(--blanc); border: 1px solid var(--ligne); border-radius: var(--rayon); }
+  .parcours-frise li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+  .parcours-frise li:not(:last-child)::after { content: ''; position: absolute; top: 15px; left: calc(50% + 18px); right: calc(-50% + 18px); height: 2px; background: var(--ligne); }
+  .parcours-frise li.frise-ok:not(:last-child)::after { background: var(--soleil-fonce); }
+  .frise-rond { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--blanc); border: 2px solid var(--ligne-forte); color: var(--nuit); }
+  .frise-ok .frise-rond { background: var(--soleil); border-color: var(--soleil-fonce); }
+  .frise-cours .frise-rond { border-color: var(--marine); box-shadow: inset 0 0 0 5px var(--blanc), inset 0 0 0 11px var(--marine); }
+  .frise-nom { font-size: 13px; font-weight: 600; color: var(--encre-douce); line-height: 1.25; padding: 0 4px; }
+  .frise-cours .frise-nom { color: var(--marine); font-weight: 800; }
+  .frise-ok .frise-nom { color: var(--encre); }
+  /* La frise donne l'ensemble : le détail passe en cartes, l'étape en cours sur toute la largeur */
+  .situation { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .situation-etape { display: block; padding: 0; }
+  .situation-etape::before, .situation-rond { display: none !important; }
+  .situation-corps { height: 100%; box-sizing: border-box; }
+  .situation-cours { grid-column: 1 / -1; order: -1; }
+}
+@media (min-width: 1180px) {
+  body.avec-laterale main[data-page="parcours"], body.avec-laterale main[data-page="parcours"] + .pied { max-width: 1160px; }
+}
+@media (max-width: 719px) {
+  .situation-etape { grid-template-columns: 28px 1fr; gap: 10px; padding-bottom: 10px; }
+  .situation-rond { width: 28px; height: 28px; font-size: 14px; }
+  .situation-etape:not(:last-child)::before { left: 13px; top: 28px; }
+  .situation-corps { padding: 12px 14px; gap: 6px; }
+  .situation-avenir .situation-corps { padding: 10px 12px; }
+  .situation-avenir .situation-corps p { font-size: 14px; }
+  .situation-tete h2 { font-size: 15px; }
+  .situation-etat { font-size: 12px; padding: 2px 8px; }
+}
