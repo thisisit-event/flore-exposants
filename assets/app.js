@@ -1108,55 +1108,88 @@
   function ajusterTexte(x, texte, poids, taille, largeur) {
     do { x.font = poids + ' ' + taille + 'px Telegraf, sans-serif'; taille -= 2; } while (x.measureText(texte).width > largeur && taille > 30);
   }
+  // Style collage, comme l'affiche : traits à la main (rough.js, MIT), étiquettes de papier scotchées, aucun aplat d'interface.
+  // Tirage fixe par exposant (graine) : la même affiche à chaque génération.
+  var ROUGH = null;
+  function chargerRough() {
+    if (window.rough) return Promise.resolve(window.rough);
+    if (!ROUGH) ROUGH = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'assets/vendor/rough-4.6.6.js'; sc.onload = function () { ok(window.rough); }; sc.onerror = ko; document.head.appendChild(sc); });
+    return ROUGH;
+  }
+  function graine(t) { var g = 7; String(t).split('').forEach(function (c) { g = (g * 31 + c.charCodeAt(0)) % 2147483647; }); return g || 1; }
+  // Papier blanc aux bords irréguliers, légèrement tourné, avec un morceau de scotch ; dessiner(x) peint le contenu au centre
+  function etiquette(x, rc, cx, cy, w, hh, angle, sd, dessiner) {
+    x.save(); x.translate(cx, cy); x.rotate(angle * Math.PI / 180);
+    x.save(); x.shadowColor = 'rgba(8,20,45,.28)'; x.shadowBlur = 22; x.shadowOffsetY = 8;
+    rc.polygon([[-w / 2, -hh / 2], [w / 2, -hh / 2 + 4], [w / 2 - 3, hh / 2], [-w / 2 + 2, hh / 2 - 3]], { fill: '#FFFFFF', fillStyle: 'solid', stroke: 'none', roughness: 1.4, seed: sd });
+    x.restore();
+    if (dessiner) dessiner(x, w, hh);
+    x.save(); x.rotate((angle > 0 ? -1 : 1) * 9 * Math.PI / 180); x.fillStyle = 'rgba(244,236,210,.82)';
+    x.fillRect(-w * 0.16, -hh / 2 - 26, w * 0.32, 52); x.restore();
+    x.restore();
+  }
+  function poser(x, img, w, hh, marge) {
+    var r = Math.min((w - marge) / img.width, (hh - marge) / img.height);
+    x.drawImage(img, -img.width * r / 2, -img.height * r / 2, img.width * r, img.height * r);
+  }
   async function dessinerAffiche(fond, e, logoUrl) {
     await chargerPolicesKit();
+    var rough = await chargerRough();
     var c = document.createElement('canvas'); c.width = AFF_W; c.height = AFF_H;
-    var x = c.getContext('2d');
+    var x = c.getContext('2d'), rc = rough.canvas(c), sd = graine(e.id || e.nom_affiche || 'flore');
     x.drawImage(fond, 0, 0, AFF_W, AFF_H);
-    var y0 = Math.round(AFF_H * AFF_BANDEAU), bh = AFF_H - y0, m = 118, cote = bh - 140, yc = y0 + 70;
-    var logos = await Promise.all(PARTENAIRES_AFFICHE.map(function (pa) { return chargerImage(CDN_LOGOS + pa.n + '-flore-festival.webp').then(function (img) { return { img: img, grand: pa.grand }; }, function () { return null; }); }));
-    logos = logos.filter(Boolean);
+    var y0 = Math.round(AFF_H * AFF_BANDEAU), m = 118, LIME = '#DDF050';
+    // Ligne de séparation tracée à la main, entre l'affiche du festival et la partie de l'exposant
+    rc.line(m - 30, y0 + 6, AFF_W - m + 30, y0 - 4, { stroke: LIME, strokeWidth: 9, roughness: 2.2, bowing: 2, seed: sd });
+    // Partenaires : une bande de papier scotchée au-dessus de la ligne, logos d'origine aux tailles des contrats
+    var logos = (await Promise.all(PARTENAIRES_AFFICHE.map(function (pa) { return chargerImage(CDN_LOGOS + pa.n + '-flore-festival.webp').then(function (img) { return { img: img, grand: pa.grand }; }, function () { return null; }); }))).filter(Boolean);
     if (logos.length) {
-      var ec = 20, bas = y0 - 56, dim = function (l) { return l.grand ? { w: 300, h: 196 } : { w: 196, h: 128 }; };
-      var total = logos.reduce(function (a, l) { return a + dim(l).w; }, 0) + (logos.length - 1) * ec, tx = AFF_W - m - total;
-      x.textBaseline = 'alphabetic'; x.fillStyle = '#FFFFFF'; x.font = '400 34px Telegraf, sans-serif';
-      x.fillText('Nos partenaires', tx, bas - Math.max.apply(null, logos.map(function (l) { return dim(l).h; })) - 18);
-      logos.forEach(function (l) {
-        var d = dim(l), ty = bas - d.h, img = l.img;
-        x.save(); x.shadowColor = 'rgba(11,24,50,.25)'; x.shadowBlur = 18; x.shadowOffsetY = 6;
-        x.fillStyle = '#FFFFFF'; x.beginPath(); x.roundRect(tx, ty, d.w, d.h, 18); x.fill(); x.restore();
-        var r = Math.min((d.w - 34) / img.width, (d.h - 28) / img.height);
-        x.drawImage(img, tx + (d.w - img.width * r) / 2, ty + (d.h - img.height * r) / 2, img.width * r, img.height * r);
-        tx += d.w + ec;
+      var dim = function (l) { return l.grand ? { w: 300, h: 160 } : { w: 170, h: 128 }; }, ec = 30;
+      var lw = logos.reduce(function (a, l) { return a + dim(l).w; }, 0) + (logos.length - 1) * ec, bw = lw + 80, bh = 220;
+      var bx = AFF_W - m - bw / 2, by = y0 - 70 - bh / 2;
+      x.textBaseline = 'alphabetic'; x.fillStyle = '#FFFFFF'; x.font = '400 36px Telegraf, sans-serif';
+      x.fillText('Nos partenaires', bx - bw / 2 + 10, by - bh / 2 - 26);
+      etiquette(x, rc, bx, by, bw, bh, -1.5, sd + 1, function (x2) {
+        var tx = -lw / 2;
+        logos.forEach(function (l) {
+          var d = dim(l);
+          x2.save(); x2.translate(tx + d.w / 2, 4); poser(x2, l.img, d.w, d.h, 0); x2.restore();
+          tx += d.w + ec;
+        });
       });
     }
-    x.fillStyle = '#F5F1E8'; x.fillRect(0, y0, AFF_W, bh);
-    x.fillStyle = '#0E1E3D'; x.fillRect(0, y0, AFF_W, 8);
-    var gauche = m;
+    // Exposant : son logo sur une étiquette scotchée, son nom, son code dans un cadre tracé à la main, le QR de la billetterie
+    var cote = 330, yc = y0 + (AFF_H - y0) / 2 + 6, gauche = m;
     if (logoUrl) {
       try {
         var img = await chargerImage(logoUrl);
-        x.fillStyle = '#FFFFFF'; x.beginPath(); x.roundRect(m, yc, cote, cote, 28); x.fill();
-        x.strokeStyle = 'rgba(14,30,61,.15)'; x.lineWidth = 3; x.stroke();
-        var r = Math.min((cote - 50) / img.width, (cote - 50) / img.height);
-        x.drawImage(img, m + (cote - img.width * r) / 2, yc + (cote - img.height * r) / 2, img.width * r, img.height * r);
-        gauche = m + cote + 70;
+        etiquette(x, rc, m + cote / 2, yc, cote, cote, -3, sd + 2, function (x2, w, hh) { poser(x2, img, w, hh, 56); });
+        gauche = m + cote + 80;
       } catch (err) { /* logo indisponible : le texte prend la place */ }
     }
-    // QR code de la billetterie : flore-festival.fr/billetterie/ ouvre directement le formulaire d'achat
-    var q = cote - 40;
-    x.fillStyle = '#FFFFFF'; x.beginPath(); x.roundRect(AFF_W - m - cote, yc, cote, cote, 28); x.fill();
-    window.FLORE_QR.dessiner(x, SITE_FLORE + '/billetterie/', AFF_W - m - cote + 20, yc + 20, q, '#0E1E3D', '#FFFFFF');
-    var largeur = AFF_W - m - cote - 70 - gauche, y = yc + 4;
-    x.textBaseline = 'top'; x.fillStyle = '#0E1E3D';
-    x.font = '400 50px Telegraf, sans-serif'; x.fillText('Retrouvez-nous à FLORE', gauche, y); y += 66;
-    ajusterTexte(x, e.nom_affiche || 'Votre stand', '800', 88, largeur); x.fillText(e.nom_affiche || 'Votre stand', gauche, y); y += 104;
-    if (e.numero_emplacement) { x.font = '400 44px Telegraf, sans-serif'; x.fillStyle = '#3D4A5C'; x.fillText('Emplacement ' + e.numero_emplacement, gauche, y); y += 56; }
+    etiquette(x, rc, AFF_W - m - cote / 2, yc, cote, cote, 3, sd + 3, function (x2, w) {
+      var q = w - 56; window.FLORE_QR.dessiner(x2, SITE_FLORE + '/billetterie/', -q / 2, -q / 2, q, '#0E1E3D', '#FFFFFF');
+    });
+    var largeur = AFF_W - m - cote - 340 - gauche, y = yc - 150;
+    x.textBaseline = 'top'; x.fillStyle = '#FFFFFF';
+    x.font = '400 46px Telegraf, sans-serif'; x.fillText('Retrouvez-nous à FLORE', gauche, y); y += 62;
+    ajusterTexte(x, e.nom_affiche || 'Votre stand', '800', 92, largeur); x.fillText(e.nom_affiche || 'Votre stand', gauche, y); y += 112;
+    if (e.numero_emplacement) { x.font = '400 42px Telegraf, sans-serif'; x.fillText('Emplacement ' + e.numero_emplacement, gauche, y - 8); y += 50; }
     var code = String(e.code_promo || '').trim(), note = String(e.code_promo_note || '').trim();
     if (code) {
-      var l = pilule(x, code, gauche, y + 6, '#0E1E3D', '#DDF050', 54);
-      if (note) { x.font = '400 40px Telegraf, sans-serif'; x.fillStyle = '#0E1E3D'; x.textBaseline = 'middle'; x.fillText(note, gauche + l + 28, y + 6 + 51); x.textBaseline = 'top'; }
+      x.font = '800 62px Telegraf, sans-serif';
+      var cw = x.measureText(code).width + 64, ch = 100;
+      rc.rectangle(gauche, y, cw, ch, { stroke: LIME, strokeWidth: 6, roughness: 1.8, bowing: 1.5, seed: sd + 4 });
+      x.fillStyle = LIME; x.textBaseline = 'middle'; x.fillText(code, gauche + 32, y + ch / 2 + 3);
+      if (note) { x.fillStyle = '#FFFFFF'; x.font = '400 40px Telegraf, sans-serif'; x.fillText(note, gauche + cw + 30, y + ch / 2 + 2); }
+      x.textBaseline = 'top';
     } else { x.font = '400 44px Telegraf, sans-serif'; x.fillText('Billets sur flore-festival.fr', gauche, y + 10); }
+    // « Vos billets » et une flèche tracée à la main vers le QR code
+    var fx = AFF_W - m - cote - 34, fy = yc + 70;
+    x.fillStyle = '#FFFFFF'; x.font = '800 44px Telegraf, sans-serif'; x.textBaseline = 'alphabetic'; x.textAlign = 'center';
+    x.fillText('Vos billets', fx - 170, fy - 50); x.textAlign = 'left';
+    rc.curve([[fx - 250, fy - 20], [fx - 140, fy + 30], [fx - 6, fy - 6]], { stroke: LIME, strokeWidth: 6, roughness: 1.1, seed: sd + 5 });
+    rc.linearPath([[fx - 46, fy - 34], [fx - 4, fy - 6], [fx - 48, fy + 12]], { stroke: LIME, strokeWidth: 6, roughness: 0.9, seed: sd + 6 });
     return c;
   }
   function ligneAffiche() {
