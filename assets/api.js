@@ -203,6 +203,8 @@
     var auj = jourSimule || new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Paris' }).format(new Date());
     var figee = /verrou/.test(location.search) || auj > DATES.date_fiche_figee;
     var paye = /[?&]paye\b/.test(location.search);
+    // Mes paiements : facture d'emplacement à régler par défaut (?sanspaiement : pas encore de facture ; ?paye : payée)
+    var sansPaiement = /[?&]sanspaiement\b/.test(location.search);
     var sansCode = /[?&]sanscode\b/.test(location.search);
     // ?espace=jardin|boutique|cocon choisit l'espace de l'exposant fictif (boutique par défaut)
     var espaceDemo = (location.search.match(/[?&]espace=(jardin|boutique|cocon)\b/) || [])[1] || 'boutique';
@@ -221,7 +223,7 @@
       exposant: {
         id: id, slug: 'demo', emails_acces: ['demo@exemple.fr'], nom_affiche: 'Biscuiterie Démo', responsable: 'Camille Durand', responsable_prenom: 'Camille', responsable_nom: 'Durand',
         raison_sociale: '', statut_juridique: '', siret: '', tva_intra: '', email: 'demo@exemple.fr', telephone: '', adresse_facturation: '', ville: '',
-        espace: espaceDemo, numero_emplacement: null, facture_ticket: paye ? 'payee' : (auj >= DATES.date_paiement_emplacement ? 'envoyee' : 'a_faire'), facture_options: 'a_faire',
+        espace: espaceDemo, numero_emplacement: null, facture_ticket: paye ? 'payee' : (sansPaiement ? 'a_faire' : 'envoyee'), facture_options: 'a_faire',
         place_confirmee_le: paye ? '2027-01-12T10:00:00Z' : null, fiche_site_active: false, fiche_publique_le: null,
         texte_court: 'Biscuits sans gluten faits à la main, à croquer sur place ou à emporter.', texte_long: 'Une petite biscuiterie fictive du mode démonstration : sablés, cookies et galettes, préparés dans un atelier dédié.', instagram: '', site: '', facebook: '', tiktok: '', contact_public_tel: '', contact_public_email: '', autorisation_visuels: false,
         dossier: {},
@@ -248,6 +250,10 @@
       ],
       relances: [{ id: 'r1', section: 'produits', message: 'Pouvez-vous ajouter la composition complète de vos cookies, allergènes en majuscules ?', le: '2026-12-10T09:00:00Z' }],
       ressources: [{ id: 'res1', titre: 'Document à lire (exemple)', description: 'Document fictif du mode démonstration', chemin: 'demo/document-exemple.pdf' }],
+      paiements: sansPaiement ? [] : [{ id: 'pai1', objet: 'emplacement', libelle: 'Emplacement exposant', montant_ht: 99, tva: 0.2, statut: paye ? 'paye' : 'a_regler', moyen: paye ? 'carte' : null,
+        lignes: [{ libelle: 'Emplacement exposant 3 × 2 m, FLORE Festival, samedi 17 avril 2027, communication incluse', quantite: 1, prix_ht: 99 }],
+        facture_numero: 'F-2027-001', facture_chemin: id + '/facture/F-2027-001.pdf', lien_paiement: paye ? null : 'https://exemple.invalid/paiement-demo', lien_expire_le: null,
+        envoye_le: '2027-01-02T09:00:00Z', paye_le: paye ? '2027-01-12T10:00:00Z' : null, rembourse_le: null }],
       options: [], produits: [], documents: [],
       contenus: [{ cle: 'regles_vente', titre: 'Les règles de vente (exemple)', texte: '## En bref\n\n- Ce qui est annoncé **sans gluten** l\'est vraiment.\n- Chaque produit affiche ses allergènes.\n\n> Texte d\'exemple du mode démonstration.', version: 1 }],
       demandes: [{ id: 'd1', texte: 'Peut-on arriver avec une remorque ?', statut: 'repondue', reponse: 'Oui, garez-la sur le parking exposants, côté hall B.', cree_le: '2026-12-08T10:00:00Z', repondu_le: '2026-12-08T15:00:00Z' }]

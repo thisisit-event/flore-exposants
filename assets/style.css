@@ -1101,3 +1101,20 @@ p.quiz-confirmer { font-size: 14px; color: var(--alerte); font-weight: 600; }
   .regles > .regles-theme, .regles > .aide-accueil { grid-column: 2; }
   .regles > .regles-theme h2 { margin-top: 0; }
 }
+
+/* Mes paiements */
+.paie { display: flex; flex-direction: column; gap: 12px; }
+.paie-tete { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; }
+.paie-tete > div { display: flex; flex-direction: column; gap: 2px; }
+.paie-tete b { font-size: 17px; }
+.paie-num { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--marine); color: #fff; }
+.paie-ok .paie-num { background: var(--ok); }
+.paie-cours { border-color: var(--marine); box-shadow: inset 3px 0 0 var(--soleil); }
+.paie-montant b { font-size: 28px; font-weight: 700; letter-spacing: -.01em; }
+.paie-lignes { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ligne); }
+.paie-lignes li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--ligne); font-size: 15px; }
+.bouton-payer { align-self: flex-start; font-size: 17px; padding: 12px 22px; }
+@media (max-width: 559px) { .bouton-payer { align-self: stretch; text-align: center; } }
+.paie .bouton-secondaire { align-self: flex-start; }
+.paie-lignes b { white-space: nowrap; }
+@media (max-width: 559px) { .paie .bouton-secondaire { align-self: stretch; text-align: center; } }
