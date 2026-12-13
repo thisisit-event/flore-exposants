@@ -476,7 +476,7 @@
     };
 
     // Facturation : seulement ce qui sert à facturer (la forme juridique est facultative)
-    [['responsable', 'Prénom et nom du responsable'], ['telephone', 'Téléphone'], ['email', 'E-mail de contact'], ['raison_sociale', 'Raison sociale'],
+    [['responsable_prenom', 'Prénom du responsable'], ['responsable_nom', 'Nom du responsable'], ['telephone', 'Téléphone'], ['email', 'E-mail de contact'], ['raison_sociale', 'Raison sociale'],
      ['siret', 'SIRET'], ['adresse_facturation', 'Adresse de facturation'], ['ville', 'Code postal et ville']]
       .forEach(function (c) { req('coordonnees', c[1], c[0] === 'siret' ? /^\d{14}$/.test(String(e.siret || '').replace(/\s/g, '')) : plein(e[c[0]])); });
 
@@ -965,7 +965,7 @@
   }
   function pageAccueil() {
     var f = etat.fiche, e = f.exposant, b = bilan(f), p = f.parametres, esp = ESPACES[e.espace];
-    var prenom = ((e.responsable || '').trim().split(/\s+/)[0]) || '';
+    var prenom = (e.responsable_prenom || '').trim() || ((e.responsable || '').trim().split(/\s+/)[0]) || '';
     if (prenom && prenom === prenom.toUpperCase()) prenom = prenom.toLowerCase().replace(/(^|[-'])(\S)/g, function (m, a, c) { return a + c.toUpperCase(); });
     var S = placeDe(f), figee = !!(f.fiche_figee || f.verrouille);
     var limite = jourLong(p.date_fiche_figee || '2027-03-31');
@@ -1922,8 +1922,12 @@
 
   function pageCoordonnees() {
     var f = etat.fiche, e = f.exposant;
-    var cles = ['responsable', 'telephone', 'email', 'raison_sociale', 'statut_juridique', 'siret', 'tva_intra', 'adresse_facturation', 'ville'];
+    var cles = ['responsable_prenom', 'responsable_nom', 'telephone', 'email', 'raison_sociale', 'statut_juridique', 'siret', 'tva_intra', 'adresse_facturation', 'ville'];
     var init = {}; cles.forEach(function (k) { init[k] = e[k] === null || e[k] === undefined ? '' : String(e[k]); });
+    // Profil d'avant la séparation : le premier mot de « responsable » sert de prénom, le reste de nom
+    if (!init.responsable_prenom && !init.responsable_nom && e.responsable) {
+      var mots = String(e.responsable).trim().split(/\s+/); init.responsable_prenom = mots.shift() || ''; init.responsable_nom = mots.join(' ');
+    }
     var s = modeleSection('identite', init), m = s.m;
     // « ville » garde le code postal et la commune ensemble (« 01000 Bourg-en-Bresse ») : deux cases à l'écran
     var cp0 = (String(m.ville || '').match(/^\s*(\d{5})\s*(.*)$/) || []);
@@ -1969,7 +1973,8 @@
       avisBrouillon('identite', s),
       legendeRequis(),
       carte('Contact', h('div', { class: 'grille-form' },
-        c('responsable', { requis: true, label: 'Prénom et nom du responsable', max: 120, autocomplete: 'name', classe: 'champ-plein' }),
+        c('responsable_prenom', { requis: true, label: 'Prénom du responsable', max: 60, autocomplete: 'given-name', classe: 'champ-moitie' }),
+        c('responsable_nom', { requis: true, label: 'Nom du responsable', max: 60, autocomplete: 'family-name', classe: 'champ-moitie' }),
         c('telephone', { requis: true, label: 'Téléphone', type: 'tel', max: 30, autocomplete: 'tel', inputmode: 'tel', classe: 'champ-moitie' }),
         c('email', { requis: true, label: 'E-mail de contact', type: 'email', max: 200, autocomplete: 'email', classe: 'champ-moitie', aide: 'Peut être différent de votre adresse de connexion.' }))),
       carte('Facturation', [
@@ -1990,6 +1995,7 @@
           throw new Error(/^\d{14}$/.test(d.siret) ? 'Ce SIRET semble incorrect : vérifiez les 14 chiffres sur votre Kbis.' : 'Le SIRET compte 14 chiffres : vous en avez saisi ' + d.siret.replace(/\D/g, '').length + '.');
         }
         d.tva_intra = String(d.tva_intra || '').replace(/\s/g, '').toUpperCase();
+        d.responsable_prenom = String(d.responsable_prenom || '').trim(); d.responsable_nom = String(d.responsable_nom || '').trim();
         return sauverSection('identite', d);
       }, 'coordonnees')
     );
@@ -2470,6 +2476,11 @@
       } catch (e) { try { await api.supprimerFichier(chemin); } catch (e2) { /* rien */ } throw e; }
       return chemin;
     }
+    function icoPhoto() {
+      var sp = h('span', { class: 'ico-photo', 'aria-hidden': 'true' });
+      sp.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg>';
+      return sp;
+    }
     function miniature(chemin, alt) {
       var cadre = h('span', { class: 'ingr-photo faite' });
       api.urlSignee(chemin).then(function (u) {
@@ -2486,7 +2497,7 @@
       function rendre() {
         var n = p.etiquettes.length;
         var input = h('input', { type: 'file', accept: 'image/*,.heic,.heif', class: 'sr' });
-        var lab = lecture() || n >= 4 ? null : h('label', { class: n ? 'bouton-lien etiq-autre' : 'ingr-bouton a-faire' }, input, h('span', { text: n ? 'Ajouter une autre photo' : 'Photo de l\'étiquette' }));
+        var lab = lecture() || n >= 4 ? null : h('label', { class: n ? 'bouton-lien etiq-autre' : 'ingr-bouton a-faire' }, input, n ? null : icoPhoto(), h('span', { text: n ? 'Ajouter une autre photo' : 'Photo de l\'étiquette' }));
         if (lab) input.addEventListener('change', async function () {
           var fic = input.files && input.files[0]; if (!fic) return;
           lab.classList.add('en-cours'); lab.lastChild.textContent = 'Envoi…';
@@ -2521,14 +2532,14 @@
             img.addEventListener('click', function () { voirFichier(g.etiquette); });
             cadre.appendChild(img);
           }).catch(function () { cadre.textContent = '✓'; });
-        } else cadre.appendChild(h('span', { 'aria-hidden': 'true', text: '?' }));
+        } else cadre.appendChild(icoPhoto());
         return cadre;
       }
       function boutonPhoto(g) {
         if (lecture()) return null;
         var input = h('input', { type: 'file', accept: 'image/*,.heic,.heif', class: 'sr' });
         var etiq = h('span', null, h('span', { class: 'txt-long', text: g.etiquette ? 'Changer la photo' : 'Photo de l\'étiquette' }), h('span', { class: 'txt-court', text: g.etiquette ? 'Changer' : 'Photo' }));
-        var lab = h('label', { class: 'ingr-bouton' + (g.etiquette ? '' : ' a-faire'), title: 'Photo de l\'étiquette de ' + g.nom }, input, etiq);
+        var lab = h('label', { class: 'ingr-bouton' + (g.etiquette ? '' : ' a-faire'), title: 'Photo de l\'étiquette de ' + g.nom }, input, g.etiquette ? null : icoPhoto(), etiq);
         input.addEventListener('change', async function () {
           var fic = input.files && input.files[0]; if (!fic) return;
           lab.classList.add('en-cours'); etiq.textContent = 'Envoi…';
@@ -2582,7 +2593,7 @@
         var n = p.ingredients.length, ph = p.ingredients.filter(function (g) { return g.etiquette; }).length;
         remplacer(zone,
           h('div', { class: 'ingr-tete' }, h('b', { text: 'Ses ingrédients' }),
-            n ? h('span', { class: 'ingr-compte' + (ph === n ? ' complet' : ''), text: ph === n ? 'Toutes les étiquettes sont là' : ph + ' étiquette' + (ph > 1 ? 's' : '') + ' sur ' + n }) : null),
+            n ? h('span', { class: 'ingr-compte' + (ph === n ? ' complet' : ''), text: ph === n ? '✓ Toutes les étiquettes sont là' : (n - ph) + ' photo' + (n - ph > 1 ? 's' : '') + ' d\'étiquette à ajouter' }) : null),
           n ? null : h('p', { class: 'discret', text: 'Ajoutez les ingrédients un par un, comme sur une étiquette. Pour chacun, prenez en photo son étiquette : c\'est elle qui prouve qu\'il est sans gluten ou sans lactose. On ne vous demande jamais votre recette.' }),
           n ? h('ol', { class: 'ingr-liste' }, p.ingredients.map(ligne)) : null,
           lecture() ? null : formAjout(),

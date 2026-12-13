@@ -970,3 +970,14 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 @media (max-width: 719px) {
   body:has(.barre-enregistrer) .chat-lanceur { bottom: calc(86px + env(safe-area-inset-bottom)); width: 50px; height: 50px; right: 14px; }
 }
+/* Photo d'étiquette : l'appareil photo dit tout de suite ce qu'on attend */
+.ingr-bouton { display: inline-flex; align-items: center; gap: 6px; }
+.ico-photo { display: inline-grid; place-items: center; line-height: 0; }
+.ingr-photo .ico-photo { color: var(--encre-douce); }
+.ingr-photo .ico-photo svg { width: 22px; height: 22px; }
+.etiq-photo .ingr-photo .ico-photo svg { width: 30px; height: 30px; }
+/* Pied de page : une ligne sur l'écran de connexion seulement (là où les données sont collectées).
+   Une fois connecté, la case « données » de Mes engagements et Mes messages prennent le relais. */
+body.avec-laterale .pied { display: none; }
+.pied { text-align: center; font-size: 12px; color: var(--pale); padding-top: 8px; }
+.pied p { margin: 0; }

@@ -219,7 +219,7 @@
         texte_infos_pratiques: 'Samedi 17 avril 2027, de 11h à 22h, à Ainterexpo, Bourg-en-Bresse.\nInstallation le vendredi 16 avril de 14h à 18h, ou le samedi 17 avril de 7h à 9h.\nContrôle des stands le samedi entre 9h et 11h, avant l\'ouverture au public.'
       },
       exposant: {
-        id: id, slug: 'demo', emails_acces: ['demo@exemple.fr'], nom_affiche: 'Biscuiterie Démo', responsable: 'Camille Durand',
+        id: id, slug: 'demo', emails_acces: ['demo@exemple.fr'], nom_affiche: 'Biscuiterie Démo', responsable: 'Camille Durand', responsable_prenom: 'Camille', responsable_nom: 'Durand',
         raison_sociale: '', statut_juridique: '', siret: '', tva_intra: '', email: 'demo@exemple.fr', telephone: '', adresse_facturation: '', ville: '',
         espace: espaceDemo, numero_emplacement: null, facture_ticket: paye ? 'payee' : (auj >= DATES.date_paiement_emplacement ? 'envoyee' : 'a_faire'), facture_options: 'a_faire',
         place_confirmee_le: paye ? '2027-01-12T10:00:00Z' : null, fiche_site_active: false, fiche_publique_le: null,
