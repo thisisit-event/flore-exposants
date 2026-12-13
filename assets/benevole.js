@@ -111,6 +111,6 @@
   });
 
   V.demarrer({ session: 'flore-benevole-session', titre: 'Espace bénévole', accroche: 'Ton espace bénévole', lire: 'benevole_espace_lire', rendre: rendre, demo: demo,
-    texteConnexion: 'Entre l\'adresse e-mail de ta candidature : tu recevras un code de connexion à 6 chiffres.',
+    texteConnexion: 'Entre l\'adresse e-mail de ta candidature (une fois acceptée dans l\'équipe) : tu recevras un code de connexion à 6 chiffres.',
     texteFerme: 'Ton adresse est bien connectée, mais ton espace bénévole n\'est pas encore ouvert.' });
 })();
