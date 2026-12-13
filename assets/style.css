@@ -918,3 +918,14 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .bonus > p { margin: 0; font-size: var(--t3); color: var(--encre-douce); }
 .bonus-marque { display: inline-block; margin-right: 4px; padding: 1px 7px; border-radius: 999px; background: var(--soleil-voile); color: var(--encre); font-weight: 700; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
 .bonus .aide { display: none; }
+/* Les bons gestes : photos d'exemple, une idée par vignette */
+.gestes { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.geste { display: flex; flex-direction: column; border: 1px solid var(--ligne); border-radius: var(--rayon); overflow: hidden; background: var(--blanc); }
+.geste img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: var(--zone); }
+.geste-corps { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 12px; font-size: 14px; line-height: 1.45; }
+.geste-corps b { font-size: 15px; }
+.geste-prix { margin-top: 2px; font-size: var(--t3); font-weight: 600; color: var(--marine); }
+@media (max-width: 559px) {
+  .gestes { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 78%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; }
+  .geste { scroll-snap-align: start; }
+}

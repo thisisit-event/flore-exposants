@@ -905,6 +905,30 @@
       h('div', { class: 'actions', style: 'justify-content:space-between' }, histo, ouvrir), zone);
   }
 
+  // ================================================================== Les bons gestes (contamination croisée), en photos
+  // Pour comprendre en un coup d'œil quoi apporter : du matériel simple, facile à trouver et peu cher.
+  // Ordres de prix indicatifs, sans marque ni lien : magasins de cuisine, de déco, grandes surfaces, grossistes.
+  function carteGestes(cuisine) {
+    var G = [
+      ['cloche-par-produit', 'Une cloche par produit', 'Les miettes d\'un gâteau ne tombent pas sur le voisin. Un produit, une cloche, une assiette.', 'Cloche en verre ou en plastique : 10 à 25 €'],
+      ['pince', 'Une pince par produit', 'Jamais à la main, et jamais la même pince d\'un produit à l\'autre : elle transporterait les traces.', 'Pince inox : 2 à 5 € pièce'],
+      ['boite-fermee', 'Fermé côté public', 'Le public regarde, vous servez. Un couvercle fermé et un petit mot « Merci de ne pas toucher ».', 'Boîte à viennoiseries : 15 à 30 €'],
+      ['etiquette', 'Une étiquette devant chaque produit', 'Le nom du produit et ses allergènes, lisibles sans demander. Votre QR code FLORE complète, il ne remplace pas.', 'Mini-ardoise ou chevalet : 1 à 2 € pièce'],
+      ['sur-pied', 'En hauteur, loin du bord', 'Sur un pied, hors de portée des mains, des sacs et des poussettes. Et bien plus beau en vitrine.', 'Présentoir sur pied avec cloche : 15 à 30 €'],
+      ['cloche-verre', 'Couvert entre deux services', 'Vous servez une part, vous refermez. Le produit reste protégé toute la journée.', 'La même cloche suffit']
+    ];
+    return carte('Les bons gestes contre la contamination croisée', [
+      h('p', { class: 'discret', text: cuisine
+        ? 'Sur votre stand, chaque plat doit rester à l\'abri des traces de gluten et de lait jusqu\'à l\'assiette. Ce matériel simple et peu cher suffit pour ce qui est exposé ; en cuisine, des ustensiles dédiés à chaque préparation.'
+        : 'Sur votre stand, chaque produit doit rester à l\'abri des traces de gluten et de lait jusqu\'à la main du client. Ce matériel simple et peu cher suffit. Si vous proposez une dégustation, il est obligatoire : pince, cloche ou support fermé, et vitrine réfrigérée pour le frais.' }),
+      h('ul', { class: 'gestes' }, G.map(function (g) {
+        return h('li', { class: 'geste' },
+          h('img', { src: 'assets/gestes/' + g[0] + '.jpg?v=1', alt: g[1], loading: 'lazy', width: 800, height: 600 }),
+          h('div', { class: 'geste-corps' }, h('b', { text: g[1] }), h('span', { text: g[2] }), h('span', { class: 'geste-prix', text: g[3] })));
+      })),
+      h('p', { class: 'discret', text: 'Prix indicatifs : magasins de cuisine ou de déco, grandes surfaces, grossistes pour les professionnels. Rien à commander auprès de FLORE.' })]);
+  }
+
   // ================================================================== Accueil
   // Pensé en parcours : d'abord l'émotion (vous êtes exposant FLORE, le compte à rebours), puis UNE chose à faire,
   // puis la carte du dossier, puis les dates. Pas d'orange « à compléter » partout : « à faire », en neutre.
@@ -2723,6 +2747,7 @@
         h('div', { style: 'margin-top:14px' }, blocQuestions('produits', 'atelier', m, s))]),
       carte('Vos produits', [zoneMini, zoneListe, lienGuide('produits', 'Voir le guide : construire votre offre sans risque')]),
       carte('Chaîne du froid', [zoneFroid, blocQuestions('produits', 'froid', m, s, majFroid)]),
+      carteGestes(cuisine),
       carte(cuisine ? 'Vente et bénévoles' : 'Vente, dégustation et bénévoles', blocQuestions('produits', 'vente', m, s)),
       // Bonus, présenté comme tel : un encadré léger, pas une carte de plus à remplir
       h('section', { class: 'bonus', 'aria-label': 'Bonus : photo de votre installation' },
