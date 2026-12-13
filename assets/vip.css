@@ -208,4 +208,7 @@ body.vip { margin: 0; min-height: 100vh; display: flex; flex-direction: column; 
   .vip-marque span { display: none; }
   .vip-billet::before, .vip-billet::after { right: 94px; }
   .vip-billet-n { width: 76px; padding-left: 12px; }
+  .vip-ligne { flex-wrap: wrap; }
+  .vip-ligne > div { flex: 1 1 calc(100% - 60px); }
+  .vip-ligne > .vip-btn { margin-left: 54px; }
 }

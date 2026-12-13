@@ -4,7 +4,7 @@
 // Le reste de l'application garde sa forme interne « #/page » : FLORE_ROUTE.hash() la reconstruit depuis le chemin.
 (function () {
   'use strict';
-  var INTERNE = /^\/(?!admin(\/|$)|partenaire(\/|$)|assets\/|docs\/)/;
+  var INTERNE = /^\/(?!admin(\/|$)|partenaire(\/|$)|club(\/|$)|assets\/|docs\/)/;
   // 1. Retour de 404.html : /?route=stand&demo → /stand?demo
   var m = location.search.match(/[?&]route=([^&]*)/);
   if (m) {
