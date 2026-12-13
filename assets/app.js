@@ -3227,7 +3227,8 @@
       ['Samedi 17 avril', 'dès 7h', 'Installation, au choix', 'Ou le matin même : tout doit être prêt à 9h.'],
       ['Samedi', '9h – 11h', 'FLORE passe sur chaque stand', 'Produits, étiquettes, matériel : on vérifie ensemble, puis vous recevez le feu vert.'],
       ['Samedi', '11h', 'Ouverture au public', 'C\'est parti jusqu\'au soir.'],
-      ['Samedi', '22h', 'Fermeture', 'Démontage à partir de 22h, pas avant. L\'heure de fin du démontage est en cours de confirmation avec Ainterexpo.']
+      ['Samedi', '22h', 'Fermeture', 'Le public sort du hall. Rien ne bouge avant.'],
+      ['Samedi', '22h – minuit', 'Démontage', 'Au feu vert de FLORE, une fois le dernier visiteur sorti. Tout est parti à minuit : pas de démontage le dimanche.']
     ];
     var COFFRE = [
       ['diable', 'Diable ou chariot', 'Vous déchargez en autonomie : pas de prêt de matériel ni de porteurs. Des coordinateurs FLORE vous orientent.'],

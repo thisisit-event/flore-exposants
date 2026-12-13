@@ -61,6 +61,8 @@ window.FLORE_REGLES = [
       r: 'Le vendredi 16 avril de 14h à 18h, ou le samedi dès 7h. Tout est prêt à 9h : FLORE contrôle chaque stand entre 9h et 11h.' },
     { q: 'Puis-je partir avant la fermeture ?', v: 'non',
       r: 'Votre stand est ouvert de 11h à 22h. Aucun démontage ni retrait de marchandise avant 22h : des chariots dans les allées pleines de monde, c\'est dangereux, et le public venu le soir doit trouver tous les stands.' },
+    { q: 'Quand puis-je démonter ?', v: 'info', guide: 'jour-j-et-apres',
+      r: 'Le samedi soir, entre 22h et minuit, quand FLORE donne le feu vert : une fois le dernier visiteur sorti du hall. Pas de démontage le dimanche : tout doit être parti à minuit.' },
     { q: 'Et si je n\'ai plus de stock ?', v: 'info',
       r: 'Prévoyez large : le public arrive jusqu\'au soir. Si vous êtes en rupture, votre stand reste ouvert jusqu\'à 22h : présentez votre marque, donnez vos cartes, prenez des commandes. Un stand fermé en plein après-midi donne au public l\'impression que la fête est finie.' },
     { q: 'Puis-je entrer en véhicule dans le hall ?', v: 'non',
