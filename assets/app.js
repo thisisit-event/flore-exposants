@@ -1099,6 +1099,10 @@
   // Affiche personnalisée : l'affiche FLORE (assets/affiche/affiche-flore.png, A4) + un bandeau en bas avec le logo de
   // l'exposant, son nom, son emplacement, son code promo et le QR code de sa fiche. Tout se compose dans le navigateur.
   var AFFICHE = 'assets/affiche/affiche-flore.png', AFF_W = 2480, AFF_H = 3508, AFF_BANDEAU = 0.8675;
+  // Partenaires déjà annoncés sur le site, en petit, en ligne, dans le vide à droite au-dessus du bandeau (Schär est déjà en haut).
+  // Logos complets du CDN (accès croisé autorisé), jamais une marque de certification.
+  var CDN_LOGOS = 'https://enjoylife.b-cdn.net/Flore/web/logo-';
+  var PARTENAIRES_AFFICHE = ['gutsense', 'radio-scoop', 'afdiag', 'sans-gluten-pizza'];
   function ajusterTexte(x, texte, poids, taille, largeur) {
     do { x.font = poids + ' ' + taille + 'px Telegraf, sans-serif'; taille -= 2; } while (x.measureText(texte).width > largeur && taille > 30);
   }
@@ -1108,6 +1112,20 @@
     var x = c.getContext('2d');
     x.drawImage(fond, 0, 0, AFF_W, AFF_H);
     var y0 = Math.round(AFF_H * AFF_BANDEAU), bh = AFF_H - y0, m = 118, cote = bh - 140, yc = y0 + 70;
+    var logos = await Promise.all(PARTENAIRES_AFFICHE.map(function (n) { return chargerImage(CDN_LOGOS + n + '-flore-festival.webp').catch(function () { return null; }); }));
+    logos = logos.filter(Boolean);
+    if (logos.length) {
+      var tw = 214, th = 140, ec = 20, xr = AFF_W - m - logos.length * tw - (logos.length - 1) * ec, yr = y0 - 56 - th;
+      x.textBaseline = 'alphabetic'; x.fillStyle = '#FFFFFF'; x.font = '400 34px Telegraf, sans-serif';
+      x.fillText('Nos partenaires', xr, yr - 18);
+      logos.forEach(function (img, i) {
+        var tx = xr + i * (tw + ec);
+        x.save(); x.shadowColor = 'rgba(11,24,50,.25)'; x.shadowBlur = 18; x.shadowOffsetY = 6;
+        x.fillStyle = '#FFFFFF'; x.beginPath(); x.roundRect(tx, yr, tw, th, 18); x.fill(); x.restore();
+        var r = Math.min((tw - 36) / img.width, (th - 30) / img.height);
+        x.drawImage(img, tx + (tw - img.width * r) / 2, yr + (th - img.height * r) / 2, img.width * r, img.height * r);
+      });
+    }
     x.fillStyle = '#F5F1E8'; x.fillRect(0, y0, AFF_W, bh);
     x.fillStyle = '#0E1E3D'; x.fillRect(0, y0, AFF_W, 8);
     var gauche = m;
