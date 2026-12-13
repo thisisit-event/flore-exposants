@@ -1213,6 +1213,83 @@
     sp.innerHTML = '<svg viewBox="0 0 24 24" width="' + (taille || 28) + '" height="' + (taille || 28) + '" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' + (PICTO[cle] || PICTO['bienvenue']) + '"/></svg>';
     return sp;
   }
+  // Guide : le texte (markdown) devient une page visuelle, sans rien réécrire. L'introduction en « L'essentiel »,
+  // chaque sous-partie en carte à en-tête sombre et icône, les listes « **Terme** : explication » en tuiles,
+  // les interdits avec une croix, le reste avec une coche, les citations en « À retenir », et un sommaire en pastilles.
+  var ICO_GUIDE = [
+    [/réglement|loi|règle|norme/i, 'M12 3v18M5 7h14M5 7l-2.5 6a3 3 0 0 0 5 0zM19 7l-2.5 6a3 3 0 0 0 5 0zM8 21h8'],
+    [/cache|où|repérer|trouver/i, 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4'],
+    [/frit|cuisson|cuire|chaud|feu/i, 'M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-4 2.5-5.5.5 1.5 1.5 2.5 2.5 2.5 0-2.5-1-4.5 0-7z'],
+    [/froid|frigo|températ|conserv/i, 'M10 13.6V5a2 2 0 1 1 4 0v8.6a4 4 0 1 1-4 0zM12 9v7'],
+    [/matériel|ustensile|outil/i, 'M14 4l6 6-9 9H5v-6zM12 6l6 6'],
+    [/preuve|document|étiquet|certif|analyse/i, 'M7 3h7l5 5v13H7zM14 3v5h5M9.5 14.5l2 2 3.5-4'],
+    [/affich|ardoise|logo|épi/i, 'M4 5h16v11H4zM8 20h8M12 16v4'],
+    [/stand|install|montage|démont/i, 'M3 10l2-6h14l2 6M3 10h18M5 10v10h14V10'],
+    [/vend|prix|client|caisse/i, 'M3 6h18v12H3zM3 10h18M7 15h4'],
+    [/dégust|goût/i, 'M7 3v8a3 3 0 0 0 6 0V3M10 3v18M17 3c-1.5 2-2 4-2 7h3v11'],
+    [/contamin|croisé|séparer/i, 'M8 12a5 5 0 1 0 0-.01M16 12a5 5 0 1 0 0-.01'],
+    [/jour j|horaire|heure|planning/i, 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2'],
+    [/avoine|blé|céréale|gluten/i, 'M12 21V8M12 8c-3 0-4-3-4-5 2 0 4 1 4 5zM12 8c3 0 4-3 4-5-2 0-4 1-4 5zM12 13c-3 0-4-3-4-5 2 0 4 1 4 5zM12 13c3 0 4-3 4-5-2 0-4 1-4 5z'],
+    [/lait|lactose/i, 'M9 3h6v4l2 3v11H7V10l2-3z']
+  ];
+  var ICO_DEFAUT_GUIDE = 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 12l2 2 4-4';
+  var NEGATIF = /\b(jamais|interdit|interdite|ne suffit pas|n'est pas|ne le présentez|aucun|aucune|pas de|ne servez pas|on ne sert pas)\b/i;
+  function svgIco(d, taille) { return '<svg viewBox="0 0 24 24" width="' + (taille || 20) + '" height="' + (taille || 20) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>'; }
+  function enrichirGuide(corps) {
+    var enfants = Array.prototype.slice.call(corps.childNodes), intro = [], parties = [], cour = null;
+    enfants.forEach(function (n) {
+      if (n.nodeType === 1 && /^H[23]$/.test(n.tagName)) { cour = { titre: n.textContent, noeuds: [] }; parties.push(cour); return; }
+      if (n.nodeType === 3 && !n.textContent.trim()) return;
+      (cour ? cour.noeuds : intro).push(n);
+    });
+    corps.innerHTML = '';
+    if (intro.length) {
+      var ess = document.createElement('section'); ess.className = 'gv-essentiel';
+      ess.innerHTML = '<span class="gv-essentiel-tag">L\'essentiel</span>';
+      intro.forEach(function (n) { ess.appendChild(n); }); corps.appendChild(ess);
+    }
+    if (parties.length > 1) {
+      var som = document.createElement('nav'); som.className = 'gv-sommaire'; som.setAttribute('aria-label', 'Dans cette fiche');
+      parties.forEach(function (p, k) {
+        var a = document.createElement('a'); a.href = '#'; a.textContent = p.titre;
+        a.addEventListener('click', function (ev) { ev.preventDefault(); var c = document.getElementById('gv-' + k); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+        som.appendChild(a);
+      });
+      corps.appendChild(som);
+    }
+    parties.forEach(function (p, k) {
+      var d = ICO_DEFAUT_GUIDE; for (var i = 0; i < ICO_GUIDE.length; i++) if (ICO_GUIDE[i][0].test(p.titre)) { d = ICO_GUIDE[i][1]; break; }
+      var c = document.createElement('section'); c.className = 'gv-carte'; c.id = 'gv-' + k;
+      c.innerHTML = '<h2 class="gv-tete"><span class="gv-num">' + (k + 1) + '</span>' + svgIco(d, 20) + '<span></span></h2>';
+      c.querySelector('h2 span:last-child').textContent = p.titre;
+      var corpsC = document.createElement('div'); corpsC.className = 'gv-corps';
+      p.noeuds.forEach(function (n) {
+        if (n.nodeType === 1 && (n.tagName === 'UL' || n.tagName === 'OL')) {
+          var lis = Array.prototype.slice.call(n.children);
+          var termes = lis.every(function (li) { var f = li.firstElementChild; return f && f.tagName === 'STRONG' && li.textContent.trim().indexOf(f.textContent.trim()) === 0; });
+          n.classList.add(termes ? 'gv-tuiles' : 'gv-liste');
+          lis.forEach(function (li) {
+            var neg = NEGATIF.test(li.textContent);
+            li.classList.add(neg ? 'gv-non' : 'gv-oui');
+            if (termes) {
+              var f = li.firstElementChild, t = document.createElement('b'); t.className = 'gv-terme'; t.textContent = f.textContent.replace(/[\s\u00a0]*:[\s\u00a0]*$/, '');
+              f.remove(); var reste = li.innerHTML.replace(/^(\s|&nbsp;|\u00a0)*:(\s|&nbsp;|\u00a0)*/, ''); li.innerHTML = ''; li.appendChild(t);
+              var dd = document.createElement('span'); dd.innerHTML = reste; li.appendChild(dd);
+            } else {
+              var m = document.createElement('span'); m.className = 'gv-marque'; m.setAttribute('aria-hidden', 'true'); m.innerHTML = svgIco(neg ? 'M6 6l12 12M18 6L6 18' : 'M5 12l5 5 9-10', 14);
+              var txt = document.createElement('span'); while (li.firstChild) txt.appendChild(li.firstChild); li.appendChild(m); li.appendChild(txt);
+            }
+          });
+        } else if (n.nodeType === 1 && n.tagName === 'BLOCKQUOTE') {
+          n.className = 'gv-retenir'; n.insertAdjacentHTML('afterbegin', '<span class="gv-retenir-tag">À retenir</span>');
+        } else if (n.nodeType === 1 && n.tagName === 'P' && NEGATIF.test(n.textContent) && n.textContent.length < 260) {
+          n.classList.add('gv-alerte');
+        }
+        corpsC.appendChild(n);
+      });
+      c.appendChild(corpsC); corps.appendChild(c);
+    });
+  }
   function cleGuideLu() { return 'flore-guide-lu-' + etat.fiche.exposant.id; }
   function guideLu() { try { return JSON.parse(localStorage.getItem(cleGuideLu()) || '[]'); } catch (e) { return []; } }
   function minutes(t) { return Math.max(1, Math.round(String(t || '').length / 1100)) + ' min'; }
@@ -1229,14 +1306,15 @@
       // Lecture d'une section : une page à la fois, avec la suivante au bout
       var g = liste[i];
       if (lus.indexOf(g.ancre) < 0) { lus.push(g.ancre); try { localStorage.setItem(cleGuideLu(), JSON.stringify(lus)); } catch (e) { /* rien */ } }
-      var corps = h('div', { class: 'md guide-md' }); corps.innerHTML = window.FLORE_MD ? window.FLORE_MD.rendre(g.contenu || '') : '';
+      var corps = h('div', { class: 'md guide-md gv' }); corps.innerHTML = window.FLORE_MD ? window.FLORE_MD.rendre(g.contenu || '') : '';
+      try { enrichirGuide(corps); } catch (er) { /* en cas d'imprévu, le texte reste lisible tel quel */ }
       var prec = liste[i - 1], suiv = liste[i + 1];
       setTimeout(function () { window.scrollTo(0, 0); }, 0);
       return h('div', { class: 'pile guide-lecture' },
         h('a', { class: 'guide-retour', href: '#/guide', text: '← Toutes les fiches du guide' }),
         h('header', { class: 'guide-entete' }, picto(g.ancre, 40),
           h('div', null, h('span', { class: 'guide-num', text: 'Fiche ' + (i + 1) + ' sur ' + liste.length + ' · ' + minutes(g.contenu) }), h('h1', { text: g.titre }))),
-        h('article', { class: 'guide-article' }, corps),
+        h('article', { class: 'guide-article gv-article' }, corps),
         h('nav', { class: 'guide-suite', 'aria-label': 'Fiches voisines' },
           prec ? h('a', { class: 'guide-voisin', href: '#/guide/' + prec.ancre }, h('span', { text: '← Précédente' }), h('b', { text: prec.titre })) : h('span'),
           suiv ? h('a', { class: 'guide-voisin suivante', href: '#/guide/' + suiv.ancre }, h('span', { text: 'Suivante →' }), h('b', { text: suiv.titre })) : h('a', { class: 'guide-voisin suivante', href: '#/regles' }, h('span', { text: 'Pour finir →' }), h('b', { text: 'Testez-vous : vos questions' }))));
@@ -1379,6 +1457,7 @@
     return String(nom || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   }
   function lienFiche(e) {
+    if (e.url_publique) return 'https://flore-festival.fr/nos-exposants/' + e.url_publique + '/';
     var pub = e.fiche_publique && e.fiche_publique.nom;
     return 'https://flore-festival.fr/nos-exposants/' + (slugPublic(pub || e.nom_affiche) || e.slug) + '/';
   }
@@ -2471,6 +2550,8 @@
     var nomCompteur = h('div', { class: 'compteur', 'aria-live': 'polite' });
     var nomConseil = h('div', { class: 'aide', 'aria-live': 'polite' });
     var panneau = h('div', { class: 'apercu-panneau', 'aria-hidden': 'true' });
+    // Adresse de la fiche sur le site : tirée du nom, définitive dès la mise en ligne (fixée par la base)
+    var adresseNom = h('b', { class: 'adresse-nom', text: e.url_publique ? 'flore-festival.fr/nos-exposants/' + e.url_publique + '/' : '' });
     var caseNom = h('input', { type: 'checkbox', checked: !!m.nom_verifie, disabled: lecture(), onchange: function (ev) { m.nom_verifie = ev.target.checked; s.sauver(); } });
     function majNom() {
       var v = m.nom_affiche || '';
@@ -2481,6 +2562,7 @@
       nomConseil.textContent = conseils.join(' ');
       panneau.textContent = nomPropre(v) || 'Votre nom';
       panneau.classList.toggle('vide', !nomPropre(v));
+      if (!e.url_publique) adresseNom.textContent = 'flore-festival.fr/nos-exposants/' + (slugPublic(nomPropre(v)) || '…') + '/';
     }
     nomInput.addEventListener('input', function (ev) {
       m.nom_affiche = ev.target.value;
@@ -2526,6 +2608,8 @@
           h('label', { for: idNom, text: 'Le nom sous lequel FLORE vous présente, exactement comme il doit s\'écrire' }),
           h('div', { class: 'aide', id: idNom + '-aide', text: 'Majuscules, accents, espaces : il apparaît tel quel sur le plan, le site et nos réseaux.' }),
           nomInput, nomCompteur, nomConseil),
+        h('div', { class: 'adresse-fiche' }, h('span', { text: e.url_publique ? 'L\'adresse de votre fiche, définitive :' : 'L\'adresse de votre fiche sur le site :' }), adresseNom,
+          h('small', { text: e.url_publique ? 'Changer de nom ne la change plus : vos QR codes et liens restent valables.' : 'Elle devient définitive dès la mise en ligne de votre fiche : vérifiez bien votre nom.' })),
         h('label', { class: 'case case-verif' }, caseNom, h('span', null, 'J\'ai vérifié l\'orthographe exacte de mon nom affiché.', marqueRequis()))]),
       carte(null, [h('h2', null, 'Votre texte de présentation', marqueRequis()),
         h('div', { class: 'champ' },
