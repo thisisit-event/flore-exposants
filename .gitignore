@@ -8,3 +8,6 @@ node_modules/
 
 # Pièces des exposants : jamais dans le dépôt
 FLORE_pieces_exposants*
+
+# Affiche FLORE : fichier provisoire tant que la version HD corrigée n'est pas livrée
+assets/affiche/

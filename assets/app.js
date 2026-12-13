@@ -1096,6 +1096,71 @@
       h('div', { class: 'kit-regle-fond ' + cls }, contenu || h('img', { src: 'assets/logo-flore-noir.png', alt: '' })),
       h('figcaption', null, icoSpan('kit-regle-marque', ok ? 'M5 12l5 5 9-10' : 'M6 6l12 12M18 6L6 18', 14), legende));
   }
+  // Affiche personnalisée : l'affiche FLORE (assets/affiche/affiche-flore.png, A4) + un bandeau en bas avec le logo de
+  // l'exposant, son nom, son emplacement, son code promo et le QR code de sa fiche. Tout se compose dans le navigateur.
+  var AFFICHE = 'assets/affiche/affiche-flore.png', AFF_W = 2480, AFF_H = 3508, AFF_BANDEAU = 0.8675;
+  function ajusterTexte(x, texte, poids, taille, largeur) {
+    do { x.font = poids + ' ' + taille + 'px Telegraf, sans-serif'; taille -= 2; } while (x.measureText(texte).width > largeur && taille > 30);
+  }
+  async function dessinerAffiche(fond, e, logoUrl) {
+    await chargerPolicesKit();
+    var c = document.createElement('canvas'); c.width = AFF_W; c.height = AFF_H;
+    var x = c.getContext('2d');
+    x.drawImage(fond, 0, 0, AFF_W, AFF_H);
+    var y0 = Math.round(AFF_H * AFF_BANDEAU), bh = AFF_H - y0, m = 118, cote = bh - 140, yc = y0 + 70;
+    x.fillStyle = '#F5F1E8'; x.fillRect(0, y0, AFF_W, bh);
+    x.fillStyle = '#0E1E3D'; x.fillRect(0, y0, AFF_W, 8);
+    var gauche = m;
+    if (logoUrl) {
+      try {
+        var img = await chargerImage(logoUrl);
+        x.fillStyle = '#FFFFFF'; x.beginPath(); x.roundRect(m, yc, cote, cote, 28); x.fill();
+        x.strokeStyle = 'rgba(14,30,61,.15)'; x.lineWidth = 3; x.stroke();
+        var r = Math.min((cote - 50) / img.width, (cote - 50) / img.height);
+        x.drawImage(img, m + (cote - img.width * r) / 2, yc + (cote - img.height * r) / 2, img.width * r, img.height * r);
+        gauche = m + cote + 70;
+      } catch (err) { /* logo indisponible : le texte prend la place */ }
+    }
+    // QR code de sa fiche (son stand, ses liens, les billets)
+    var q = cote - 40;
+    x.fillStyle = '#FFFFFF'; x.beginPath(); x.roundRect(AFF_W - m - cote, yc, cote, cote, 28); x.fill();
+    window.FLORE_QR.dessiner(x, lienFiche(e), AFF_W - m - cote + 20, yc + 20, q, '#0E1E3D', '#FFFFFF');
+    var largeur = AFF_W - m - cote - 70 - gauche, y = yc + 4;
+    x.textBaseline = 'top'; x.fillStyle = '#0E1E3D';
+    x.font = '400 50px Telegraf, sans-serif'; x.fillText('Retrouvez-nous à FLORE', gauche, y); y += 66;
+    ajusterTexte(x, e.nom_affiche || 'Votre stand', '800', 88, largeur); x.fillText(e.nom_affiche || 'Votre stand', gauche, y); y += 104;
+    if (e.numero_emplacement) { x.font = '400 44px Telegraf, sans-serif'; x.fillStyle = '#3D4A5C'; x.fillText('Emplacement ' + e.numero_emplacement, gauche, y); y += 56; }
+    var code = String(e.code_promo || '').trim(), note = String(e.code_promo_note || '').trim();
+    if (code) {
+      var l = pilule(x, code, gauche, y + 6, '#0E1E3D', '#DDF050', 54);
+      if (note) { x.font = '400 40px Telegraf, sans-serif'; x.fillStyle = '#0E1E3D'; x.textBaseline = 'middle'; x.fillText(note, gauche + l + 28, y + 6 + 51); x.textBaseline = 'top'; }
+    } else { x.font = '400 44px Telegraf, sans-serif'; x.fillText('Billets sur flore-festival.fr', gauche, y + 10); }
+    return c;
+  }
+  function ligneAffiche() {
+    var ligne = ligneKit('M4 3h16v18H4zM8 7h8M8 11h8M8 15h5', 'Votre affiche personnalisée', 'Bientôt ici : l\'affiche FLORE avec votre logo et votre code promo, prête à imprimer pour votre boutique.', [h('span', { class: 'pastille pastille-neutre', text: 'Bientôt' })]);
+    chargerImage(AFFICHE).then(async function (fond) {
+      var e = etat.fiche.exposant, logo = fichiersDe('logo')[0], lu = null;
+      if (logo) { try { lu = await api.urlSignee(logo.chemin); } catch (err) { lu = null; } }
+      var cv = await dessinerAffiche(fond, e, lu);
+      cv.toBlob(function (blob) {
+        if (!blob) return;
+        var url = URL.createObjectURL(blob), nom = 'affiche-flore-' + (slugPublic(e.nom_affiche) || 'exposant') + '.png';
+        var imprimer = function () {
+          var w = window.open('', '_blank'); if (!w) { toast('Autorisez les fenêtres pour imprimer.'); return; }
+          w.document.write('<!DOCTYPE html><title>Affiche FLORE</title><style>@page{size:A4;margin:0}html,body{margin:0}img{display:block;width:210mm;height:297mm}</style><img src="' + url + '" onload="setTimeout(function(){print()},300)">');
+          w.document.close();
+        };
+        var nouv = ligneKit(null, 'Votre affiche personnalisée', 'L\'affiche FLORE avec votre logo, votre nom et votre code promo. Format A4, à imprimer pour votre boutique, votre vitrine ou vos proches.', [
+          h('a', { class: 'bouton bouton-principal', href: url, download: nom, text: 'Télécharger (A4)' }),
+          h('button', { type: 'button', class: 'bouton bouton-secondaire', text: 'Imprimer', onclick: imprimer })],
+          h('a', { class: 'kit-apercu-affiche', href: url, target: '_blank', rel: 'noopener', title: 'Voir en grand' }, h('img', { src: url, alt: 'Votre affiche personnalisée' })));
+        nouv.classList.add('kit-ligne-affiche');
+        if (ligne.parentNode) ligne.parentNode.replaceChild(nouv, ligne);
+      }, 'image/png');
+    }, function () { /* affiche pas encore livrée : « Bientôt » reste */ });
+    return ligne;
+  }
   function pageKit() {
     var pdf = SITE_FLORE + '/dossier/FLORE_2027_Presentation.pdf';
     return h('div', { class: 'pile kit' },
@@ -1121,7 +1186,7 @@
           regleLogo(false, 'clair coupe', 'Coupé, avec un effet ou une ombre')),
         h('p', { class: 'discret', text: 'Gardez de l\'espace autour du logo, et ne l\'utilisez que pour annoncer votre présence à FLORE.' })),
       carteCodePromo(),
-      ligneKit('M4 3h16v18H4zM8 7h8M8 11h8M8 15h5', 'Votre affiche personnalisée', 'Bientôt ici : l\'affiche FLORE avec votre logo et votre code promo, prête à imprimer pour votre boutique.', [h('span', { class: 'pastille pastille-neutre', text: 'Bientôt' })]));
+      ligneAffiche());
   }
 
 

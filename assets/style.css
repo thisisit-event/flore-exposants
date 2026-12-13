@@ -1277,3 +1277,8 @@ p.quiz-confirmer { font-size: 14px; color: var(--alerte); font-weight: 600; }
 .kit-regle-fond.coupe { justify-items: end; }
 .kit-regle-fond.coupe img { transform: translateX(30%); }
 @media (max-width: 599px) { .kit-actions .pastille { align-self: flex-start; } }
+.kit-ligne-affiche { grid-template-columns: 220px 1fr auto; border-left-color: #DDF050; }
+.kit-apercu-affiche { display: block; width: 220px; border-radius: 6px; overflow: hidden; box-shadow: 0 6px 18px rgba(14, 30, 61, .25); transition: transform .2s; }
+.kit-apercu-affiche:hover { transform: translateY(-2px) rotate(-1deg); }
+.kit-apercu-affiche img { display: block; width: 100%; height: auto; }
+@media (max-width: 599px) { .kit-ligne-affiche { grid-template-columns: 1fr; } .kit-apercu-affiche { width: 100%; max-width: 320px; margin: 0 auto; } }
