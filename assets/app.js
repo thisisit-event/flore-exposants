@@ -1140,7 +1140,7 @@
     x.drawImage(fond, 0, 0, AFF_W, AFF_H);
     var y0 = Math.round(AFF_H * AFF_BANDEAU), m = 118, LIME = '#DDF050';
     // Ligne de séparation tracée à la main, entre l'affiche du festival et la partie de l'exposant
-    rc.line(m - 30, y0 + 6, AFF_W - m + 30, y0 - 4, { stroke: LIME, strokeWidth: 9, roughness: 2.2, bowing: 2, seed: sd });
+    rc.line(m - 30, y0 + 22, AFF_W - m + 30, y0 + 12, { stroke: LIME, strokeWidth: 9, roughness: 2.2, bowing: 2, seed: sd });
     // Partenaires : une bande de papier scotchée au-dessus de la ligne, logos d'origine aux tailles des contrats
     var logos = (await Promise.all(PARTENAIRES_AFFICHE.map(function (pa) { return chargerImage(CDN_LOGOS + pa.n + '-flore-festival.webp').then(function (img) { return { img: img, grand: pa.grand }; }, function () { return null; }); }))).filter(Boolean);
     if (logos.length) {
@@ -1170,13 +1170,16 @@
     etiquette(x, rc, AFF_W - m - cote / 2, yc, cote, cote, 3, sd + 3, function (x2, w) {
       var q = w - 56; window.FLORE_QR.dessiner(x2, SITE_FLORE + '/billetterie/', -q / 2, -q / 2, q, '#0E1E3D', '#FFFFFF');
     });
-    var largeur = AFF_W - m - cote - 340 - gauche, y = yc - 150;
+    var largeur = AFF_W - m - cote - 340 - gauche, y = yc - 160;
     x.textBaseline = 'top'; x.fillStyle = '#FFFFFF';
-    x.font = '400 46px Telegraf, sans-serif'; x.fillText('Retrouvez-nous à FLORE', gauche, y); y += 62;
-    ajusterTexte(x, e.nom_affiche || 'Votre stand', '800', 92, largeur); x.fillText(e.nom_affiche || 'Votre stand', gauche, y); y += 112;
-    if (e.numero_emplacement) { x.font = '400 42px Telegraf, sans-serif'; x.fillText('Emplacement ' + e.numero_emplacement, gauche, y - 8); y += 50; }
+    x.font = '400 44px Telegraf, sans-serif'; x.fillText('Retrouvez-nous à FLORE' + (e.numero_emplacement ? ' · emplacement ' + e.numero_emplacement : ''), gauche, y); y += 58;
+    ajusterTexte(x, e.nom_affiche || 'Votre stand', '800', 88, largeur); x.fillText(e.nom_affiche || 'Votre stand', gauche, y); y += 108;
     var code = String(e.code_promo || '').trim(), note = String(e.code_promo_note || '').trim();
     if (code) {
+      x.fillStyle = LIME; x.font = '800 34px Telegraf, sans-serif';
+      if (x.letterSpacing !== undefined) x.letterSpacing = '3px';
+      x.fillText('CODE PROMO BILLETTERIE', gauche, y); y += 46;
+      if (x.letterSpacing !== undefined) x.letterSpacing = '0px';
       x.font = '800 62px Telegraf, sans-serif';
       var cw = x.measureText(code).width + 64, ch = 100;
       rc.rectangle(gauche, y, cw, ch, { stroke: LIME, strokeWidth: 6, roughness: 1.8, bowing: 1.5, seed: sd + 4 });
