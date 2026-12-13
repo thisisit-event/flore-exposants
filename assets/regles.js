@@ -21,11 +21,11 @@ window.FLORE_REGLES = [
     { q: 'Puis-je afficher le logo de l\'épi de blé barré ?', v: 'si',
       r: 'Seulement pour des produits certifiés AFDIAG. Sans certification, aucun épi barré sur votre stand.' },
     { q: 'Un format mini est-il obligatoire ?', v: 'oui', esp: ['jardin'], guide: 'bien-vendre',
-      r: 'Au Jardin des Saveurs : un petit format à petit prix, pour que chaque visiteur puisse goûter.' },
+      r: 'Au Jardin des Saveurs : un petit format à petit prix. Le public veut goûter plusieurs stands dans la journée : le format mini, c\'est ce qui le fait venir chez vous.' },
     { q: 'Un format mini est-il obligatoire ?', v: 'non', esp: ['boutique'], guide: 'bien-vendre',
       r: 'Pas en Boutique, mais il est conseillé : c\'est souvent lui qui déclenche le premier achat.' },
     { q: 'Puis-je vendre des boissons ?', v: 'non',
-      r: 'Aucune vente de boissons sur les stands, avec ou sans alcool : les bars sont gérés par FLORE.' }
+      r: 'Aucune vente de boissons sur les stands, avec ou sans alcool : les bars sont tenus par FLORE, et leurs recettes financent le festival.' }
   ] },
   { id: 'gouter', titre: 'Dégustation et froid', questions: [
     { q: 'Puis-je faire goûter mes produits en Boutique ?', v: 'si', esp: ['boutique'], guide: 'degustation',
@@ -35,7 +35,7 @@ window.FLORE_REGLES = [
     { q: 'Comment éviter la contamination croisée ?', v: 'info', guide: 'contamination-croisee',
       r: 'Du matériel dédié, une préparation au propre, chaque étiquette vérifiée. Au moindre doute sur un ingrédient ou une trace : prévenez-nous avant le festival, et dans le doute, vous ne servez pas.' },
     { q: 'Les allergènes doivent-ils être affichés ?', v: 'oui', guide: 'allergenes-et-affichage',
-      r: 'Oui. Vous déclarez les allergènes présents sur votre stand dans Mes produits, et FLORE en fait le tableau affiché sur votre stand.' }
+      r: 'Oui, c\'est la loi pour tout produit vendu sans emballage. Vous déclarez vos allergènes dans Mes produits, et FLORE en tire la feuille allergènes et la carte QR posées sur votre stand : vous n\'avez rien à imprimer.' }
   ] },
   { id: 'cuisson', titre: 'Cuisson et sécurité', questions: [
     { q: 'Puis-je cuire ou réchauffer en Boutique ?', v: 'non', esp: ['boutique'],
@@ -51,25 +51,25 @@ window.FLORE_REGLES = [
     { q: 'Que faire de mes huiles usagées ?', v: 'info', esp: ['jardin'],
       r: 'Vous les remportez. Tout déversement est interdit et refacturé.' },
     { q: 'Ma décoration doit-elle être ignifugée ?', v: 'oui',
-      r: 'Toiles, tissus, bâches, décors et mobilier que vous apportez : classés feu M1 ou équivalent, avec le certificat à présenter sur demande. Un élément non conforme est refusé le jour J.' },
+      r: 'C\'est la règle de sécurité incendie des halls recevant du public. Toiles, tissus, bâches, décors et mobilier que vous apportez : classés feu M1 ou équivalent, avec le certificat à présenter sur demande. Un élément non conforme est refusé le jour J.' },
     { q: 'Puis-je scotcher ou percer ?', v: 'non',
-      r: 'Pâte à fixe ou suspension sans trace uniquement. Tout élément sali ou abîmé est refacturé.' }
+      r: 'Le hall et le mobilier sont loués à Ainterexpo : pâte à fixe ou suspension sans trace uniquement. Tout élément sali ou abîmé nous est refacturé, et nous le refacturons.' }
   ] },
   { id: 'jour-j', titre: 'Le jour J', questions: [
     { q: 'Quand puis-je m\'installer ?', v: 'info', guide: 'jour-j-et-apres',
       r: 'Le vendredi 16 avril de 14h à 18h, ou le samedi dès 7h. Tout est prêt à 9h : FLORE contrôle chaque stand entre 9h et 11h.' },
     { q: 'Puis-je partir avant la fermeture ?', v: 'non',
-      r: 'Votre stand est ouvert de 11h à 22h. Aucun démontage ni retrait de marchandise avant 22h.' },
-    { q: 'Et si je n\'ai plus de stock ?', v: 'non',
-      r: 'Prévoyez de quoi tenir toute la journée : pas de rupture ni de fermeture anticipée.' },
+      r: 'Votre stand est ouvert de 11h à 22h. Aucun démontage ni retrait de marchandise avant 22h : des chariots dans les allées pleines de monde, c\'est dangereux, et le public venu le soir doit trouver tous les stands.' },
+    { q: 'Et si je n\'ai plus de stock ?', v: 'info',
+      r: 'Prévoyez large : le public arrive jusqu\'au soir. Si vous êtes en rupture, votre stand reste ouvert jusqu\'à 22h : présentez votre marque, donnez vos cartes, prenez des commandes. Un stand fermé en plein après-midi donne au public l\'impression que la fête est finie.' },
     { q: 'Puis-je entrer en véhicule dans le hall ?', v: 'non',
-      r: 'Le déchargement se fait depuis le parking. Aucune manutention n\'est fournie.' },
+      r: 'Vous déchargez depuis le parking, au plus près de votre hall. Le plan du parking et des zones de déchargement et de rechargement est en préparation : il sera ici, dans votre espace, avant le festival. Aucune manutention n\'est fournie.' },
     { q: 'Puis-je me faire livrer des colis sur place ?', v: 'non',
       r: 'Aucune réception de colis avant le jour J : vous apportez tout vous-même, petit matériel compris.' },
     { q: 'Y a-t-il de la monnaie sur place ?', v: 'non',
       r: 'Prévoyez votre fond de caisse et votre terminal de carte bancaire.' },
     { q: 'Qui surveille mon stand ?', v: 'info',
-      r: 'Vous, toute la journée. FLORE n\'est pas responsable des vols, pertes ou casses.' },
+      r: 'Vous : gardez toujours une personne sur votre stand, et votre caisse avec vous. FLORE n\'est pas responsable des vols, pertes ou casses.' },
     { q: 'Que faire de mes déchets ?', v: 'info',
       r: 'Vous les triez sur place et rendez votre stand propre, en parfait état.' }
   ] },

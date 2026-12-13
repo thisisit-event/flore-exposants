@@ -389,6 +389,7 @@
 
   var PAGES = [
     { id: 'accueil', titre: 'Accueil' },
+    { id: 'situation', titre: 'Ma situation' },
     { id: 'bienvenue', titre: 'Comment ça marche' },
     { id: 'coordonnees', titre: 'Mon profil', num: 1, groupe: 'dossier' },
     { id: 'stand', titre: 'Mon stand et mes options', court: 'Mon stand', num: 2, groupe: 'dossier' },
@@ -1008,6 +1009,55 @@
         ress ? h('a', { href: '#/guide', text: 'Le guide exposant' }) : null, ress ? ' · ' : null,
         h('a', { href: '#/bienvenue', text: 'Comment ça marche' }), ' · ',
         h('a', { href: '#/demandes', text: 'Écrire à FLORE' })));
+  }
+
+  // ================================================================== Ma situation : où en est la participation, étape par étape
+  // Chaque étape se valide toute seule, à partir de ce qui est en base : aucun bouton à cliquer côté exposant.
+  function situationDe(f) {
+    var e = f.exposant, p = f.parametres, b = bilan(f), D = lesDates(f), S = placeDe(f);
+    var figee = !!(f.fiche_figee || f.verrouille);
+    var limite = jourLong(p.date_fiche_figee || '2027-03-31', true);
+    var suivante = b.etapes.find(function (x) { return !x.fait && !x.sans; });
+    var L = [];
+    L.push({ cle: 'candidature', etat: 'ok', titre: 'Candidature acceptée', texte: 'Votre espace exposant est ouvert : bienvenue à FLORE.' });
+    L.push({ cle: 'dossier', etat: b.etapesFaites >= b.etapesTotal ? 'ok' : 'cours', titre: 'Dossier rempli',
+      texte: b.etapesFaites >= b.etapesTotal ? 'Toutes les étapes sont complètes. Vous pouvez encore modifier jusqu\'au ' + limite + ' inclus.'
+        : (b.etapesFaites ? b.etapesFaites + ' étape' + (b.etapesFaites > 1 ? 's' : '') + ' complète' + (b.etapesFaites > 1 ? 's' : '') + ' sur ' + b.etapesTotal : 'Aucune étape complète pour l\'instant, sur ' + b.etapesTotal) + '. Vous avez jusqu\'au ' + limite + ' inclus.',
+      action: suivante && !figee ? { href: '#/' + suivante.page, texte: 'Continuer : ' + suivante.titre } : null });
+    L.push(S === PLACE.confirmee
+      ? { cle: 'place', etat: 'ok', titre: 'Place confirmée', texte: 'Emplacement réglé' + (e.place_confirmee_le ? ' le ' + dateLongue(e.place_confirmee_le) : '') + '. Votre place est à vous.' }
+      : e.facture_ticket === 'envoyee'
+        ? { cle: 'place', etat: 'cours', titre: 'Place confirmée', texte: 'Votre facture de ' + prix(p.prix_ticket_ht || 99) + ' HT vous a été envoyée : son règlement par virement confirme votre place.' }
+        : { cle: 'place', etat: 'avenir', titre: 'Place confirmée', texte: 'Le paiement de l\'emplacement (' + prix(p.prix_ticket_ht || 99) + ' HT) ouvre le ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + '. Votre facture arrive par e-mail.' });
+    L.push(e.fiche_site_active
+      ? { cle: 'fiche', etat: 'ok', titre: 'Fiche en ligne sur le site', texte: 'Relue par FLORE et publiée' + (e.fiche_publique_le ? ' le ' + dateLongue(e.fiche_publique_le) : '') + '.', lien: { href: lienFiche(e), texte: 'Voir ma fiche' } }
+      : { cle: 'fiche', etat: b.etapesFaites >= b.etapesTotal ? 'cours' : 'avenir', titre: 'Fiche en ligne sur le site', texte: b.etapesFaites >= b.etapesTotal ? 'FLORE relit votre dossier, puis met votre fiche en ligne sur flore-festival.fr.' : 'Une fois votre dossier rempli, FLORE le relit et met votre fiche en ligne sur flore-festival.fr.' });
+    L.push(e.numero_emplacement
+      ? { cle: 'emplacement', etat: 'ok', titre: 'Emplacement attribué', texte: 'Emplacement ' + e.numero_emplacement + (ESPACES[e.espace] ? ', ' + ESPACES[e.espace].nom : '') + '.' }
+      : { cle: 'emplacement', etat: 'avenir', titre: 'Emplacement attribué', texte: 'Votre numéro d\'emplacement apparaîtra ici dès que le plan des halls sera prêt, avec le plan du parking pour décharger et recharger.' });
+    L.push(figee
+      ? { cle: 'fige', etat: 'ok', titre: 'Dossier figé', texte: 'Votre fiche est figée depuis le ' + limite + '. Pour tout changement, écrivez-nous dans Mes messages.' }
+      : { cle: 'fige', etat: 'avenir', titre: 'Dossier figé', texte: 'Le ' + limite + ' au soir, votre fiche passe en lecture seule : c\'est elle qui sert au site et aux étiquettes de votre stand.' });
+    L.push({ cle: 'jourj', etat: 'avenir', titre: 'Le jour J', texte: 'Installation le vendredi 16 avril de 14h à 18h, ou le samedi dès 7h. FLORE passe sur chaque stand entre 9h et 11h, ouverture au public à 11h.' });
+    return L;
+  }
+  var ETAT_SIT = { ok: { mot: 'Validé', signe: '✓' }, cours: { mot: 'En cours', signe: '' }, avenir: { mot: 'À venir', signe: '' } };
+  function pageSituation() {
+    var L = situationDe(etat.fiche);
+    var faits = L.filter(function (x) { return x.etat === 'ok'; }).length;
+    return h('div', { class: 'pile' },
+      heroFlore('Ma situation', faits + ' étape' + (faits > 1 ? 's' : '') + ' validée' + (faits > 1 ? 's' : '') + ' sur ' + L.length + '. Chaque étape se valide toute seule, vous n\'avez rien à cliquer ici.'),
+      h('ol', { class: 'situation' }, L.map(function (x) {
+        var E = ETAT_SIT[x.etat];
+        return h('li', { class: 'situation-etape situation-' + x.etat },
+          h('span', { class: 'situation-rond', 'aria-hidden': 'true', text: E.signe }),
+          h('div', { class: 'situation-corps' },
+            h('div', { class: 'situation-tete' }, h('h2', { text: x.titre }), h('span', { class: 'situation-etat', text: (E.signe ? E.signe + ' ' : '') + E.mot })),
+            h('p', { text: x.texte }),
+            x.action ? h('a', { class: 'bouton bouton-principal', href: x.action.href, text: x.action.texte }) : null,
+            x.lien ? h('a', { class: 'bouton bouton-secondaire', href: x.lien.href, target: '_blank', rel: 'noopener', text: x.lien.texte }) : null));
+      })),
+      h('p', { class: 'aide-accueil' }, 'Une question sur votre situation ? ', h('a', { href: '#/demandes', text: 'Écrivez-nous' })));
   }
 
   // ================================================================== Message d'accueil (première arrivée, puis « Comment ça marche »)
@@ -2889,7 +2939,7 @@
       avisBrouillon('logistique', s),
       legendeRequis(),
       carte(null, [h('h2', null, 'Votre équipe sur place', marqueRequis()), h('p', { class: 'discret', text: pluriel(maxEquipe, 'personne') + ' pour votre stand, celles qui montent ou tiennent le stand. Badges inclus.' }), zoneEquipe, zoneRenfortEquipe]),
-      carte(null, [h('h2', null, 'Vos véhicules', marqueRequis()), h('p', { class: 'discret', text: (maxVehicules > 1 ? pluriel(maxVehicules, 'véhicule') + ' autorisés' : 'Un véhicule par stand') + ', pour le déchargement et le parking. Aucun véhicule dans les halls.' }), zoneVehicules, zoneRenfortVehicule]),
+      carte(null, [h('h2', null, 'Vos véhicules', marqueRequis()), h('p', { class: 'discret', text: (maxVehicules > 1 ? pluriel(maxVehicules, 'véhicule') + ' autorisés' : 'Un véhicule par stand') + ', pour le déchargement et le parking. Aucun véhicule dans les halls.' }), h('p', { class: 'message message-info', text: 'Le plan du parking, avec l\'endroit où vous garer pour décharger et recharger, est en préparation. Il apparaîtra ici, dans votre espace, avant le festival.' }), zoneVehicules, zoneRenfortVehicule]),
       FOODTRUCK_2027 && questions('logistique', 'foodtruck', e, m.reponses).length ? carte('Votre food truck', blocQuestions('logistique', 'foodtruck', m, s)) : null,
       carte(null, [h('h2', null, 'Votre créneau de montage', marqueRequis()),
         h('p', { class: 'discret', text: 'Indicatif : vous pourrez le changer jusqu\'au jour J. Il nous sert seulement à étaler les arrivées.' }),
@@ -2960,7 +3010,7 @@
   }
 
   var RENDUS = {
-    accueil: pageAccueil, stand: pageStand, coordonnees: pageCoordonnees, communication: pageCommunication,
+    accueil: pageAccueil, situation: pageSituation, stand: pageStand, coordonnees: pageCoordonnees, communication: pageCommunication,
     produits: pageProduits, documents: pageDocuments, logistique: pageLogistique, demandes: function () { return window.FLORE_ECHANGES ? window.FLORE_ECHANGES.page() : pageDemandes(); }, infos: pageInfos,
     engagements: pageEngagements, regles: pageRegles, guide: pageGuide, bienvenue: pageBienvenue,
     // Anciennes adresses, redirigées dans afficher()
@@ -2990,6 +3040,7 @@
       var puce = p.num ? h('span', { class: 'lat-num' + (x && x.sans ? ' sans' : x && x.fait ? ' fait' : ''), 'aria-hidden': 'true', text: String(p.num) })
         : h('span', { class: 'lat-num vide', 'aria-hidden': 'true' });
       var reste = x && !x.fait && !x.sans ? h('span', { class: 'lat-reste', text: String(x.manque.length) }) : null;
+      if (p.id === 'situation') { var sit = situationDe(etat.fiche); reste = h('span', { class: 'lat-reste', text: sit.filter(function (z) { return z.etat === 'ok'; }).length + '/' + sit.length }); }
       if (p.id === 'demandes' && window.FLORE_ECHANGES && window.FLORE_ECHANGES.nonLus) {
         var nl = window.FLORE_ECHANGES.nonLus(etat.fiche);
         if (nl) reste = h('span', { class: 'lat-nouveau', text: String(nl), title: nl > 1 ? nl + ' nouvelles réponses' : 'Nouvelle réponse' });
@@ -3002,11 +3053,11 @@
     var avecGuide = guideSections().length > 0;
     remplacer(zone,
       lien(PAGES[0]),
+      lien(PAGES[1]),
       lien(PAGES.filter(function (p) { return p.id === 'demandes'; })[0]),
       h('div', { class: 'lat-groupe' }, h('span', { text: 'Dossier ' + (etat.fiche.parametres.edition || 2027) }), h('span', { class: 'lat-pourcent', text: b.pourcent + '\u202f%' })),
       h('div', { class: 'lat-jauge', 'aria-hidden': 'true' }, h('span', { style: 'width:' + b.pourcent + '%' })),
       PAGES.filter(function (p) { return p.groupe === 'dossier'; }).map(lien),
-      h('div', { class: 'lat-statut lat-statut-' + place.classe, text: place.titre }),
       h('div', { class: 'lat-groupe' }, h('span', { text: 'Ressources' })),
       PAGES.filter(function (p) { return p.groupe === 'aide' && p.id !== 'demandes' && (p.id !== 'guide' || avecGuide); }).map(lien),
       h('a', { class: 'lat-lien', href: 'https://flore-festival.fr/dossier/', target: '_blank', rel: 'noopener' },

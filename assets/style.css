@@ -929,3 +929,21 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
   .gestes { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 78%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; }
   .geste { scroll-snap-align: start; }
 }
+
+/* Ma situation : une ligne de temps verticale, un état clair par étape */
+.situation { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.situation-etape { display: grid; grid-template-columns: 36px 1fr; gap: 14px; position: relative; padding-bottom: 14px; }
+.situation-etape:not(:last-child)::before { content: ''; position: absolute; left: 17px; top: 36px; bottom: 0; width: 2px; background: var(--ligne); }
+.situation-ok:not(:last-child)::before { background: var(--soleil-fonce); }
+.situation-rond { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 17px; background: var(--blanc); border: 2px solid var(--ligne-forte); color: var(--marine); z-index: 1; }
+.situation-ok .situation-rond { background: var(--soleil); border-color: var(--soleil-fonce); color: var(--nuit); }
+.situation-cours .situation-rond { border-color: var(--marine); box-shadow: inset 0 0 0 6px var(--blanc), inset 0 0 0 12px var(--marine); }
+.situation-corps { background: var(--blanc); border: 1px solid var(--ligne); border-radius: var(--rayon); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.situation-avenir .situation-corps { background: var(--zone); }
+.situation-avenir .situation-corps h2 { color: var(--encre-douce); }
+.situation-cours .situation-corps { border-color: var(--marine); box-shadow: 0 0 0 1px var(--marine); }
+.situation-tete { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; flex-wrap: wrap; }
+.situation-corps p { margin: 0; color: var(--encre-douce); }
+.situation-etat { font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; border: 1px solid var(--ligne-forte); color: var(--encre-douce); background: var(--blanc); }
+.situation-ok .situation-etat { background: var(--ok-fond); color: var(--ok); border-color: var(--ok-trait); }
+.situation-cours .situation-etat { background: var(--marine); color: #fff; border-color: var(--marine); }
