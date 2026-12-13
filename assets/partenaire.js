@@ -27,11 +27,12 @@
     invites: [{ id: 'i1', nom: 'Julie Martin', places: 2, confirme: true, note: 'Jeu concours · Ajouté par le partenaire' }],
     paiement: null
   };
-  if (/[?&]digital\b/.test(location.search)) { X.partenaire.palier = 'digital'; X.partenaire.formule = 'Partenaire Digital'; X.paiement = { statut: 'acceptee', lien: 'https://exemple.invalid/payer' }; }
+  if (/[?&]digital\b/.test(location.search)) { X.partenaire.palier = 'digital'; X.partenaire.formule = 'Partenaire Digital'; X.paiement = /[?&]digital=facture/.test(location.search) ? { statut: 'acceptee', lien: null, facturation_complete: false } : { statut: 'acceptee', lien: 'https://exemple.invalid/payer', facturation_complete: true }; }
   function demo(nom, p) {
     if (nom === 'partenaire_espace_lire') return JSON.parse(JSON.stringify(X));
     if (nom === 'partenaire_doc_lire') return { titre: 'Contrat de partenariat 2027', html: '<h1 style="font-family:system-ui;color:#15395B">Contrat de partenariat 2027</h1><p style="font-family:system-ui">Aperçu de démonstration.</p>' };
     if (nom === 'partenaire_message_envoyer') { X.messages.push({ id: 'm' + Date.now(), auteur: 'partenaire', texte: p.p_texte, le: new Date().toISOString() }); return { ok: true }; }
+    if (nom === 'partenaire_facturation') { if (!String(p.p_raison_sociale || '').trim() || String(p.p_adresse || '').trim().length < 5) throw new Error('Indiquez votre raison sociale et votre adresse de facturation complète.'); Object.assign(X.paiement, { raison_sociale: p.p_raison_sociale.trim(), adresse: p.p_adresse.trim(), siret: p.p_siret, tva_intra: p.p_tva_intra, facturation_complete: true }); return { ok: true }; }
     if (nom === 'partenaire_infos') { X.partenaire.infos = { site: p.p_site, instagram: p.p_instagram, texte: p.p_texte }; return { ok: true }; }
     if (nom === 'partenaire_invite_ajouter') {
       if (places(X) + p.p_places > X.partenaire.invitations_quota) throw new Error('Quota atteint : ' + X.partenaire.invitations_quota + ' places prévues au contrat.');
@@ -68,8 +69,14 @@
   function etatLiv(l) { return l.statut === 'fait' ? 'fait' : l.statut === 'en_cours' ? 'cours' : 'avenir'; }
   function vAccueil() {
     var P = D.partenaire, L = D.livrables || [], pay = D.paiement, h = '';
-    if (pay && pay.statut === 'acceptee' && pay.lien) h += '<div class="vip-carte vip-carte-soleil" style="margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap"><div><span class="vip-sur" style="color:var(--encre)">Pack Partenaire Digital</span><h3>Votre facture de 1 000 € HT est prête</h3></div><a class="vip-btn" href="' + esc(pay.lien) + '" target="_blank" rel="noopener">Payer en ligne</a></div>';
-    else if (pay && pay.statut === 'acceptee') h += '<div class="vip-carte" style="margin-bottom:18px"><span class="vip-sur">Pack Partenaire Digital</span><h3>Demande acceptée : votre lien de paiement arrive ici très vite.</h3></div>';
+    if (pay && pay.statut === 'acceptee' && !pay.lien && !pay.facturation_complete) h += '<form id="pf-fact" class="vip-carte vip-form vip-carte-soleil" style="margin-bottom:18px"><span class="vip-sur" style="color:var(--encre)">Pack Partenaire Digital · étape 1 sur 2</span><h2>Votre facturation</h2>' +
+      '<p class="vip-intro">Pour établir votre facture de 1 000 € HT. Le lien de paiement en ligne apparaît ici ensuite.</p>' +
+      '<div class="vip-champs"><label>Raison sociale<input name="rs" maxlength="160" required value="' + esc(pay.raison_sociale || '') + '"></label><label><span>SIRET <small>(facultatif)</small></span><input name="siret" maxlength="20" inputmode="numeric" value="' + esc(pay.siret || '') + '"></label></div>' +
+      '<label>Adresse de facturation<input name="adresse" maxlength="300" required autocomplete="street-address" value="' + esc(pay.adresse || '') + '" placeholder="Rue, code postal, ville"></label>' +
+      '<label><span>N° de TVA intracommunautaire <small>(facultatif)</small></span><input name="tva" maxlength="20" value="' + esc(pay.tva_intra || '') + '"></label>' +
+      '<button class="vip-btn" type="submit">Enregistrer ma facturation</button><p class="vip-msg" role="status"></p></form>';
+    else if (pay && pay.statut === 'acceptee' && !pay.lien) h += '<div class="vip-carte" style="margin-bottom:18px"><span class="vip-sur">Pack Partenaire Digital · étape 2 sur 2</span><h3>Facturation reçue (' + esc(pay.raison_sociale) + ') : votre lien de paiement arrive ici très vite.</h3></div>';
+    else if (pay && pay.statut === 'acceptee' && pay.lien) h += '<div class="vip-carte vip-carte-soleil" style="margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap"><div><span class="vip-sur" style="color:var(--encre)">Pack Partenaire Digital</span><h3>Votre facture de 1 000 € HT est prête</h3></div><a class="vip-btn" href="' + esc(pay.lien) + '" target="_blank" rel="noopener">Payer en ligne</a></div>';
     var etapes = [{ date: P.signe_le, titre: 'Signature du partenariat', etat: P.signe_le ? 'fait' : 'cours' }];
     if (P.annonce_le || P.annonce_publique) etapes.push({ date: P.annonce_le, titre: 'Annonce publique de votre marque', etat: P.annonce_publique ? 'fait' : 'avenir' });
     L.forEach(function (l) { etapes.push({ date: l.echeance || (l.mois ? l.mois + '-15' : null), titre: l.libelle, sous: l.categorie, etat: etatLiv(l) }); });
@@ -170,6 +177,7 @@
     try {
       if (f.id === 'pf-msg') await V.rpc('partenaire_message_envoyer', { p_texte: f.texte.value });
       else if (f.id === 'pf-inv') await V.rpc('partenaire_invite_ajouter', { p_nom: f.nom.value, p_places: Number(f.places.value), p_note: f.note.value || null });
+      else if (f.id === 'pf-fact') await V.rpc('partenaire_facturation', { p_raison_sociale: f.rs.value, p_siret: f.siret.value || null, p_tva_intra: f.tva.value || null, p_adresse: f.adresse.value });
       else if (f.id === 'pf-marque') await V.rpc('partenaire_infos', { p_site: f.site.value || null, p_instagram: f.instagram.value || null, p_texte: f.texte.value || null });
       await V.recharger();
       var m2 = app.querySelector('#' + f.id + ' .vip-msg'); if (m2 && f.id !== 'pf-msg') { m2.className = 'vip-msg ok'; m2.textContent = 'Enregistré.'; }

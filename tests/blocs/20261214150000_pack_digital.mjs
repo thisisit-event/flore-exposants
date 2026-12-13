@@ -28,7 +28,7 @@ export default async function ({ q, comme, erreur, vrai, fs }) {
   await refus({ cat: 'pirate' }, 'catégorie inconnue refusée');
   await refus({ marque: '<b>x</b>' }, 'marque avec balise refusée');
   await refus({ siret: '123' }, 'SIRET incomplet refusé');
-  await refus({ adresse: '' }, 'sans adresse de facturation refusé');
+  await refus({ adresse: 'ab' }, 'adresse de facturation trop courte refusée');
   await refus({ ok: false }, 'sans accord refusé');
   await refus({ email: 'pas-un-mail' }, 'e-mail invalide refusé');
 
