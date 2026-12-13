@@ -9,7 +9,8 @@
   var TEXTES = {
     exposant: { struct: 'Nom de votre structure', aide: 'Boulangerie, marque, restaurant…', msg: 'Ce que vous proposez (facultatif)' },
     partenaire: { struct: 'Votre entreprise', aide: '', msg: 'Votre rôle dans le partenariat (facultatif)' },
-    equipe: { struct: '', aide: '', msg: 'Votre rôle dans l\'équipe FLORE (facultatif)' }
+    equipe: { struct: '', aide: '', msg: 'Votre rôle dans l\'équipe FLORE (facultatif)' },
+    presse: { struct: 'Votre média', aide: 'Journal, radio, télévision, site, podcast…', msg: 'Votre sujet ou votre besoin (facultatif)' }
   };
 
   async function envoyer(espace, d) {

@@ -14,6 +14,10 @@
     demandes: [
       { id: 'd2', objets: ['interview'], sujet: 'Portrait de l\'équipe fondatrice pour le numéro de mars.', interview_avec: 'L\'équipe fondatrice', echeance: '2027-02-20', accompagnants: 0, statut: 'nouvelle', cree_le: '2026-12-13T09:00:00Z' },
       { id: 'd1', objets: ['accreditation', 'visuels'], sujet: 'Reportage le jour du festival.', interview_avec: null, echeance: null, accompagnants: 1, statut: 'acceptee', statut_le: '2026-12-12T15:00:00Z', places: 2, cree_le: '2026-12-11T10:00:00Z' }],
+    kit: [{ categorie: 'communique', titre: 'Communiqué de lancement', description: 'Annonce du festival et des premiers noms', url: 'https://exemple.invalid/cp.pdf', format: 'PDF' },
+      { categorie: 'photos', titre: 'Photos d\'ambiance HD', description: 'Libres de droits pour la presse, crédit FLORE Festival', url: 'https://exemple.invalid/photos.zip', format: 'ZIP · JPG HD' },
+      { categorie: 'logos', titre: 'Logo officiel FLORE', description: 'Version vectorielle', url: 'https://exemple.invalid/logo.svg', format: 'SVG' },
+      { categorie: 'dossier', titre: 'Dossier de présentation', description: 'Le concept, le lieu, l\'équipe et les chiffres clés', url: 'https://flore-festival.fr/dossier/', format: 'Page web' }],
     messages: [{ auteur: 'membre', texte: 'Bonjour, pourrons-nous photographier les stands avant l\'ouverture ?', cree_le: '2026-12-12T10:00:00Z', lu: true }, { auteur: 'flore', texte: 'Bonjour Jade, oui : rendez-vous à 10h15 à l\'accueil, on vous fait faire le tour avant l\'ouverture.', cree_le: '2026-12-12T16:00:00Z' }]
   };
   function demo(nom, p) {
@@ -25,7 +29,13 @@
   function accreditation() { return (D.demandes || []).filter(function (d) { return d.places; })[0] || null; }
 
   // ------------------------------------------------------------------ Écran
-  var ONGLETS = [['accueil', 'Mes demandes'], ['nouvelle', 'Nouvelle demande'], ['ressources', 'Ressources'], ['echanges', 'Échanges']];
+  var ONGLETS = [['accueil', 'Mes demandes'], ['ressources', 'Kit presse'], ['nouvelle', 'Nouvelle demande'], ['echanges', 'Échanges']];
+  var CAT = [['communique', 'Communiqués', 'C'], ['photos', 'Photos HD', 'P'], ['logos', 'Logos', 'L'], ['dossier', 'Dossier de présentation', 'D'], ['chiffres', 'Chiffres clés', '#'], ['autre', 'Autres documents', '+']];
+  function lienKit(k) { return /^https:\/\//.test(k.url) ? k.url : '#'; }
+  function ligneKit(k, i) {
+    var c = CAT.find(function (x) { return x[0] === k.categorie; }) || CAT[5];
+    return '<a class="vip-ligne" href="' + esc(lienKit(k)) + '" target="_blank" rel="noopener"><span class="vip-ico' + (i % 2 ? ' vip-ico-soleil' : '') + '">' + c[2] + '</span><div><b>' + esc(k.titre) + '</b><small>' + esc([k.format, k.description].filter(Boolean).join(' · ')) + '</small></div></a>';
+  }
   function rendre(d) {
     D = d; var M = D.moi, A = accreditation(), L = D.demandes || [];
     var enCours = L.filter(function (x) { return x.statut === 'nouvelle'; }).length, nonLu = (D.messages || []).length && D.messages[D.messages.length - 1].auteur === 'flore';
@@ -56,7 +66,8 @@
     var L = D.demandes || [];
     return '<div class="vip-deux"><div class="vip-pile">' + (L.length ? L.map(carte).join('') : '<section class="vip-carte"><h3>Aucune demande</h3></section>') + '</div>' +
       '<div class="vip-pile"><section class="vip-carte vip-carte-nuit"><span class="vip-sur">Besoin d\'autre chose ?</span><h2 style="margin:6px 0 10px;color:#fff">Une interview, des visuels, une précision</h2><p style="color:rgba(255,255,255,.85)">Faites une nouvelle demande : elle arrive directement à l\'équipe presse de FLORE.</p><button type="button" class="vip-btn vip-btn-soleil" data-vue="nouvelle" style="margin-top:14px">Nouvelle demande</button></section>' +
-      '<section class="vip-carte"><span class="vip-sur">À télécharger</span><div class="vip-liste" style="margin-top:12px"><a class="vip-ligne" href="' + DOSSIER + '" target="_blank" rel="noopener"><span class="vip-ico">D</span><div><b>Dossier de présentation</b><small>Le concept, les chiffres, l\'équipe</small></div></a><a class="vip-ligne" href="' + LOGO + '" download><span class="vip-ico vip-ico-soleil">L</span><div><b>Logo officiel</b><small>SVG, haute définition</small></div></a></div></section></div></div>';
+      '<section class="vip-carte"><span class="vip-sur">Kit presse</span><div class="vip-liste" style="margin-top:12px">' + (D.kit || []).slice(0, 3).map(ligneKit).join('') + '</div>' +
+      '<button type="button" class="vip-btn" data-vue="ressources" style="margin-top:14px">Tout le kit presse</button></section></div></div>';
   }
   function vNouvelle() {
     return '<div class="vip-deux"><form class="vip-carte vip-form" id="xf-demande"><span class="vip-sur">Avec votre identité et votre média</span><h2>Nouvelle demande</h2>' +
@@ -68,11 +79,16 @@
       '<section class="vip-carte vip-carte-nuit"><span class="vip-sur">Comment ça marche</span><ol style="margin:12px 0 0;padding-left:20px;display:grid;gap:10px"><li>Votre demande arrive à l\'équipe presse.</li><li>Vous suivez sa réponse dans Mes demandes.</li><li>Accréditation acceptée : votre nom est sur la liste de l\'accueil le 17 avril.</li></ol></section></div>';
   }
   function vRessources() {
-    return '<div class="vip-deux"><section class="vip-carte"><span class="vip-sur">FLORE Festival 2027</span><h2 style="margin:6px 0 14px">L\'essentiel</h2><ul class="vip-liste">' +
-      '<li class="vip-ligne"><span class="vip-ico">17</span><div><b>Samedi 17 avril 2027, 11h à 22h</b><small>Ainterexpo, Bourg-en-Bresse</small></div></li>' +
-      '<li class="vip-ligne"><span class="vip-ico vip-ico-soleil">1</span><div><b>Le premier festival sans gluten et sans lactose</b><small>Gastronomie, concerts, causeries, marques</small></div></li></ul></section>' +
-      '<section class="vip-carte"><span class="vip-sur">À télécharger</span><div class="vip-liste" style="margin-top:12px"><a class="vip-ligne" href="' + DOSSIER + '" target="_blank" rel="noopener"><span class="vip-ico">D</span><div><b>Dossier de présentation</b><small>flore-festival.fr/dossier</small></div></a><a class="vip-ligne" href="' + LOGO + '" download><span class="vip-ico vip-ico-soleil">L</span><div><b>Logo officiel</b><small>SVG</small></div></a></div>' +
-      '<p class="vip-intro" style="margin:14px 0 0">Des photos HD ? Faites une demande « Visuels HD ».</p></section></div>';
+    var K = D.kit || [];
+    var blocs = CAT.map(function (c) {
+      var L = K.filter(function (k) { return k.categorie === c[0]; }); if (!L.length) return '';
+      return '<section class="vip-carte"><span class="vip-sur">' + c[1] + '</span><div class="vip-liste" style="margin-top:12px">' + L.map(ligneKit).join('') + '</div></section>';
+    }).join('');
+    return '<div class="vip-deux"><div class="vip-pile"><section class="vip-carte vip-carte-nuit"><span class="vip-sur">FLORE Festival 2027</span><h2 style="margin:6px 0 14px;color:#fff">L\'essentiel</h2><ul class="vip-liste">' +
+      '<li class="vip-ligne" style="background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.16)"><span class="vip-ico vip-ico-soleil">17</span><div><b style="color:#fff">Samedi 17 avril 2027, 11h à 22h</b><small style="color:rgba(255,255,255,.8)">Ainterexpo, Bourg-en-Bresse</small></div></li>' +
+      '<li class="vip-ligne" style="background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.16)"><span class="vip-ico vip-ico-soleil">1</span><div><b style="color:#fff">Le premier festival sans gluten et sans lactose de France</b><small style="color:rgba(255,255,255,.8)">Gastronomie, concerts, causeries, marques</small></div></li></ul>' +
+      '<button type="button" class="vip-btn vip-btn-soleil" data-vue="nouvelle" style="margin-top:14px">Demander une interview ou des visuels</button></section></div>' +
+      '<div class="vip-pile">' + (blocs || '<section class="vip-carte"><h3>Le kit arrive</h3><p class="vip-intro">Communiqués, photos et logos seront ici dès leur mise en ligne.</p></section>') + '</div></div>';
   }
   function vEchanges() { return V.fil(D.messages, { id: 'xf-msg', moi: 'Vous', intro: 'Une question pratique, un horaire, une précision : écrivez-nous ici.', placeholder: 'Votre message à l\'équipe presse' }); }
 
@@ -98,6 +114,6 @@
   });
 
   V.demarrer({ session: 'flore-presse-session', titre: 'Espace presse', accroche: 'Votre espace presse', lire: 'presse_espace_lire', rendre: rendre, demo: demo,
-    texteConnexion: 'Saisissez l\'adresse e-mail de votre demande presse : vous recevrez un code de connexion à 6 chiffres.',
+    texteConnexion: 'Saisissez votre adresse e-mail professionnelle : vous recevrez un code de connexion à 6 chiffres.',
     texteFerme: 'Votre adresse est bien connectée, mais l\'espace presse n\'est pas encore ouvert.' });
 })();

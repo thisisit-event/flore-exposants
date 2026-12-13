@@ -5,7 +5,7 @@
   var C = window.FLORE_CONFIG, DEMO = /[?&]demo\b/.test(location.search);
   var app, sortie, client = null, email = '', opts = null;
   // Espaces où l'on peut demander l'accès depuis la connexion (le Club et la presse ont leur candidature)
-  var ESPACE_DEMANDE = /^\/partenaire\//.test(location.pathname) ? 'partenaire' : /^\/benevole\//.test(location.pathname) ? 'equipe' : null;
+  var ESPACE_DEMANDE = /^\/partenaire\//.test(location.pathname) ? 'partenaire' : /^\/benevole\//.test(location.pathname) ? 'equipe' : /^\/presse\//.test(location.pathname) ? 'presse' : null;
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function dateDe(s) { return new Date(String(s).length === 10 ? s + 'T12:00:00' : s); }
