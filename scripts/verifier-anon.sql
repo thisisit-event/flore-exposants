@@ -11,6 +11,9 @@ select 'fonction' as type, n.nspname || '.' || p.proname || '(' || pg_get_functi
    -- seulement quand Morgan a ouvert ces candidatures (parametres.club_candidatures_ouvertes).
    and not (p.oid is not distinct from to_regprocedure('public.club_candidater(text, text, text, text, text, text, jsonb, text, integer, text[], text, text[], text, boolean, text)')
             and coalesce((select (to_jsonb(x) ->> 'club_candidatures_ouvertes')::boolean from public.parametres x limit 1), false))
+   -- Même règle pour le portail presse (migration 20261214140000_portail_presse, page /presse/), portail ouvert seulement
+   and not (p.oid is not distinct from to_regprocedure('public.presse_demander(text, text, text, text, text, text, text, text[], text, text, date, integer, boolean, text)')
+            and coalesce((select (to_jsonb(x) ->> 'presse_portail_ouvert')::boolean from public.parametres x limit 1), false))
 union all
 select 'table', table_schema || '.' || table_name || ' : ' || string_agg(privilege_type, ',')
   from information_schema.role_table_grants
