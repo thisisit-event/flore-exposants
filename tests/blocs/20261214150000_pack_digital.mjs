@@ -55,7 +55,9 @@ export default async function ({ q, comme, erreur, vrai, fs }) {
   const l = await q(`select code, echeance from public.livrables where partenaire_id = $1 order by ordre`, [p.id]);
   vrai(r.livrables_crees === l.length && l.length >= 5 && l.some(x => x.code === 'digital-post') && l.some(x => x.code === 'digital-jeu') && l.some(x => /^digital-story-/.test(x.code)),
        'livrables créés : page, post, story à la une, jeu concours, stories');
-  vrai(l.every(x => x.echeance <= new Date('2027-04-17')), 'toutes les échéances avant le festival');
+  vrai(l.filter(x => /^digital-story-/.test(x.code)).length === 3 && l.some(x => x.code === 'digital-bilan') && l.some(x => x.code === 'digital-mention') && l.find(x => x.code === 'digital-bilan').echeance > new Date('2027-04-17'),
+       'offre enrichie : 3 stories, bilan chiffré, mention Partenaire Digital');
+  vrai(l.filter(x => x.code !== 'digital-bilan').every(x => x.echeance <= new Date('2027-04-17')), 'toutes les échéances avant le festival (sauf le bilan)');
   const bp = await q(`select * from public.budget_lignes where donnees ->> 'partenaire' = 'biscuits-essai'`);
   vrai(bp.length === 1 && Number(bp[0].pu_ht) === 1000 && bp[0].bloc === 'Recette' && /^PD[0-9]+$/.test(bp[0].code), 'ligne de recette au BP à 1 000 € HT');
   await q(`update public.partenaires set montant_ht = 900 where id = $1`, [p.id]);
