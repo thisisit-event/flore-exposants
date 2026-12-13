@@ -959,3 +959,14 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
   .situation-tete h2 { font-size: 15px; }
   .situation-etat { font-size: 12px; padding: 2px 8px; }
 }
+
+/* Grand écran : la zone de contenu s'élargit au lieu de laisser un vide à droite */
+@media (min-width: 1440px) {
+  body.avec-laterale main, body.avec-laterale .pied { max-width: 1100px; }
+  body.avec-laterale main[data-page="stand"], body.avec-laterale main[data-page="communication"],
+  body.avec-laterale main[data-page="stand"] + .pied, body.avec-laterale main[data-page="communication"] + .pied { max-width: 1240px; }
+}
+/* Téléphone : la bulle de discussion passe au-dessus de la barre « Enregistrer » au lieu de cacher ses boutons */
+@media (max-width: 719px) {
+  body:has(.barre-enregistrer) .chat-lanceur { bottom: calc(86px + env(safe-area-inset-bottom)); width: 50px; height: 50px; right: 14px; }
+}

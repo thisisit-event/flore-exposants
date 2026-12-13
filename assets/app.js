@@ -2655,8 +2655,10 @@
       }
       function majPoints() {
         var l = points(), n = l.filter(function (x) { return x[1]; }).length;
-        remplacer(jauge, h('span', { class: 'prod-score' + (n === l.length ? ' complet' : ''), text: n + ' / ' + l.length }),
-          l.map(function (x) { return h('span', { class: 'prod-point' + (x[1] ? ' fait' : ''), text: x[0] }); }));
+        // Pas de fraction (« 0 / 7 » se lisait « produit 0 sur 7 ») : ce qui reste à remplir, puis « Produit complet »
+        if (n === l.length) return remplacer(jauge, h('span', { class: 'prod-score complet', text: '✓ Produit complet' }));
+        remplacer(jauge, h('span', { class: 'prod-score', text: 'À remplir :' }),
+          l.filter(function (x) { return !x[1]; }).map(function (x) { return h('span', { class: 'prod-point', text: x[0] }); }));
       }
       var maj0 = maj; maj = function () { maj0(); majPoints(); };
       function pastilles(cle, choix, multiple) {
