@@ -31,6 +31,13 @@
   // ------------------------------------------------------------------ Écran
   var ONGLETS = [['accueil', 'Mes demandes'], ['ressources', 'Kit presse'], ['nouvelle', 'Nouvelle demande'], ['echanges', 'Échanges']];
   var CAT = [['communique', 'Communiqués', 'C'], ['photos', 'Photos HD', 'P'], ['logos', 'Logos', 'L'], ['dossier', 'Dossier de présentation', 'D'], ['chiffres', 'Chiffres clés', '#'], ['autre', 'Autres documents', '+']];
+  // Le logo officiel et le dossier de présentation sont toujours là, même si presse_kit n'a pas encore de ligne pour eux
+  function kit() {
+    var K = (D && D.kit) || [];
+    var a = function (c) { return K.some(function (k) { return k.categorie === c; }); };
+    return K.concat(a('logos') ? [] : [{ categorie: 'logos', titre: 'Logo officiel FLORE', description: 'Version vectorielle, fond transparent', url: LOGO, format: 'SVG' }],
+      a('dossier') ? [] : [{ categorie: 'dossier', titre: 'Dossier de présentation', description: 'Le concept, le lieu, l\'équipe et les chiffres clés', url: DOSSIER, format: 'Page web' }]);
+  }
   function lienKit(k) { return /^https:\/\//.test(k.url) ? k.url : '#'; }
   function ligneKit(k, i) {
     var c = CAT.find(function (x) { return x[0] === k.categorie; }) || CAT[5];
@@ -66,7 +73,7 @@
     var L = D.demandes || [];
     return '<div class="vip-deux"><div class="vip-pile">' + (L.length ? L.map(carte).join('') : '<section class="vip-carte"><h3>Aucune demande</h3></section>') + '</div>' +
       '<div class="vip-pile"><section class="vip-carte vip-carte-nuit"><span class="vip-sur">Besoin d\'autre chose ?</span><h2 style="margin:6px 0 10px;color:#fff">Une interview, des visuels, une précision</h2><p style="color:rgba(255,255,255,.85)">Faites une nouvelle demande : elle arrive directement à l\'équipe presse de FLORE.</p><button type="button" class="vip-btn vip-btn-soleil" data-vue="nouvelle" style="margin-top:14px">Nouvelle demande</button></section>' +
-      '<section class="vip-carte"><span class="vip-sur">Kit presse</span><div class="vip-liste" style="margin-top:12px">' + (D.kit || []).slice(0, 3).map(ligneKit).join('') + '</div>' +
+      '<section class="vip-carte"><span class="vip-sur">Kit presse</span><div class="vip-liste" style="margin-top:12px">' + kit().slice(0, 3).map(ligneKit).join('') + '</div>' +
       '<button type="button" class="vip-btn" data-vue="ressources" style="margin-top:14px">Tout le kit presse</button></section></div></div>';
   }
   function vNouvelle() {
@@ -79,7 +86,7 @@
       '<section class="vip-carte vip-carte-nuit"><span class="vip-sur">Comment ça marche</span><ol style="margin:12px 0 0;padding-left:20px;display:grid;gap:10px"><li>Votre demande arrive à l\'équipe presse.</li><li>Vous suivez sa réponse dans Mes demandes.</li><li>Accréditation acceptée : votre nom est sur la liste de l\'accueil le 17 avril.</li></ol></section></div>';
   }
   function vRessources() {
-    var K = D.kit || [];
+    var K = kit();
     var blocs = CAT.map(function (c) {
       var L = K.filter(function (k) { return k.categorie === c[0]; }); if (!L.length) return '';
       return '<section class="vip-carte"><span class="vip-sur">' + c[1] + '</span><div class="vip-liste" style="margin-top:12px">' + L.map(ligneKit).join('') + '</div></section>';

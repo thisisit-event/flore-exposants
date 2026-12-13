@@ -6,6 +6,8 @@
   var app, sortie, client = null, email = '', opts = null;
   // Espaces où l'on peut demander l'accès depuis la connexion (le Club et la presse ont leur candidature)
   var ESPACE_DEMANDE = /^\/partenaire\//.test(location.pathname) ? 'partenaire' : /^\/benevole\//.test(location.pathname) ? 'equipe' : /^\/presse\//.test(location.pathname) ? 'presse' : null;
+  // « ?demande » (lien du site public, ex. flore-festival.fr/presse/) ouvre directement l'écran « Demander l'accès »
+  var DEMANDE_DIRECTE = !!(ESPACE_DEMANDE && window.FLORE_DEMANDE && /[?&]demande\b/.test(location.search));
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function dateDe(s) { return new Date(String(s).length === 10 ? s + 'T12:00:00' : s); }
@@ -127,10 +129,10 @@
     new MutationObserver(function () {
       app.querySelectorAll('.vip-hero .vip-logo:not([role])').forEach(function (l) { l.setAttribute('role', 'button'); l.setAttribute('tabindex', '0'); l.setAttribute('aria-label', 'Retour à l\'accueil'); l.title = 'Accueil'; });
     }).observe(app, { childList: true, subtree: true });
-    if (DEMO) { await charger(); return; }
+    if (DEMO) { if (DEMANDE_DIRECTE) ecranDemande(); else await charger(); return; }
     client = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: o.session } });
     var s = (await client.auth.getSession()).data.session;
-    if (s) { email = (s.user && s.user.email) || ''; await charger(); } else ecranEmail();
+    if (s) { email = (s.user && s.user.email) || ''; await charger(); } else if (DEMANDE_DIRECTE) ecranDemande(); else ecranEmail();
   }
 
   window.VIP = { demo: DEMO, esc: esc, jour: jour, court: court, heure: heure, aujourdhui: aujourdhui, jMoins: jMoins, nombre: nombre, erreurTexte: erreurTexte,
