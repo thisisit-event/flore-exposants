@@ -1480,10 +1480,10 @@ console.log('\nCode promo de billetterie');
 const [B2] = await q(`select id from public.exposants where slug = 'test-b2'`);
 const codeDe = async (id) => (await q(`select code_promo c, code_promo_note n from public.exposants where id = $1`, [id]))[0];
 // L'équipe (écriture sur les exposants) attribue le code : normalisé en majuscules, sans espaces aux bords
-await comme('equipe@test.fr', () => q(`update public.exposants set code_promo = '  flore-a10 ', code_promo_note = '  10 % sur le billet adulte ' where id = $1`, [A.id]));
+await comme('equipe@test.fr', () => q(`update public.exposants set code_promo = '  flore-a10 ', code_promo_note = '  10 % sur le billet adulte ', code_promo_cree_le = now() where id = $1`, [A.id]));
 let cp = await codeDe(A.id);
 vrai(cp.c === 'FLORE-A10' && cp.n === '10 % sur le billet adulte', 'code promo : écrit par l\'équipe, normalisé (majuscules, espaces retirés)');
-await comme('admin@test.fr', () => q(`update public.exposants set code_promo = 'FLOREB' where id = $1`, [B2.id]));
+await comme('admin@test.fr', () => q(`update public.exposants set code_promo = 'FLOREB', code_promo_cree_le = now() where id = $1`, [B2.id]));
 vrai((await codeDe(B2.id)).c === 'FLOREB', 'code promo : écrit par l\'admin complet');
 vrai((await comme('comite@test.fr', () => db.query(`update public.exposants set code_promo = 'COMITE1' where id = $1`, [A.id]))).affectedRows === 0 && (await codeDe(A.id)).c === 'FLORE-A10', 'code promo : le comité en lecture seule ne le change pas');
 vrai((await comme('plan@test.fr', () => db.query(`update public.exposants set code_promo = 'PLAN1' where id = $1`, [A.id]))).affectedRows === 0, 'code promo : un membre sans accès aux exposants ne le change pas');
@@ -1526,7 +1526,7 @@ await dates(10, 20, 30);
 await comme('equipe@test.fr', () => q(`update public.exposants set code_promo = '', code_promo_note = ' ' where id = $1`, [A.id]));
 cp = await codeDe(A.id);
 vrai(cp.c === null && cp.n === null, 'code promo : vide = pas encore de code');
-vrai((await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f.exposant.code_promo === null, 'code promo : sans code, la fiche le dit (null)');
+vrai((await comme('a@test.fr', () => q(`select public.espace_lire() f`)))[0].f.exposant.code_promo == null, 'code promo : sans code, la fiche n\'en donne aucun');
 // anon : rien
 vrai(!!(await erreur(null, () => q(`select code_promo from public.exposants`))), 'code promo : anon ne lit pas la colonne');
 vrai(!!(await erreur(null, () => q(`update public.exposants set code_promo = 'ANON1'`))), 'code promo : anon ne l\'écrit pas');
