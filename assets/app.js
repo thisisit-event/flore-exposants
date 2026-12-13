@@ -415,7 +415,7 @@
     { id: 'infos', titre: 'Infos pratiques', groupe: 'aide' },
     { id: 'demandes', titre: 'Mes messages', groupe: 'aide' },
     { id: 'paiements', titre: 'Mes paiements', groupe: 'aide' },
-    { id: 'presentation', titre: 'Dossier de présentation', groupe: 'aide' },
+    { id: 'kit', titre: 'Kit de communication', groupe: 'aide' },
     // Anciennes adresses : #/signer et #/signer/<code> mènent à Mes engagements, #/ressources au guide
     { id: 'signer', titre: 'Mes engagements' },
     { id: 'ressources', titre: 'Guide exposant' }
@@ -1081,11 +1081,47 @@
       })));
   }
 
-  // Dossier de présentation : la page du site, affichée dans l'espace (toujours la version en ligne)
-  function pagePresentation() {
-    return h('div', { class: 'pile presentation' },
-      heroFlore('Dossier de présentation', 'Le festival en quelques pages. Il évolue avec FLORE : vous voyez toujours la dernière version.'),
-      h('iframe', { class: 'presentation-cadre', src: 'https://flore-festival.fr/dossier/', title: 'Dossier de présentation FLORE' }));
+  // Kit de communication : ce qui sert à annoncer sa venue, à télécharger directement (dossier, logo, code promo),
+  // avec les règles du logo montrées en images. L'affiche personnalisée arrivera ici (modèle fourni par FLORE).
+  var SITE_FLORE = 'https://flore-festival.fr';
+  function ligneKit(ico, titre, texte, actions, apercu) {
+    return h('section', { class: 'kit-ligne' },
+      apercu || icoSpan('kit-ico', ico, 26),
+      h('div', { class: 'kit-txt' }, h('h2', { text: titre }), h('p', { text: texte })),
+      h('div', { class: 'kit-actions' }, actions));
+  }
+  function icoSpan(cls, d, t) { var sp = h('span', { class: cls, 'aria-hidden': 'true' }); sp.innerHTML = svgIco(d, t); return sp; }
+  function regleLogo(ok, cls, legende, contenu) {
+    return h('figure', { class: 'kit-regle ' + (ok ? 'oui' : 'non') },
+      h('div', { class: 'kit-regle-fond ' + cls }, contenu || h('img', { src: 'assets/logo-flore-noir.png', alt: '' })),
+      h('figcaption', null, icoSpan('kit-regle-marque', ok ? 'M5 12l5 5 9-10' : 'M6 6l12 12M18 6L6 18', 14), legende));
+  }
+  function pageKit() {
+    var pdf = SITE_FLORE + '/dossier/FLORE_2027_Presentation.pdf';
+    return h('div', { class: 'pile kit' },
+      heroFlore('Kit de communication', 'Tout pour annoncer votre venue à FLORE : à télécharger, imprimer et partager.'),
+      ligneKit(null, 'Dossier de présentation', 'Le festival en quelques pages, toujours à jour. À montrer à vos clients et partenaires.',
+        [h('a', { class: 'bouton bouton-principal', href: pdf, download: 'FLORE-2027-dossier-de-presentation.pdf', target: '_blank', rel: 'noopener', text: 'Télécharger le PDF' }),
+         h('a', { class: 'bouton bouton-secondaire', href: SITE_FLORE + '/dossier/', target: '_blank', rel: 'noopener', text: 'Voir en ligne' })],
+        h('img', { class: 'kit-apercu', src: SITE_FLORE + '/dossier/pages/page-01.jpg', alt: '', loading: 'lazy' })),
+      ligneKit(null, 'Logo FLORE', 'Noir sur fond clair, blanc sur fond foncé. Format PNG transparent.',
+        [h('a', { class: 'bouton bouton-principal', href: 'assets/logo-flore-noir.png', download: 'FLORE-logo-noir.png', text: 'Logo noir' }),
+         h('a', { class: 'bouton bouton-secondaire', href: 'assets/logo-flore-blanc.png', download: 'FLORE-logo-blanc.png', text: 'Logo blanc' })],
+        h('div', { class: 'kit-apercu kit-apercu-logos' }, h('span', { class: 'clair' }, h('img', { src: 'assets/logo-flore-noir.png', alt: '' })), h('span', { class: 'fonce' }, h('img', { src: 'assets/logo-flore-blanc.png', alt: '' })))),
+      h('section', { class: 'carte kit-regles' },
+        h('h2', { text: 'Le logo FLORE : ce qui est permis, ce qui ne l\'est pas' }),
+        h('div', { class: 'kit-regles-grille' },
+          regleLogo(true, 'clair', 'Tel quel, sur un fond clair et calme'),
+          regleLogo(true, 'fonce', 'En blanc sur un fond foncé', h('img', { src: 'assets/logo-flore-blanc.png', alt: '' })),
+          regleLogo(false, 'clair', 'Réécrit dans une autre police', h('span', { class: 'kit-faux-texte', text: 'FLORE' })),
+          regleLogo(false, 'clair etire', 'Étiré ou écrasé'),
+          regleLogo(false, 'clair penche', 'Penché ou tourné'),
+          regleLogo(false, 'clair recolore', 'Recoloré'),
+          regleLogo(false, 'charge', 'Sur un fond chargé, illisible'),
+          regleLogo(false, 'clair coupe', 'Coupé, avec un effet ou une ombre')),
+        h('p', { class: 'discret', text: 'Gardez de l\'espace autour du logo, et ne l\'utilisez que pour annoncer votre présence à FLORE.' })),
+      carteCodePromo(),
+      ligneKit('M4 3h16v18H4zM8 7h8M8 11h8M8 15h5', 'Votre affiche personnalisée', 'Bientôt ici : l\'affiche FLORE avec votre logo et votre code promo, prête à imprimer pour votre boutique.', [h('span', { class: 'pastille pastille-neutre', text: 'Bientôt' })]));
   }
 
 
@@ -1164,7 +1200,7 @@
     regles: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01',
     guide: 'M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 2h13v-4M8 7h7',
     infos: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01',
-    presentation: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6',
+    kit: 'M4 4h16v12H4zM8 20h8M12 16v4M8 8h8M8 12h5',
     paiements: 'M3 6h18v12H3zM3 10h18M7 15h4'
   };
   // Titres de section : une icône choisie d'après le titre, pour repérer chaque bloc d'un coup d'œil
@@ -3419,7 +3455,7 @@
 
 
   var RENDUS = {
-    accueil: pageAccueil, presentation: pagePresentation, paiements: pagePaiements, stand: pageStand, coordonnees: pageCoordonnees, communication: pageCommunication,
+    accueil: pageAccueil, kit: pageKit, paiements: pagePaiements, stand: pageStand, coordonnees: pageCoordonnees, communication: pageCommunication,
     produits: pageProduits, documents: pageDocuments, logistique: pageLogistique, demandes: function () { return window.FLORE_ECHANGES ? window.FLORE_ECHANGES.page() : pageDemandes(); }, infos: pageInfos,
     engagements: pageEngagements, regles: pageRegles, guide: pageGuide, bienvenue: pageBienvenue,
     // Anciennes adresses, redirigées dans afficher()
@@ -3510,6 +3546,7 @@
     if ((m = hsh.match(/^#\/signer(?:\/([a-z0-9_]+))?/))) return '#/engagements' + (m[1] ? '/' + m[1] : '');
     if (/^#\/ressources/.test(hsh)) return '#/guide';
     if (/^#\/(situation|parcours)/.test(hsh)) return '#/accueil';
+    if (/^#\/presentation/.test(hsh)) return '#/kit';
     // Première arrivée : le message d'accueil, une fois par appareil (jamais dans la vue FLORE)
     if (!etat.apercu && !etat.bienvenueFaite && !bienvenueVue() && pageCourante() === 'accueil') return '#/bienvenue';
     return null;
