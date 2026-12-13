@@ -216,6 +216,9 @@
     { id: 'paiement', section: 'produits', bloc: 'vente', type: 'cases', obligatoire: true, libelle: 'Paiements acceptés sur votre stand',
       options: [['especes', 'Espèces'], ['carte', 'Carte bancaire'], ['tickets', 'Tickets restaurant']] },
     {"id": "materiel", "section": "logistique", "bloc": "materiel", "type": "cases", "libelle": "Ce que vous apportez", "aide": "Cochez ce qui vient avec vous. Ce qui se loue (tables, vitrine, frigo) se commande dans Mon stand.", "options": [["tables", "Tables"], ["nappes", "Nappes"], ["vitrine", "Vitrine"], ["frigo", "Frigo ou vitrine réfrigérée"], ["glacieres", "Glacières"], ["cuisson", "Appareil de cuisson"], ["eclairage", "Éclairage"], ["presentoir", "Présentoir ou étagère"], ["caisse", "Caisse ou terminal de paiement"], ["rallonges", "Rallonges et multiprises"], ["deco", "Décoration"], ["enseigne", "Enseigne ou kakemono"]]},
+    { id: 'classement_m1', section: 'logistique', bloc: 'materiel', type: 'case', obligatoire: true, si: { champ: 'materiel', contient: ['nappes', 'deco', 'enseigne'] },
+      libelle: 'Mes nappes, tissus, décors, enseigne ou kakémono sont classés au feu M1 (ou classe B en norme européenne), et j\'en garde la preuve sur mon stand : étiquette, facture ou certificat.',
+      aide: 'Pourquoi : dans un hall plein de monde, un tissu qui s\'enflamme est le premier risque d\'incendie. Le jour J, un élément sans preuve est retiré, votre stand reste ouvert. Une nappe en coton ordinaire n\'est pas M1 : cherchez la mention « M1 » à l\'achat, ou un spray ignifugeant vendu avec son attestation.' },
     {"id": "portions_benevoles", "section": "produits", "bloc": "vente", "type": "choix", "libelle": "Portions offertes aux bénévoles", "aide": "Facultatif. Chaque portion devient un ticket repas pour un bénévole, à échanger sur votre stand : nous comptons les tickets donnés et ceux qui restent, stand par stand.", "options": [[0, "Aucune"], [5, "5"], [10, "10"], [20, "20"], [30, "30"]]},
     {"id": "froid_transport", "section": "produits", "bloc": "froid", "type": "choix", "obligatoire": true, "libelle": "Comment vos produits frais arrivent-ils au festival ?", "options": [["aucun", "Je n'ai aucun produit frais ni surgelé"], ["camion", "Véhicule frigorifique"], ["glacieres", "Glacières avec plaques eutectiques"]]},
     {"id": "froid_stockage", "section": "produits", "bloc": "froid", "type": "choix", "obligatoire": true, "si": {"champ": "froid_transport", "dans": ["camion", "glacieres"]}, "libelle": "Sur le stand, où restent-ils au froid ?", "aide": "Une vitrine ou un frigo se commande dans Mon stand.", "options": [["commande", "Vitrine ou frigo commandé dans Mon stand"], ["propre", "Mon propre frigo ou ma vitrine"], ["glacieres", "Mes glacières, fermées entre deux services"]]},
@@ -248,8 +251,6 @@
       libelle: 'J\'ai lu et j\'accepte la charte de l\'exposant du guide exposant FLORE.' },
     { id: 'reglement_site', section: 'engagements', bloc: 'engagements', type: 'case', obligatoire: true,
       libelle: 'Je respecte le règlement intérieur et le guide de sécurité d\'Ainterexpo, l\'affichage des prix et le droit de la consommation.' },
-    { id: 'classement_m1', section: 'engagements', bloc: 'engagements', type: 'case', obligatoire: true,
-      libelle: 'Tout ce que j\'apporte ou construis (toiles, tissus, décors, mobilier) est classé feu M1 ou équivalent, avec PV à présenter sur demande.' },
     { id: 'rgpd', section: 'engagements', bloc: 'donnees', type: 'case', obligatoire: true,
       libelle: 'J\'accepte que mes informations soient utilisées par MG Entertainment pour l\'organisation de FLORE. J\'ai un droit d\'accès, de rectification et de suppression à contact@flore-festival.fr.' },
     { id: 'droit_image', section: 'engagements', bloc: 'donnees', type: 'case',
@@ -270,6 +271,8 @@
       var v = rep[si.champ];
       if ('egal' in si) return v === si.egal;
       if (si.dans) return si.dans.indexOf(v) >= 0;
+      // Réponse à cases (liste) : au moins une des valeurs cochée
+      if (si.contient) return Array.isArray(v) && si.contient.some(function (x) { return v.indexOf(x) >= 0; });
       return v !== undefined && v !== null && v !== '';
     }
     return true;
@@ -1055,12 +1058,8 @@
   function pageParcours() {
     var L = situationDe(etat.fiche);
     var faits = L.filter(function (x) { return x.etat === 'ok'; }).length;
-    var frise = h('ol', { class: 'parcours-frise', 'aria-hidden': 'true' }, L.map(function (x) {
-      return h('li', { class: 'frise-' + x.etat }, h('span', { class: 'frise-rond', text: x.etat === 'ok' ? '✓' : '' }), h('span', { class: 'frise-nom', text: x.court }));
-    }));
     return h('div', { class: 'pile parcours' },
       heroFlore('Mon parcours', faits + ' étape' + (faits > 1 ? 's' : '') + ' validée' + (faits > 1 ? 's' : '') + ' sur ' + L.length + ', de l\'ouverture de votre espace au jour J. Tout se met à jour tout seul.'),
-      frise,
       h('ol', { class: 'situation' }, L.map(function (x) {
         var E = ETAT_SIT[x.etat];
         return h('li', { class: 'situation-etape situation-' + x.etat },
@@ -2064,14 +2063,12 @@
   function carteCodePromo() {
     var e = etat.fiche.exposant, code = String(e.code_promo || '').trim(), note = String(e.code_promo_note || '').trim();
     if (!code) {
-      return h('section', { class: 'carte code-promo code-promo-attente', 'aria-labelledby': 't-code-promo' },
-        h('h2', { id: 't-code-promo', text: 'Votre code promo' }),
-        h('p', { class: 'code-promo-bientot', text: 'Votre code promo arrive bientôt.' }),
-        h('p', { class: 'discret', text: 'L\'équipe FLORE le crée pour vous sur la billetterie. Il s\'affichera ici, avec un message prêt à partager à votre communauté.' }));
+      return h('section', { class: 'bonus', 'aria-label': 'Bonus : votre code promo' },
+        h('p', null, h('span', { class: 'bonus-marque', text: 'Bonus' }), ' Votre code promo pour votre communauté arrive bientôt ici, avec un message prêt à poster. Rien à faire de votre côté.'));
     }
     var message = messageCodePromo(code, note);
     return h('section', { class: 'carte code-promo', 'aria-labelledby': 't-code-promo' },
-      h('h2', { id: 't-code-promo', text: 'Votre code promo' }),
+      h('h2', { id: 't-code-promo' }, h('span', { class: 'bonus-marque', text: 'Bonus' }), ' Votre code promo'),
       h('p', { class: 'discret', text: 'Partagez-le à votre communauté : vos clients l\'utilisent en prenant leur billet pour FLORE.' }),
       h('div', { class: 'code-promo-bloc' },
         h('span', { class: 'code-promo-code', translate: 'no', text: code }),
@@ -2365,10 +2362,11 @@
       entetePage('Étape 6 · Site et réseaux FLORE', 'Ma communication', 'Ces informations présentent votre stand sur le site de FLORE et dans le post collaboratif Instagram et Facebook. FLORE relit votre fiche avant de la mettre en ligne.'),
       bandeauVerrou(),
       enteteSection('communication'),
-      carteCodePromo(),
       avisBrouillon('communication', s),
       legendeRequis(),
       colonne,
+      // Le code promo est un cadeau, pas une information à fournir : il vient après, en bonus
+      carteCodePromo(),
       barreEnregistrer('Enregistrer ma communication', function () {
         var nom = nomPropre(m.nom_affiche), t = String(m.texte || '').trim();
         if (nom && !m.nom_verifie) { caseNom.focus(); throw new Error('Cochez « J\'ai vérifié l\'orthographe exacte de mon nom affiché » avant d\'enregistrer.'); }
@@ -2981,6 +2979,17 @@
     blocRenfort('equipe', zoneRenfortEquipe); blocRenfort('vehicule', zoneRenfortVehicule);
     if (api.renforts) chargerRenforts();
 
+    // Ce que l'exposant apporte déclenche la règle qui va avec, et seulement celle-là (pourquoi + où agir)
+    var zoneMateriel = h('div', { class: 'pile', style: 'gap:8px' });
+    function majMateriel() {
+      var mat = (m.reponses || {}).materiel || [], a = function (x) { return mat.indexOf(x) >= 0; };
+      var branche = ['frigo', 'cuisson', 'eclairage'].filter(a).length > 0;
+      remplacer(zoneMateriel,
+        a('rallonges') ? h('div', { class: 'message message-info' }, h('b', { text: 'Rallonges et multiprises : ' }), 'marquage CE, câble entièrement déroulé, jamais une multiprise branchée sur une autre. Pourquoi : un câble enroulé ou des prises en cascade chauffent, c\'est la première cause de départ de feu électrique.') : null,
+        branche ? h('div', { class: 'message message-info' }, h('b', { text: 'Ce qui se branche : ' }), 'frigo, cuisson et éclairage comptent dans votre puissance électrique. Vérifiez-la dans ', h('a', { href: '#/stand', text: 'Mon stand' }), '.') : null,
+        a('cuisson') ? h('div', { class: 'message message-info' }, h('b', { text: 'Cuisson : ' }), 'extincteur, hotte et gaz sont dans ', h('a', { href: '#/engagements', text: 'Mes engagements' }), '.') : null);
+    }
+    majMateriel();
     var c = function (k, o) { return champ(Object.assign({ valeur: m[k], surSaisie: function (v) { m[k] = v; s.sauver(); } }, o)); };
     return h('div', { class: 'pile' },
       entetePage('Étape 7 · Le jour J', 'Ma logistique', 'Pour préparer vos badges, votre accès et votre installation.'),
@@ -2995,7 +3004,7 @@
         h('p', { class: 'discret', text: 'Indicatif : vous pourrez le changer jusqu\'au jour J. Il nous sert seulement à étaler les arrivées.' }),
         groupeRadios('arrivee', [['vendredi_14_18', 'Vendredi 16 avril, de 14h à 18h'], ['samedi_7_9', 'Samedi 17 avril, dès 7h (produits et matériel prêts à 9h)']], m.arrivee, function (v) { m.arrivee = v; s.sauver(); }),
         c('heure_arrivee_precise', { label: 'Heure d\'arrivée prévue (facultatif)', max: 100, placeholder: 'Par exemple : vers 15h30' })]),
-      carte('Votre matériel', [blocQuestions('logistique', 'materiel', m, s),
+      carte('Votre matériel', [blocQuestions('logistique', 'materiel', m, s, majMateriel), zoneMateriel,
         c('materiel_apporte', { label: 'Autre chose, ou une précision (facultatif)', max: 2000, multi: true, lignes: 2, aide: 'Par exemple : une vitrine de 1,20 m, un frigo de 150 W.' })]),
       carte('Le jour J', c('tel_jour_j', { requis: true, label: 'Téléphone joignable le jour J', type: 'tel', max: 30, inputmode: 'tel', autocomplete: 'tel' })),
       barreEnregistrer('Enregistrer ma logistique', function () { var d = copie(m); delete d.reponses; return sauverSection('logistique', d, m.reponses); }, 'logistique')
