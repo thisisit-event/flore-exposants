@@ -105,7 +105,7 @@ window.FLORE_SIGNATURES = (function () {
   }
 
   // ------------------------------------------------------------------ Dans « Mes engagements » : les documents à signer, en tête
-  function codeDemande() { var m = location.hash.match(/^#\/(?:engagements|signer)\/([a-z0-9_]+)/); return m ? m[1] : null; }
+  function codeDemande() { var m = window.FLORE_ROUTE.hash().match(/^#\/(?:engagements|signer)\/([a-z0-9_]+)/); return m ? m[1] : null; }
 
   function blocs() {
     var h = K.h, docs = documents();
@@ -123,7 +123,7 @@ window.FLORE_SIGNATURES = (function () {
       h('p', { class: 'discret', text: intro }),
       docs.length > 1 ? h('ul', { class: 'etapes sig-liste' }, docs.map(function (d) {
         var s = signatureDe(d);
-        return h('li', null, h('a', { href: '#/engagements/' + d.code, 'aria-current': choisi && d.id === choisi.id ? 'true' : null },
+        return h('li', null, h('a', { href: window.FLORE_ROUTE.lien('#/engagements/' + d.code), 'aria-current': choisi && d.id === choisi.id ? 'true' : null },
           h('span', { class: 'sig-liste-titre' }, h('span', { text: d.titre }), h('small', { class: 'discret', text: d.obligatoire ? 'Obligatoire' : 'Facultatif' })),
           s ? K.pastille('ok', 'Signé le ' + jourCourt(s.signe_le)) : K.pastille('alerte', 'À signer')));
       })) : null]);

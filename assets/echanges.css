@@ -14,3 +14,29 @@
 .fil-tete .pastille { margin-left: auto; }
 .fil-flore { box-shadow: inset 3px 0 0 var(--marine); padding-left: 12px; }
 .grille-form > .question-flore { grid-column: 1 / -1; }
+
+/* ------------------------------------------------------------------ Mes messages : une vraie conversation */
+.conv-carte { padding: 0; overflow: hidden; }
+.conv-tete { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--ligne); background: var(--nuit); color: #fff; }
+.conv-tete b { display: block; font-size: 16px; }
+.conv-tete span:not(.conv-avatar) { display: block; font-size: var(--t3); color: var(--nuit-texte); }
+.conv { display: flex; flex-direction: column; gap: 10px; padding: 18px; background: var(--zone); max-height: 560px; overflow-y: auto; }
+.conv-jour { align-self: center; padding: 2px 10px; border-radius: 999px; background: var(--blanc); border: 1px solid var(--ligne); font-size: 12px; color: var(--encre-douce); margin: 4px 0; }
+.conv-ligne { display: flex; align-items: flex-end; gap: 8px; max-width: 82%; }
+.conv-ligne.moi { align-self: flex-end; flex-direction: row-reverse; }
+.conv-bloc { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.conv-ligne.moi .conv-bloc { align-items: flex-end; }
+.conv-avatar { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--soleil); color: var(--nuit); font: 800 14px/1 'Telegraf', var(--police-titre); }
+.conv-avatar.grand { width: 40px; height: 40px; font-size: 18px; }
+.conv-bulle { padding: 10px 14px; border-radius: 16px 16px 16px 4px; background: var(--blanc); border: 1px solid var(--ligne); color: var(--encre); box-shadow: 0 1px 2px rgba(14, 30, 61, .05); }
+.conv-bulle p { margin: 0; }
+.conv-ligne.moi .conv-bulle { border-radius: 16px 16px 4px 16px; background: var(--marine); border-color: var(--marine); color: #fff; }
+.conv-meta { font-size: 11px; color: var(--pale); padding: 0 4px; }
+.conv-saisie { display: flex; align-items: flex-end; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--ligne); background: var(--blanc); }
+.conv-saisie textarea { flex: 1; min-height: 46px; resize: vertical; border-radius: 12px; }
+.conv-carte [aria-live] { padding: 0 14px; }
+.conv-carte [aria-live]:empty { display: none; }
+@media (max-width: 559px) { .conv-ligne { max-width: 92%; } .conv { padding: 12px; } }
+.conv-carte { gap: 0; }
+/* Sur Mes messages, la bulle flottante ferait doublon avec la conversation */
+body[data-page="demandes"] .chat { display: none; }

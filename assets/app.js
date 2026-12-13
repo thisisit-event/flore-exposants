@@ -26,6 +26,7 @@
       else if (k === 'checked') el.checked = !!v;
       else if (k === 'disabled') el.disabled = !!v;
       else if (v === true) el.setAttribute(k, '');
+      else if (k === 'href' && /^#\//.test(v)) el.setAttribute(k, window.FLORE_ROUTE.lien(v));
       else el.setAttribute(k, v);
     });
     for (var i = 2; i < arguments.length; i++) ajouter(el, arguments[i]);
@@ -592,7 +593,7 @@
       h('p', { class: 'texte-libre', text: e.message_flore }),
       etat.apercu ? null : h('div', { class: 'actions' }, h('button', { type: 'button', class: 'bouton bouton-secondaire', text: 'Répondre', onclick: function () {
         etat.reponseA = e.message_flore_le || true;
-        location.hash = '#/demandes';
+        window.FLORE_ROUTE.aller('#/demandes');
       } })));
   }
 
@@ -656,7 +657,7 @@
       remplacer(msg);
       var t = Array.prototype.slice.call(bouton.childNodes);
       b.disabled = true; if (b2) b2.disabled = true; bouton.textContent = 'Enregistrement…';
-      try { await action(); if (ensuite) location.hash = '#/' + ensuite.id; }
+      try { await action(); if (ensuite) window.FLORE_ROUTE.aller('#/' + ensuite.id); }
       catch (e) {
         remplacer(msg, h('div', { class: 'message message-erreur', role: 'alert', text: messageErreur(e) }));
         b.disabled = false; if (b2) b2.disabled = false; remplacer(bouton, t);
@@ -907,26 +908,26 @@
 
   // ================================================================== Les bons gestes (contamination croisée), en photos
   // Pour comprendre en un coup d'œil quoi apporter : du matériel simple, facile à trouver et peu cher.
-  // Ordres de prix indicatifs, sans marque ni lien : magasins de cuisine, de déco, grandes surfaces, grossistes.
+  // Des exemples seulement, sans prix ni marque ni lien : l'exposant cherche ce qui lui va (Morgan, 13/12).
   function carteGestes(cuisine) {
     var G = [
-      ['cloche-par-produit', 'Une cloche par produit', 'Les miettes d\'un gâteau ne tombent pas sur le voisin. Un produit, une cloche, une assiette.', 'Cloche en verre ou en plastique : 10 à 25 €'],
-      ['pince', 'Une pince par produit', 'Jamais à la main, et jamais la même pince d\'un produit à l\'autre : elle transporterait les traces.', 'Pince inox : 2 à 5 € pièce'],
-      ['boite-fermee', 'Fermé côté public', 'Le public regarde, vous servez. Un couvercle fermé et un petit mot « Merci de ne pas toucher ».', 'Boîte à viennoiseries : 15 à 30 €'],
-      ['etiquette', 'Une étiquette devant chaque produit', 'Le nom du produit et ses allergènes, lisibles sans demander. Votre QR code FLORE complète, il ne remplace pas.', 'Mini-ardoise ou chevalet : 1 à 2 € pièce'],
-      ['sur-pied', 'En hauteur, loin du bord', 'Sur un pied, hors de portée des mains, des sacs et des poussettes. Et bien plus beau en vitrine.', 'Présentoir sur pied avec cloche : 15 à 30 €'],
-      ['cloche-verre', 'Couvert entre deux services', 'Vous servez une part, vous refermez. Le produit reste protégé toute la journée.', 'La même cloche suffit']
+      ['cloche-par-produit', 'Une cloche par produit', 'Les miettes d\'un gâteau ne tombent pas sur le voisin. Un produit, une cloche, une assiette.', 'Par exemple : une cloche en verre ou en plastique'],
+      ['pince', 'Une pince par produit', 'Jamais à la main, et jamais la même pince d\'un produit à l\'autre : elle transporterait les traces.', 'Par exemple : une pince inox'],
+      ['boite-fermee', 'Fermé côté public', 'Le public regarde, vous servez. Un couvercle fermé et un petit mot « Merci de ne pas toucher ».', 'Par exemple : une boîte à viennoiseries à couvercle'],
+      ['etiquette', 'Une étiquette devant chaque produit', 'Le nom du produit et ses allergènes, lisibles sans demander. Votre QR code FLORE complète, il ne remplace pas.', 'Par exemple : une mini-ardoise ou un chevalet'],
+      ['sur-pied', 'En hauteur, loin du bord', 'Sur un pied, hors de portée des mains, des sacs et des poussettes. Et bien plus beau en vitrine.', 'Par exemple : un présentoir sur pied avec cloche'],
+      ['cloche-verre', 'Couvert entre deux services', 'Vous servez une part, vous refermez. Le produit reste protégé toute la journée.', 'Par exemple : la même cloche, refermée après chaque part']
     ];
     return carte('Les bons gestes contre la contamination croisée', [
       h('p', { class: 'discret', text: cuisine
-        ? 'Sur votre stand, chaque plat doit rester à l\'abri des traces de gluten et de lait jusqu\'à l\'assiette. Ce matériel simple et peu cher suffit pour ce qui est exposé ; en cuisine, des ustensiles dédiés à chaque préparation.'
-        : 'Sur votre stand, chaque produit doit rester à l\'abri des traces de gluten et de lait jusqu\'à la main du client. Ce matériel simple et peu cher suffit. Si vous proposez une dégustation, il est obligatoire : pince, cloche ou support fermé, et vitrine réfrigérée pour le frais.' }),
+        ? 'Sur votre stand, chaque plat doit rester à l\'abri des traces de gluten et de lait jusqu\'à l\'assiette. Du matériel simple suffit pour ce qui est exposé ; en cuisine, des ustensiles dédiés à chaque préparation.'
+        : 'Sur votre stand, chaque produit doit rester à l\'abri des traces de gluten et de lait jusqu\'à la main du client. Du matériel simple suffit. Si vous proposez une dégustation, il est obligatoire : pince, cloche ou support fermé, et vitrine réfrigérée pour le frais.' }),
       h('ul', { class: 'gestes' }, G.map(function (g) {
         return h('li', { class: 'geste' },
           h('img', { src: 'assets/gestes/' + g[0] + '.jpg?v=1', alt: g[1], loading: 'lazy', width: 800, height: 600 }),
           h('div', { class: 'geste-corps' }, h('b', { text: g[1] }), h('span', { text: g[2] }), h('span', { class: 'geste-prix', text: g[3] })));
       })),
-      h('p', { class: 'discret', text: 'Prix indicatifs : magasins de cuisine ou de déco, grandes surfaces, grossistes pour les professionnels. Rien à commander auprès de FLORE.' })]);
+      h('p', { class: 'discret', text: 'Ce ne sont que des exemples : à vous de trouver ce qui va le mieux avec votre stand. Rien à commander auprès de FLORE.' })]);
   }
 
   // ================================================================== Accueil
@@ -1059,7 +1060,7 @@
   }
   function pageGuide() {
     var liste = guideSections();
-    var m = location.hash.match(/^#\/guide\/([a-z0-9-]+)/), voulue = m ? m[1] : null;
+    var m = window.FLORE_ROUTE.hash().match(/^#\/guide\/([a-z0-9-]+)/), voulue = m ? m[1] : null;
     var f = etat.fiche, ress = f.ressources || [];
     if (!liste.length) {
       return h('div', { class: 'pile' }, entetePage('À lire', 'Guide exposant'),
@@ -2968,7 +2969,7 @@
 
   // ================================================================== Navigation
   function pageCourante() {
-    var m = location.hash.match(/^#\/([a-z]+)/);
+    var m = window.FLORE_ROUTE.hash().match(/^#\/([a-z]+)/);
     var id = m && m[1];
     return RENDUS[id] ? id : 'accueil';
   }
@@ -3030,7 +3031,7 @@
 
   // Anciennes adresses : #/signer/<code> ouvre le document dans Mes engagements, #/ressources ouvre le guide
   function redirection() {
-    var hsh = location.hash, m;
+    var hsh = window.FLORE_ROUTE.hash(), m;
     if ((m = hsh.match(/^#\/signer(?:\/([a-z0-9_]+))?/))) return '#/engagements' + (m[1] ? '/' + m[1] : '');
     if (/^#\/ressources/.test(hsh)) return '#/guide';
     // Première arrivée : le message d'accueil, une fois par appareil (jamais dans la vue FLORE)
@@ -3041,7 +3042,7 @@
     if (!etat.fiche) return;
     var cible = redirection();
     etat.bienvenueFaite = true;
-    if (cible) { history.replaceState(null, '', location.pathname + location.search + cible); garderDefilement = false; }
+    if (cible) { history.replaceState(null, '', window.FLORE_ROUTE.lien(cible)); garderDefilement = false; }
     var id = pageCourante();
     var y = window.scrollY;
     majOnglets();
@@ -3057,7 +3058,7 @@
           h('div', { class: 'message message-erreur', role: 'alert' }, 'Cette page n\'a pas pu s\'afficher. Rechargez la page ; si le problème continue, écrivez-nous à ' + C.contact + '.'));
       }
     }
-    app.dataset.page = id;
+    app.dataset.page = id; document.body.dataset.page = id;
     remplacer(app, h('div', { class: 'pile' }, etat.apercu ? bandeauEquipe() : null, bandeauAnnonce(), contenu));
     if (window.FLORE_ECHANGES) window.FLORE_ECHANGES.placer(app, id);
     if (window.FLORE_ECHANGES && window.FLORE_ECHANGES.chat) window.FLORE_ECHANGES.chat();
@@ -3067,7 +3068,7 @@
     else { window.scrollTo(0, 0); app.focus({ preventScroll: true }); }
   }
 
-  window.addEventListener('hashchange', function () { if (etat.fiche) afficher(false); });
+  window.addEventListener('flore:route', function () { if (etat.fiche) afficher(false); });
   document.getElementById('menu').addEventListener('click', function () {
     var ouvert = document.body.classList.toggle('menu-ouvert');
     this.setAttribute('aria-expanded', ouvert ? 'true' : 'false');

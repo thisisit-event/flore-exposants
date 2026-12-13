@@ -78,7 +78,7 @@ window.FLORE_ECHANGES = (function () {
   }
   function repondreA(r, page) {
     brouillon = 'À propos de votre question' + (libelleChamp(r.champ) ? ' sur « ' + libelleChamp(r.champ) + ' »' : '') + ' :\n';
-    location.hash = '#/demandes';
+    window.FLORE_ROUTE.aller('#/demandes');
   }
 
   // ------------------------------------------------------------------ Questions posées à côté du champ
@@ -128,12 +128,12 @@ window.FLORE_ECHANGES = (function () {
       brouillon = 'En réponse à votre message' + (S.etat.reponseA !== true ? ' du ' + dateC(S.etat.reponseA) : '') + ' :\n';
       S.etat.reponseA = null;
     }
-    var zone = h('textarea', { id: 'ech-texte', rows: 5, maxlength: 5000, placeholder: 'Votre question ou votre message' });
+    var zone = h('textarea', { id: 'ech-texte', rows: 3, maxlength: 5000, placeholder: 'Écrivez votre message…' });
     zone.value = brouillon;
     zone.addEventListener('input', function () { brouillon = zone.value; });
     if (brouillon) setTimeout(function () { zone.focus(); zone.setSelectionRange(zone.value.length, zone.value.length); }, 60);
     var msg = h('div', { 'aria-live': 'polite' });
-    var bouton = h('button', { type: 'button', class: 'bouton bouton-principal', text: 'Envoyer mon message' });
+    var bouton = h('button', { type: 'button', class: 'bouton bouton-principal', text: 'Envoyer' });
     bouton.addEventListener('click', async function () {
       var t = zone.value.trim();
       msg.textContent = '';
@@ -144,43 +144,50 @@ window.FLORE_ECHANGES = (function () {
         brouillon = ''; S.etat.fiche = r.fiche; S.afficher(true); S.toast('Message envoyé à FLORE');
       } catch (e) {
         ajouter(msg, h('div', { class: 'message message-erreur', role: 'alert', text: (e && e.message) || 'Envoi impossible pour le moment.' }));
-        bouton.disabled = false; bouton.textContent = 'Envoyer mon message';
+        bouton.disabled = false; bouton.textContent = 'Envoyer';
       }
     });
 
-    // Le fil : messages de l'exposant avec la réponse de FLORE, et le message de l'équipe
-    var fil = (f.demandes || []).map(function (d) { return { le: d.cree_le, d: d }; });
-    if (f.exposant.message_flore) fil.push({ le: f.exposant.message_flore_le, m: f.exposant.message_flore });
-    fil.sort(function (a, b) { return String(b.le || '').localeCompare(String(a.le || '')); });
-    var items = fil.map(function (x) {
-      if (x.m) {
-        return h('article', { class: 'fil-item fil-flore' },
-          h('div', { class: 'fil-tete' }, h('b', { text: 'Message de l\'équipe FLORE' }), h('span', { class: 'discret', text: dateH(x.le) })),
-          h('p', { class: 'texte-libre', text: x.m }));
-      }
-      var d = x.d, repondu = d.statut === 'repondue' && d.reponse;
-      return h('article', { class: 'fil-item' },
-        h('div', { class: 'fil-tete' }, h('b', { text: apercu ? 'Message de l\'exposant' : 'Votre message' }), h('span', { class: 'discret', text: dateH(d.cree_le) }),
-          h('span', { class: 'pastille ' + (repondu ? 'pastille-ok' : 'pastille-attente'), text: repondu ? 'Répondu' : 'En attente de réponse' })),
-        h('p', { class: 'texte-libre', text: d.texte }),
-        d.reponse ? h('div', { class: 'demande-reponse' }, h('b', { text: 'Réponse de FLORE' + (d.repondu_le ? ', le ' + dateH(d.repondu_le) : '') }), d.reponse) : null);
+    // La conversation, dans l'ordre (le plus récent en bas, comme une messagerie) : l'équipe à gauche, l'exposant à droite
+    var L = [];
+    (f.demandes || []).forEach(function (d) {
+      var repondu = d.statut === 'repondue' && d.reponse;
+      L.push({ le: d.cree_le, moi: true, texte: d.texte, etat: repondu ? '' : 'En attente de réponse' });
+      if (d.reponse) L.push({ le: d.repondu_le || d.cree_le, moi: false, texte: d.reponse });
+    });
+    if (f.exposant.message_flore) L.push({ le: f.exposant.message_flore_le, moi: false, texte: f.exposant.message_flore });
+    L.sort(function (a, b) { return String(a.le || '').localeCompare(String(b.le || '')); });
+    var jour = '', bulles = [];
+    // Toujours un premier mot de l'équipe : on sait à qui l'on parle
+    bulles.push(h('div', { class: 'conv-ligne flore' }, h('span', { class: 'conv-avatar', 'aria-hidden': 'true', text: 'F' }),
+      h('div', { class: 'conv-bulle' }, h('p', { text: 'Bonjour ! Une question sur votre stand, vos produits ou le jour J ? Écrivez-nous ici : une personne de l\'équipe FLORE vous répond, sur cette page.' }))));
+    L.forEach(function (x) {
+      var j = dateC(x.le);
+      if (j && j !== jour) { jour = j; bulles.push(h('div', { class: 'conv-jour', text: j })); }
+      var heure = x.le ? new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(x.le)).replace(':', 'h') : '';
+      bulles.push(h('div', { class: 'conv-ligne ' + (x.moi ? 'moi' : 'flore') },
+        x.moi ? null : h('span', { class: 'conv-avatar', 'aria-hidden': 'true', text: 'F' }),
+        h('div', { class: 'conv-bloc' },
+          h('div', { class: 'conv-bulle' }, h('span', { class: 'sr', text: x.moi ? (apercu ? 'Message de l\'exposant : ' : 'Vous : ') : 'L\'équipe FLORE : ' }), h('p', { class: 'texte-libre', text: x.texte })),
+          h('span', { class: 'conv-meta', text: heure + (x.etat ? ' · ' + x.etat : '') }))));
     });
 
     return h('div', { class: 'pile' },
       h('div', { class: 'titre-page' }, h('span', { class: 'surtitre', text: 'Toujours ouvert' }), h('h1', { text: 'Mes messages' }),
-        h('p', { text: 'Une question, une modification ? Écrivez-nous ici : la réponse de FLORE s\'affiche sur cette page.' })),
+        h('p', { text: 'Une question, une modification ? Écrivez-nous : l\'équipe FLORE vous répond ici.' })),
       Q.length ? carte('FLORE vous demande', h('ul', { class: 'fil-questions' }, Q.map(function (r) {
         var pg = PAGE_DE[r.section] || 'engagements', lib = libelleChamp(r.champ);
         return h('li', null,
           h('p', { class: 'texte-libre', text: r.message }),
           h('span', { class: 'discret', text: TITRE_PAGE[pg] + (lib ? ' · ' + lib : '') + ' · ' + dateC(r.le) }),
-          apercu ? null : h('a', { href: '#/' + pg, class: 'bouton bouton-secondaire', text: 'Compléter', onclick: function () { cible = r.id; } }));
+          apercu ? null : h('a', { href: window.FLORE_ROUTE.lien('#/' + pg), class: 'bouton bouton-secondaire', text: 'Compléter', onclick: function () { cible = r.id; } }));
       }))) : null,
-      apercu ? null : carte('Écrire à FLORE', [
-        h('div', { class: 'champ' }, h('label', { for: 'ech-texte', class: 'sr', text: 'Votre message' }), zone),
-        h('div', { class: 'actions' }, bouton), msg]),
-      carte('Vos échanges', items.length ? h('div', { class: 'pile fil', style: 'gap:14px' }, items)
-        : h('p', { class: 'discret', text: apercu ? 'Aucun message pour le moment.' : 'Vous n\'avez pas encore écrit à FLORE.' })));
+      h('section', { class: 'carte conv-carte', 'aria-label': 'Votre conversation avec l\'équipe FLORE' },
+        h('header', { class: 'conv-tete' }, h('span', { class: 'conv-avatar grand', 'aria-hidden': 'true', text: 'F' }),
+          h('div', null, h('b', { text: 'L\'équipe FLORE' }), h('span', { text: 'Morgan et l\'équipe vous répondent ici' }))),
+        h('div', { class: 'conv', role: 'log' }, bulles),
+        apercu ? null : h('div', { class: 'conv-saisie' }, h('label', { for: 'ech-texte', class: 'sr', text: 'Votre message' }), zone, bouton),
+        msg));
   }
 
   // ------------------------------------------------------------------ Fenêtre de discussion (en bas à droite, plein écran sur téléphone)
@@ -224,7 +231,7 @@ window.FLORE_ECHANGES = (function () {
           h('button', { type: 'button', class: 'chat-fermer', 'aria-label': 'Fermer la discussion', text: '×', onclick: function () { basculer(false); } })),
         corps, info,
         h('div', { class: 'chat-saisie' }, zone, envoyer),
-        h('a', { class: 'chat-histo', href: '#/demandes', text: 'Voir tout l\'historique', onclick: function () { basculer(false); } }));
+        h('a', { class: 'chat-histo', href: window.FLORE_ROUTE.lien('#/demandes'), text: 'Voir tout l\'historique', onclick: function () { basculer(false); } }));
       racine.appendChild(panneau); racine.appendChild(lanceur);
       document.body.appendChild(racine);
       chat = { racine: racine, lanceur: lanceur, badge: badge, sr: sr, corps: corps, zone: zone, panneau: panneau, info: info };

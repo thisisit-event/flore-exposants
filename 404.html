@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Espace exposant FLORE</title><meta name="robots" content="noindex">
+<script>
+  // GitHub Pages : toute adresse de l'espace (ex. /stand) revient à l'application, qui remet l'adresse propre
+  (function (l) {
+    if (/^\/(admin|assets|docs)(\/|$)/.test(l.pathname)) return;
+    var q = l.search ? '&' + l.search.slice(1) : '';
+    l.replace('/?route=' + encodeURIComponent(l.pathname.slice(1).replace(/\/+$/, '')) + q + l.hash);
+  })(window.location);
+</script></head>
+<body><p>Page introuvable. <a href="/">Retour à l'espace exposant FLORE</a></p></body></html>

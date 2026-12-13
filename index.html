@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<base href="/">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="light">
@@ -12,12 +13,12 @@
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preload" href="assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/style.css?v=20261220e">
-<link rel="stylesheet" href="assets/echanges.css?v=20261216f">
+<link rel="stylesheet" href="assets/echanges.css?v=20261220b">
 </head>
 <body>
 <div class="cadre">
   <aside class="laterale cache" id="laterale" aria-label="Menu de votre espace">
-    <a class="lat-marque" href="#/accueil"><img src="assets/logo-flore-noir.png" alt="FLORE" width="96" height="42"><span>Espace exposant</span></a>
+    <a class="lat-marque" href="/"><img src="assets/logo-flore-noir.png" alt="FLORE" width="96" height="42"><span>Espace exposant</span></a>
     <div class="lat-nom" id="lat-nom"></div>
     <nav class="lat-nav" id="onglets-in" aria-label="Sections de votre espace"></nav>
     <div class="lat-pied"><button type="button" class="lat-sortie cache" id="sortie">Se déconnecter</button></div>
@@ -25,7 +26,7 @@
   <div class="principal">
     <header class="entete">
       <div class="entete-in">
-        <a class="marque" href="#/accueil"><img src="assets/logo-flore-noir.png" alt="FLORE" width="92" height="40"><span>Espace exposant</span></a>
+        <a class="marque" href="/"><img src="assets/logo-flore-noir.png" alt="FLORE" width="92" height="40"><span>Espace exposant</span></a>
         <button type="button" class="bouton-menu cache" id="menu" aria-controls="laterale" aria-expanded="false">Menu</button>
       </div>
     </header>
@@ -37,16 +38,17 @@
   </div>
 </div>
 <div class="voile-menu" id="voile-menu"></div>
+<script src="assets/routes.js?v=4"></script>
 <script src="assets/config.js?v=20261210"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.min.js"></script>
 <script src="assets/api.js?v=20261219rc"></script>
 <script src="assets/fichiers.js?v=20261210c"></script>
 <script src="assets/markdown.js?v=20261210b"></script>
 <script src="assets/signature-pdf.js?v=20261213sig"></script>
-<script src="assets/signatures.js?v=20261215e"></script>
-<script src="assets/echanges.js?v=20261219rc"></script>
+<script src="assets/signatures.js?v=20261220a"></script>
+<script src="assets/echanges.js?v=20261220b"></script>
 <script src="assets/regles.js?v=20261216i"></script>
 <script src="assets/qr.js?v=20261219qr"></script>
-<script src="assets/app.js?v=20261220e"></script>
+<script src="assets/app.js?v=20261220g"></script>
 </body>
 </html>
