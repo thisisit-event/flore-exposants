@@ -23,19 +23,19 @@ export default async function ({ q, comme, erreur, vrai }) {
   vrai(!!(await hook('alice@benevole.test')).error, 'fermé : la bénévole ne se connecte pas');
   vrai((await comme('alice@benevole.test', () => q(`select public.benevole_espace_lire() r`)))[0].r === null, 'fermé : rien à lire');
   vrai(!!(await erreur('admin@test.fr', () => q(`update public.parametres set benevole_espace_ouvert = true`))) === false, 'l\'admin ouvre les espaces bénévoles');
-  vrai(!(await hook('alice@benevole.test')).error && !(await hook('bruno@benevole.test')).error && !!(await hook('chloe@benevole.test')).error,
-    'ouvert : acceptée et candidate se connectent, refusée non');
+  vrai(!(await hook('alice@benevole.test')).error, 'ouvert : la bénévole acceptée se connecte');
+  vrai(!!(await hook('bruno@benevole.test')).error && !!(await hook('chloe@benevole.test')).error, 'candidat et refusée : pas de connexion avant validation');
+  vrai((await comme('bruno@benevole.test', () => q(`select public.benevole_espace_lire() r`)))[0].r === null, 'candidat : rien à lire');
   let e = (await comme('alice@benevole.test', () => q(`select public.benevole_espace_lire() r`)))[0].r;
   vrai(e.moi.prenom === 'Alice' && e.equipe.nom === 'Accueil essai' && e.equipe.canal === 'Canal 2' && e.postes.length === 1 && e.postes[0].debut === '10:00',
     'acceptée : son équipe, son canal et son poste');
   vrai(!('notes' in e.moi) && !('email' in e.moi), 'aucune note interne dans son espace');
-  e = (await comme('bruno@benevole.test', () => q(`select public.benevole_espace_lire() r`)))[0].r;
-  vrai(e.moi.statut === 'candidat' && e.equipe === null && e.postes.length === 0, 'candidate : sa candidature, ni équipe ni poste');
+
   vrai((await comme('alice@benevole.test', () => q(`select id from public.personnes`))).length === 0, 'aucune lecture directe des personnes');
-  vrai(!!(await erreur('bruno@benevole.test', () => q(`select public.benevole_profil('{dim_demontage}', null, null, null)`))), 'démontage du dimanche refusé');
-  await comme('bruno@benevole.test', () => q(`select public.benevole_profil('{sam_apres_midi,sam_soir}', 'm', '06 11 22 33 44', 'Secourisme')`));
-  const b = (await q(`select p.creneaux, p.taille, p.competences, p.statut, c.telephone from public.personnes p join public.personnes_coordonnees c on c.personne_id = p.id where p.id = $1`, [ids.Bruno]))[0];
-  vrai(b.creneaux.join() === 'sam_apres_midi,sam_soir' && b.taille === 'M' && b.telephone === '06 11 22 33 44' && b.statut === 'candidat',
+  vrai(!!(await erreur('alice@benevole.test', () => q(`select public.benevole_profil('{dim_demontage}', null, null, null)`))), 'démontage du dimanche refusé');
+  await comme('alice@benevole.test', () => q(`select public.benevole_profil('{sam_apres_midi,sam_soir}', 'm', '06 11 22 33 44', 'Secourisme')`));
+  const b = (await q(`select p.creneaux, p.taille, p.competences, p.statut, c.telephone from public.personnes p join public.personnes_coordonnees c on c.personne_id = p.id where p.id = $1`, [ids.Alice]))[0];
+  vrai(b.creneaux.join() === 'sam_apres_midi,sam_soir' && b.taille === 'M' && b.telephone === '06 11 22 33 44' && b.statut === 'accepte',
     'il met à jour ses disponibilités sans toucher à son statut');
 
   // Fil bénévole
@@ -58,8 +58,10 @@ export default async function ({ q, comme, erreur, vrai }) {
   await comme('ebp-presse@test.fr', () => q(`select public.presse_demande_decider($1, 'refusee')`, [dr]));
   vrai(!!(await hook('jade@presse.test')).error, 'presse fermée : pas de connexion');
   await q(`update public.parametres set presse_espace_ouvert = true`);
-  vrai(!(await hook('jade@presse.test')).error && !!(await hook('refus@presse.test')).error, 'ouverte : le journaliste se connecte, le refusé non');
+  vrai(!!(await hook('jade@presse.test')).error && !!(await hook('refus@presse.test')).error, 'ouverte : demande en attente ou refusée, pas de connexion');
+  vrai((await comme('jade@presse.test', () => q(`select public.presse_espace_lire() r`)))[0].r === null, 'demande en attente : rien à lire');
   await comme('ebp-presse@test.fr', () => q(`select public.presse_demande_decider($1, 'acceptee')`, [dj]));
+  vrai(!(await hook('jade@presse.test')).error, 'demande acceptée : le journaliste se connecte');
   e = (await comme('jade@presse.test', () => q(`select public.presse_espace_lire() r`)))[0].r;
   vrai(e.moi.media === 'Le Journal Essai' && e.demandes.length === 1 && e.demandes[0].statut === 'acceptee' && e.demandes[0].places === 2,
     'il voit sa demande acceptée et son accréditation (lui + 1)');
