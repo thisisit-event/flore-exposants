@@ -770,7 +770,7 @@
     }
     async function transmettre(p, nomOriginal, prefixe) {
       var chemin = etat.fiche.exposant.id + '/' + type + '/' + F.nomFichier(nomOriginal, p.ext);
-      var allege = p.avant && p.apres < p.avant ? ' (allégé : ' + F.mo(p.avant) + ' → ' + F.mo(p.apres) + ')' : '';
+      var allege = '';
       await api.envoyerFichier(chemin, p.blob, p.type, function (x) {
         jauge.firstChild.style.width = Math.round(x * 100) + '%';
         infos(prefixe + 'Envoi : ' + Math.round(x * 100) + NBSP + '%' + allege);
@@ -854,7 +854,7 @@
       h('div', { class: 'envoi-boutons' },
         h('label', { for: id, class: 'envoi-bouton', text: libelle }),
         inputPhoto ? h('label', { for: idPhoto, class: 'envoi-bouton envoi-photo', text: 'Prendre en photo' }) : null),
-      h('div', { class: 'aide discret', text: options.aide || 'PDF, JPG, PNG ou HEIC. Les photos sont allégées automatiquement (moins de 1 Mo).' }),
+      h('div', { class: 'aide discret', text: options.aide || 'PDF ou photo.' }),
       jauge, msg, choix);
   }
   function afficherApresEnvoi(n) {
@@ -1042,15 +1042,19 @@
       : e.facture_ticket === 'envoyee'
         ? { cle: 'place', etat: 'cours', court: 'Place', titre: 'Place confirmée', texte: 'Votre facture de ' + prix(p.prix_ticket_ht || 99) + ' HT vous a été envoyée : son règlement par virement confirme votre place.' }
         : { cle: 'place', etat: 'avenir', court: 'Place', titre: 'Place confirmée', texte: 'Le paiement de l\'emplacement (' + prix(p.prix_ticket_ht || 99) + ' HT) ouvre le ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + '. Votre facture arrive par e-mail.' });
+    // Premier temps : FLORE annonce la venue de l'exposant (fiche sur le site, post collaboratif)
     L.push(e.fiche_site_active
-      ? { cle: 'fiche', etat: 'ok', court: 'Fiche en ligne', titre: 'Fiche en ligne sur le site', texte: 'Relue par FLORE et publiée' + (e.fiche_publique_le ? ' le ' + dateLongue(e.fiche_publique_le) : '') + '.', lien: { href: lienFiche(e), texte: 'Voir ma fiche' } }
-      : { cle: 'fiche', court: 'Fiche en ligne', etat: b.etapesFaites >= b.etapesTotal ? 'cours' : 'avenir', titre: 'Fiche en ligne sur le site', texte: b.etapesFaites >= b.etapesTotal ? 'FLORE relit votre dossier, puis met votre fiche en ligne sur flore-festival.fr.' : 'Une fois votre dossier rempli, FLORE le relit et met votre fiche en ligne sur flore-festival.fr.' });
-    L.push(e.numero_emplacement
-      ? { cle: 'emplacement', etat: 'ok', court: 'Emplacement', titre: 'Emplacement attribué', texte: 'Emplacement ' + e.numero_emplacement + (ESPACES[e.espace] ? ', ' + ESPACES[e.espace].nom : '') + '.' }
-      : { cle: 'emplacement', etat: 'avenir', court: 'Emplacement', titre: 'Emplacement attribué', texte: 'Votre numéro d\'emplacement apparaîtra ici dès que le plan des halls sera prêt, avec le plan du parking pour décharger et recharger.' });
+      ? { cle: 'annonce', court: 'Présence annoncée', etat: 'ok', titre: 'Présence annoncée', texte: 'Votre fiche est en ligne sur flore-festival.fr' + (e.fiche_publique_le ? ' depuis le ' + dateLongue(e.fiche_publique_le) : '') + ' : partagez-la à votre communauté.', lien: { href: lienFiche(e), texte: 'Voir ma fiche' } }
+      : { cle: 'annonce', court: 'Présence annoncée', etat: 'avenir', titre: 'Présence annoncée', texte: 'FLORE annonce votre venue : votre fiche sur flore-festival.fr et un post collaboratif sur Instagram et Facebook. Il nous faut pour cela votre nom, votre texte, votre logo et une photo, dans Ma communication.' });
+    // Second temps : FLORE vérifie chaque produit, chaque étiquette et chaque réponse
+    L.push({ cle: 'verifie', court: 'Dossier vérifié', etat: 'avenir', titre: 'Dossier vérifié par FLORE', texte: 'Avant le ' + limite + ', FLORE vérifie chaque produit, chaque étiquette et vos réponses. S\'il manque quelque chose, nous vous l\'écrivons dans Mes messages.' });
     L.push(figee
-      ? { cle: 'fige', etat: 'ok', court: 'Dossier figé', titre: 'Dossier figé', texte: 'Votre fiche est figée depuis le ' + limite + '. Pour tout changement, écrivez-nous dans Mes messages.' }
-      : { cle: 'fige', etat: 'avenir', court: 'Dossier figé', titre: 'Dossier figé', texte: 'Le ' + limite + ' au soir, votre fiche passe en lecture seule : c\'est elle qui sert au site et aux étiquettes de votre stand.' });
+      ? { cle: 'fige', court: 'Dossier figé', etat: 'ok', titre: 'Dossier figé', texte: 'Votre fiche est figée depuis le ' + limite + '. Pour tout changement, écrivez-nous dans Mes messages.' }
+      : { cle: 'fige', court: 'Dossier figé', etat: 'avenir', titre: 'Dossier figé', texte: 'Le ' + limite + ' au soir, votre fiche passe en lecture seule : c\'est elle qui sert au site et aux étiquettes de votre stand.' });
+    // L'emplacement vient après : le plan se fait quand les dossiers ne bougent plus
+    L.push(e.numero_emplacement
+      ? { cle: 'emplacement', court: 'Emplacement', etat: 'ok', titre: 'Emplacement attribué', texte: 'Emplacement ' + e.numero_emplacement + (ESPACES[e.espace] ? ', ' + ESPACES[e.espace].nom : '') + '.' }
+      : { cle: 'emplacement', court: 'Emplacement', etat: 'avenir', titre: 'Emplacement attribué', texte: 'Une fois les dossiers figés, nous plaçons chaque stand. Votre numéro apparaîtra ici, avec le plan du parking pour décharger et recharger.' });
     L.push({ cle: 'jourj', court: 'Jour J', etat: 'avenir', titre: 'Le jour J', texte: 'Installation le vendredi 16 avril de 14h à 18h, ou le samedi dès 7h. FLORE passe sur chaque stand entre 9h et 11h, ouverture au public à 11h.' });
     return L;
   }
@@ -2332,14 +2336,14 @@
         accroche]),
       carte(null, [h('h2', null, 'Logo et photos', marqueRequis()),
         h('h3', { text: 'Logo' }),
-        blocFichiers('logo', logo ? 'Remplacer le logo' : 'Envoyer mon logo', { vignettes: true, imagesSeules: true, aide: 'Carré : 1 000 × 1 000 px idéal, 800 × 800 px minimum. PNG transparent accepté. Aucun poids maximum : il est allégé automatiquement sous 1 Mo. C\'est la vignette de votre fiche dans le Programme du site, comme votre enseigne. Pour le remplacer, supprimez d\'abord l\'actuel.' }),
+        blocFichiers('logo', logo ? 'Remplacer le logo' : 'Envoyer mon logo', { vignettes: true, imagesSeules: true, aide: 'Carré, 1 000 × 1 000 px. PNG transparent accepté.' }),
         h('h3', { text: 'Photos (de 1 à 4)' }),
-        blocFichiers('photo', 'Ajouter des photos', { vignettes: true, multiple: true, imagesSeules: true, photo: true, aide: 'Vos produits, votre stand, votre équipe. Horizontales : 2 000 × 1 500 px idéal, 1 200 px de large minimum. Aucun poids maximum : allégées automatiquement sous 1 Mo.' })]),
+        blocFichiers('photo', 'Ajouter des photos', { vignettes: true, multiple: true, imagesSeules: true, photo: true, aide: 'Vos produits, votre stand, votre équipe. Horizontales, 2 000 × 1 500 px.' })]),
       carte(null, [h('h2', { text: 'Photo de couverture (facultatif)' }),
         h('p', { class: 'discret', text: 'Le grand bandeau en haut de votre fiche. Idéalement une photo horizontale : votre vitrine, votre stand, vos produits. Sans photo, votre fiche prend un fond à vos couleurs.' }),
         couv ? h('div', { class: 'pile' }, couvChoix, couvInfo, couvApercus, h('ul', { class: 'fichiers' }, ligneFichier(couv)),
             lecture() ? null : h('p', { class: 'discret', text: 'Pour la changer, supprimez d\'abord celle-ci.' }))
-          : blocFichiers('couverture', 'Envoyer ma photo de couverture', { imagesSeules: true, photo: true, aide: 'Horizontale : 2 000 × 1 000 px idéal, 1 200 px de large minimum. Aucun poids maximum : allégée automatiquement sous 1 Mo.' })]),
+          : blocFichiers('couverture', 'Envoyer ma photo de couverture', { imagesSeules: true, photo: true, aide: 'Horizontale, 2 000 × 1 000 px.' })]),
       carte(null, [h('h2', { text: 'Couleur de votre fiche (facultatif)' }),
         h('p', { class: 'discret', text: 'Elle colore les liens, les boutons et le bandeau de votre fiche, pour qu\'elle vous ressemble. Sans choix, nous prenons la couleur de votre logo.' }),
         zoneCouleur, echantillon,
@@ -2728,7 +2732,7 @@
         else cadre.appendChild(h('span', { text: 'Photo' }));
         remplacer(zone, cadre, h('div', { class: 'pile', style: 'gap:6px' },
           h('b', { text: 'Photo du produit' }),
-          h('span', { class: 'discret', text: message || 'Le produit seul, de face, bien éclairé. Carrée : 1 200 × 1 200 px idéal, 600 px minimum. Aucun poids maximum : allégée automatiquement.' }),
+          h('span', { class: 'discret', text: message || 'Le produit seul, de face. Carrée, 1 200 × 1 200 px.' }),
           lecture() ? null : h('div', { class: 'actions' },
             input, h('label', { for: idF, class: 'bouton bouton-secondaire', text: doc ? 'Changer la photo' : 'Ajouter une photo' }),
             doc ? h('button', { type: 'button', class: 'bouton-lien', text: 'Retirer', onclick: function () {
