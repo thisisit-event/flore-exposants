@@ -130,7 +130,7 @@
   var REGLES = [
     'Ce qui est annoncé sans gluten l\'est vraiment : jamais de mention « peut contenir des traces de gluten ».',
     'Un produit présenté déballé (sous cloche ou vitrine fermée, servi à la pince) est sans gluten et sans lactose. Sinon, il reste emballé.',
-    'Chaque produit affiche ses mentions (sans gluten, sans lactose) et ses allergènes.',
+    'Chaque produit affiche son nom et son prix. Ses mentions et ses allergènes sont sur la feuille et la carte QR que FLORE pose sur votre stand, tirées de votre fiche : vous n\'écrivez aucun allergène à la main.',
     LIEUX_CUISINE + ', tout est sans gluten et sans lactose, avec un plan de travail et une friteuse dédiés.',
     'Produits frais : votre propre froid (ou l\'option vitrine), thermomètre visible, 4' + NBSP + '°C maximum.',
     'Une pince par produit, mains lavées ou gel avant de servir.',
@@ -928,7 +928,7 @@
       ['cloche-par-produit', 'Une cloche par produit', 'Les miettes d\'un gâteau ne tombent pas sur le voisin. Un produit, une cloche, une assiette.', 'Par exemple : une cloche en verre ou en plastique'],
       ['pince', 'Une pince par produit', 'Jamais à la main, et jamais la même pince d\'un produit à l\'autre : elle transporterait les traces.', 'Par exemple : une pince inox'],
       ['boite-fermee', 'Fermé côté public', 'Le public regarde, vous servez. Un couvercle fermé et un petit mot « Merci de ne pas toucher ».', 'Par exemple : une boîte à viennoiseries à couvercle'],
-      ['etiquette', 'Une étiquette devant chaque produit', 'Le nom du produit et ses allergènes, lisibles sans demander. Votre QR code FLORE complète, il ne remplace pas.', 'Par exemple : une mini-ardoise ou un chevalet'],
+      ['etiquette', 'Le nom et le prix devant chaque produit', 'Le public sait ce qu\'il regarde et combien il paie. Les allergènes, vous ne les écrivez pas : la feuille et la carte QR FLORE de votre stand les donnent, sans risque d\'erreur de recopie.', 'Par exemple : une mini-ardoise ou un chevalet'],
       ['sur-pied', 'En hauteur, loin du bord', 'Sur un pied, hors de portée des mains, des sacs et des poussettes. Et bien plus beau en vitrine.', 'Par exemple : un présentoir sur pied avec cloche'],
       ['cloche-verre', 'Couvert entre deux services', 'Vous servez une part, vous refermez. Le produit reste protégé toute la journée.', 'Par exemple : la même cloche, refermée après chaque part']
     ];
