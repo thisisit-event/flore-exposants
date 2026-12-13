@@ -114,7 +114,7 @@
   ];
   var DOCS = {
     assurance: { titre: 'Assurance responsabilité civile', court: 'votre assurance', aide: 'Attestation de responsabilité civile professionnelle, valable le samedi 17 avril 2027.' },
-    kbis: { titre: 'Justificatif d\'existence (Kbis)', court: 'votre justificatif d\'existence', aide: 'Extrait Kbis de moins de 6 mois.' },
+    kbis: { titre: 'Justificatif d\'existence', court: 'votre justificatif d\'existence', aide: 'Avis de situation SIRENE de moins de 3 mois, ou extrait Kbis.' },
     hygiene: { titre: 'Attestation d\'hygiène', court: 'votre attestation d\'hygiène', aide: 'Attestation de formation à l\'hygiène alimentaire, pour la cuisine sur place.' },
     certification: { titre: 'Analyse ou certification', court: 'votre certification', aide: 'Analyse ou certification sans gluten de vos produits, si vous en avez une.' },
     autre: { titre: 'Autre document', court: 'le document', aide: 'Tout autre document utile.' },
@@ -555,11 +555,11 @@
   }
 
   // Les trois dates, la prochaine échéance mise en avant
-  function carteDates(f) {
+  function carteDates(f, intro) {
     var D = lesDates(f), e = f.exposant;
     var etatPaiement = e.facture_ticket === 'payee' ? pastille('ok', 'Payée')
       : e.facture_ticket === 'envoyee' ? pastille('alerte', 'Devis à régler') : null;
-    return carte('Vos dates', h('ol', { class: 'dates' }, D.liste.map(function (x) {
+    return carte('Votre place et vos dates', [intro ? h('p', { class: 'dates-intro', text: intro }) : null, h('ol', { class: 'dates' }, D.liste.map(function (x) {
       var prochaine = D.prochaine && D.prochaine.cle === x.cle;
       var fait = x.cle === 'paiement' ? e.facture_ticket === 'payee' : x.passee;
       return h('li', { class: 'date' + (prochaine ? ' date-prochaine' : '') + (fait ? ' date-faite' : '') },
@@ -569,7 +569,7 @@
           x.cle === 'paiement' ? etatPaiement : x.passee ? pastille('neutre', 'Passée') : null),
         h('b', { text: x.titre }),
         h('span', { class: 'discret', text: x.texte }));
-    })));
+    }))]);
   }
 
   // Annonce pour tous les exposants, en haut de chaque page
@@ -906,89 +906,83 @@
   }
 
   // ================================================================== Accueil
+  // Pensé en parcours : d'abord l'émotion (vous êtes exposant FLORE, le compte à rebours), puis UNE chose à faire,
+  // puis la carte du dossier, puis les dates. Pas d'orange « à compléter » partout : « à faire », en neutre.
+  var DUREE = { coordonnees: 'environ 3 minutes', stand: 'environ 5 minutes', produits: 'environ 5 minutes par produit',
+    documents: 'environ 5 minutes, justificatifs sous la main', engagements: 'environ 5 minutes', communication: 'environ 10 minutes', logistique: 'environ 5 minutes' };
+  function heroFlore(titre, sous) {
+    var f = etat.fiche, p = f.parametres, D = lesDates(f);
+    var jours = Math.round((Date.parse((p.date_festival || '2027-04-17') + 'T12:00:00Z') - Date.parse(D.auj + 'T12:00:00Z')) / 864e5);
+    var logo = h('span', { class: 'hero-logo', hidden: true }), lg = fichiersDe('logo')[0];
+    if (lg) api.urlSignee(lg.chemin).then(function (u) { logo.appendChild(h('img', { src: u, alt: '' })); logo.hidden = false; }).catch(function () {});
+    return h('section', { class: 'hero-accueil', 'aria-labelledby': 't-hero' },
+      h('div', { class: 'hero-corps' }, logo,
+        h('div', { class: 'hero-textes' },
+          h('p', { class: 'hero-sur', text: 'FLORE ' + (p.edition || 2027) + ' · Samedi 17 avril · Ainterexpo, Bourg-en-Bresse' }),
+          h('h1', { id: 't-hero', text: titre }),
+          sous ? h('p', { class: 'hero-sous', text: sous }) : null)),
+      jours > 0 ? h('div', { class: 'hero-compte', 'aria-label': 'Plus que ' + jours + ' jours avant le festival' },
+        h('b', { text: 'J-' + jours }), h('span', { text: 'avant le festival' })) : null);
+  }
   function pageAccueil() {
-    var f = etat.fiche, e = f.exposant, b = bilan(f);
+    var f = etat.fiche, e = f.exposant, b = bilan(f), p = f.parametres, esp = ESPACES[e.espace];
     var prenom = ((e.responsable || '').trim().split(/\s+/)[0]) || '';
     if (prenom && prenom === prenom.toUpperCase()) prenom = prenom.toLowerCase().replace(/(^|[-'])(\S)/g, function (m, a, c) { return a + c.toUpperCase(); });
-    var p = f.parametres;
-    var esp = ESPACES[e.espace];
-    var S = placeDe(f), D = lesDates(f);
-    var figee = !!(f.fiche_figee || f.verrouille);
+    var S = placeDe(f), figee = !!(f.fiche_figee || f.verrouille);
+    var limite = jourLong(p.date_fiche_figee || '2027-03-31');
 
+    // La place, en une phrase (le détail des dates suit dans « Vos dates »)
     var phrase;
-    if (S === PLACE.confirmee) phrase = 'Votre emplacement est réglé' + (e.place_confirmee_le ? ' depuis le ' + dateLongue(e.place_confirmee_le) : '') + ' : votre place est confirmée.';
+    if (S === PLACE.confirmee) phrase = 'Votre place est confirmée' + (e.place_confirmee_le ? ' depuis le ' + dateLongue(e.place_confirmee_le) : '') + '.';
     else if (e.facture_ticket === 'envoyee') phrase = 'Votre facture vous a été envoyée par e-mail : son règlement par virement confirme votre place.';
-    else if (D.auj >= (p.date_paiement_emplacement || '2027-01-01')) phrase = 'Le paiement de l\'emplacement est ouvert : votre facture arrive par e-mail, son règlement par virement confirme votre place.';
-    else phrase = 'Rien à régler pour l\'instant. Le paiement de l\'emplacement (' + prix(p.prix_ticket_ht || 99) + ' HT, sur facture, par virement) ouvre le ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + ' : c\'est lui qui confirme votre place.';
-    var suite = figee ? 'Votre fiche est figée depuis le ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' : pour toute modification, écrivez-nous dans Mes messages.'
-      : (b.complet ? 'Votre dossier est complet. ' : '')
-        + 'Tout s\'enregistre au fur et à mesure, il n\'y a rien à envoyer. Avancez à votre rythme : vous avez jusqu\'au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' inclus.';
+    else if (lesDates(f).auj >= (p.date_paiement_emplacement || '2027-01-01')) phrase = 'Le paiement de l\'emplacement est ouvert : votre facture arrive par e-mail, son règlement confirme votre place.';
+    else phrase = 'Rien à régler pour l\'instant : le paiement de l\'emplacement ouvre le ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + ', c\'est lui qui confirme votre place.';
 
-    var statut = h('section', { class: 'statut statut-' + S.classe, 'aria-labelledby': 't-statut' },
-      h('div', { class: 'statut-tete' },
-        h('span', { class: 'statut-sur', text: 'Votre place à FLORE ' + (p.edition || 2027) }),
-        h('h2', { id: 't-statut', text: S.titre })),
-      h('p', { text: phrase }),
-      D.prochaine ? h('p', { class: 'statut-echeance' }, h('span', { text: 'Prochaine date' }), h('b', { text: D.prochaine.quand + ' · ' + D.prochaine.titre })) : null,
-      h('p', { text: suite }),
-      h('div', { class: 'jauge-dossier' },
-        h('div', { class: 'jauge-dossier-barre', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': b.pourcent, 'aria-label': 'Avancement du dossier' },
-          h('span', { style: 'width:' + b.pourcent + '%' })),
-        h('b', { class: 'jauge-dossier-chiffre', text: b.pourcent + '\u202f%' })),
-      h('p', { class: 'statut-detail', text: b.etapesFaites + ' étape' + (b.etapesFaites > 1 ? 's' : '') + ' complète' + (b.etapesFaites > 1 ? 's' : '') + ' sur ' + b.etapesTotal }));
-
-    var rel = (f.relances || []);
-    var demandesFlore = rel.length ? carte('FLORE vous demande', h('ul', { class: 'reste' }, rel.map(function (r) {
-      var page = Object.keys(SECTION_RELANCE).find(function (k) { return SECTION_RELANCE[k] === r.section; }) || 'demandes';
-      return h('li', null, h('a', { href: '#/' + page, text: r.message }));
-    }))) : null;
-
+    // À faire maintenant : les demandes de FLORE d'abord, puis une facture à régler, puis UNE étape
     var ESSENTIEL = ['coordonnees', 'stand', 'produits', 'documents', 'engagements'];
-    var QUAND = { stand: 'Options avant le ' + jourLong(p.date_options_figees || '2027-03-15'),
-      communication: 'Plus tôt vous l\'envoyez, plus tôt on vous annonce', logistique: 'Équipe, véhicule, montage : quand vous savez' };
-    var tuile = function (x) {
-      return h('li', null, h('a', { class: 'etape-tuile' + (x.fait ? ' fait' : x.sans ? ' sans' : ''), href: '#/' + x.page },
-        h('span', { class: 'etape-num', text: x.fait ? '\u2713' : String(x.num) }),
-        h('span', { class: 'etape-corps' },
-          h('b', { text: x.titre }),
-          h('span', { class: 'etape-etat', text: x.sans ? 'Non concerné' : x.fait ? 'Complet' : x.manque.length === 1 ? '1 information à compléter' : x.manque.length + ' informations à compléter' }),
-          QUAND[x.page] && !x.fait && !x.sans ? h('span', { class: 'etape-quand', text: QUAND[x.page] }) : null)));
-    };
     var ess = b.etapes.filter(function (x) { return ESSENTIEL.indexOf(x.page) >= 0; });
     var ryt = b.etapes.filter(function (x) { return ESSENTIEL.indexOf(x.page) < 0; });
-    var suivante = ess.find(function (x) { return !x.fait && !x.sans; }) || ryt.find(function (x) { return !x.fait && !x.sans; });
-    var prochaine = figee ? null : !suivante ? carte(null, h('p', { class: 'prochaine-ok', text: 'Votre dossier est complet. Vous pouvez encore le modifier jusqu\'au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' inclus.' }))
-      : h('section', { class: 'prochaine', 'aria-labelledby': 't-prochaine' },
-          h('span', { class: 'prochaine-sur', text: ess.indexOf(suivante) >= 0 ? 'Votre prochaine étape' : 'L\'essentiel est fait. Ensuite, à votre rythme' }),
-          h('h2', { id: 't-prochaine', text: suivante.num + '. ' + suivante.titre }),
-          h('p', { class: 'discret', text: suivante.manque.slice(0, 3).map(function (m) { return m.texte; }).join(' · ') + (suivante.manque.length > 3 ? '…' : '') }),
-          h('a', { class: 'bouton bouton-principal', href: '#/' + suivante.page, text: 'Continuer' }));
-    var etapesCarte = carte('Les étapes de votre dossier', h('div', { class: 'pile', style: 'gap:14px' },
-      h('div', { class: 'pile', style: 'gap:8px' }, h('h3', { class: 'etapes-groupe', text: 'L\'essentiel, pour valider votre stand' }), h('ol', { class: 'etapes-grille' }, ess.map(tuile))),
-      ryt.length ? h('div', { class: 'pile', style: 'gap:8px' }, h('h3', { class: 'etapes-groupe', text: 'À votre rythme, jusqu\'au ' + jourLong(p.date_fiche_figee || '2027-03-31') }), h('ol', { class: 'etapes-grille' }, ryt.map(tuile))) : null,
-      h('p', { class: 'discret', text: 'Chaque étape s\'ouvre directement : aucune n\'attend la précédente.' })));
+    var suivante = figee ? null : ess.find(function (x) { return !x.fait && !x.sans; }) || ryt.find(function (x) { return !x.fait && !x.sans; });
+    var faire = [];
+    (f.relances || []).forEach(function (r) {
+      var page = Object.keys(SECTION_RELANCE).find(function (k) { return SECTION_RELANCE[k] === r.section; }) || 'demandes';
+      faire.push(h('a', { class: 'afaire-lien', href: '#/' + page },
+        h('span', { class: 'afaire-sur', text: 'FLORE vous demande' }), h('b', { text: r.message }), h('span', { class: 'afaire-fleche', 'aria-hidden': 'true', text: '→' })));
+    });
+    if (e.facture_ticket === 'envoyee' || e.facture_options === 'envoyee') faire.push(h('div', { class: 'afaire-bloc' }, h('span', { class: 'afaire-sur', text: 'Paiement' }), blocFactures(f)));
+    if (suivante) faire.push(h('div', { class: 'afaire-etape' },
+      h('span', { class: 'afaire-sur', text: b.etapesFaites ? 'Votre prochaine étape' : 'Pour commencer' }),
+      h('b', { class: 'afaire-titre', text: suivante.titre }),
+      h('span', { class: 'discret', text: (DUREE[suivante.page] ? DUREE[suivante.page] + ' · ' : '') + 'tout s\'enregistre au fur et à mesure' }),
+      h('a', { class: 'bouton bouton-principal', href: '#/' + suivante.page, text: b.etapesFaites ? 'Continuer' : 'Commencer' })));
+    var aFaire = carte('À faire maintenant', faire.length ? h('div', { class: 'afaire' }, faire)
+      : h('p', { class: 'prochaine-ok', text: figee ? 'Votre fiche est figée : pour tout changement, écrivez-nous dans Mes messages.' : 'Tout est à jour. Vous pouvez encore modifier votre dossier jusqu\'au ' + limite + ' inclus.' }));
 
-    var ress = f.ressources || [];
+    // La carte du dossier : 7 étapes, sur une ligne chacune
+    var ligne = function (x) {
+      return h('li', null, h('a', { class: 'dossier-ligne' + (x.fait ? ' fait' : x.sans ? ' sans' : ''), href: '#/' + x.page },
+        h('span', { class: 'etape-num', 'aria-hidden': 'true', text: x.fait ? '✓' : String(x.num) }),
+        h('b', { text: x.titre }),
+        h('span', { class: 'dossier-etat', text: x.sans ? 'Non concerné' : x.fait ? 'Terminé' : 'À faire' })));
+    };
+    var dossier = carte('Votre dossier', h('div', { class: 'pile', style: 'gap:10px' },
+      h('p', { class: 'discret', text: b.etapesFaites + ' étape' + (b.etapesFaites > 1 ? 's' : '') + ' terminée' + (b.etapesFaites > 1 ? 's' : '') + ' sur ' + b.etapesTotal + '. Dans l\'ordre que vous voulez, jusqu\'au ' + limite + ' inclus.' }),
+      h('ol', { class: 'dossier-liste' }, ess.concat(ryt).map(ligne))));
+
+    var ress = guideSections().length;
     return h('div', { class: 'pile' },
-      entetePage('FLORE ' + (f.parametres.edition || 2027) + ' · Samedi 17 avril', prenom ? 'Bonjour ' + prenom + ', voici votre espace FLORE' : 'Bienvenue dans votre espace FLORE'),
-      h('p', { class: 'lien-discret' }, h('a', { href: '#/bienvenue', text: 'Comment ça marche' })),
+      heroFlore(prenom ? 'Bonjour ' + prenom + ', bienvenue à FLORE' : 'Bienvenue à FLORE',
+        (e.nom_affiche || '') + (esp ? ' · ' + esp.nom : '') + (e.numero_emplacement ? ' · emplacement ' + e.numero_emplacement : '')),
       encadreMessage(),
       bandeauVerrou(),
-      statut,
-      demandesFlore,
-      prochaine,
-      etapesCarte,
-      carte('Les règles FLORE', h('a', { class: 'lien-regles', href: '#/regles' }, h('span', null, h('b', { text: 'Ce qu\'on attend de vous, en questions courtes' }), h('span', { class: 'discret', text: 'Produits, dégustation, cuisson, jour J : tout ce qu\'il faut savoir avant de venir.' })), h('span', { class: 'lien-regles-fleche', 'aria-hidden': 'true', text: '\u2192' }))),
-      carteDates(f),
-      // Paiement sur l'accueil seulement quand une facture attend un règlement (sinon : statut et dates le disent déjà, détail dans Mon stand)
-      (e.facture_ticket === 'envoyee' || e.facture_options === 'envoyee') ? carte('Paiement', blocFactures(f)) : null,
-      carte('Votre stand', h('div', { class: 'resume-stand' },
-        h('div', null, h('b', { text: esp ? esp.nom : 'Espace à confirmer' }), h('span', { text: esp ? esp.lieu : 'Confirmé par FLORE' })),
-        h('div', null, h('b', { text: e.numero_emplacement ? 'Emplacement ' + e.numero_emplacement : 'Emplacement à venir' }), h('span', { text: e.numero_emplacement ? 'Attribué par FLORE' : 'Attribué par FLORE avant le festival' })),
-        h('div', null, h('b', { text: 'Samedi 17 avril 2027' }), h('span', { text: 'De 11h à 22h, Ainterexpo, Bourg-en-Bresse' })))),
-      guideSections().length ? carte('À lire', h('ul', { class: 'etapes' },
-        h('li', null, h('a', { href: '#/guide' }, h('span', { text: 'Le guide exposant FLORE' }), pastille('attente', 'Lire en ligne'))))) : null
-    );
+      aFaire,
+      dossier,
+      carteDates(f, phrase),
+      h('p', { class: 'aide-accueil' }, 'Besoin d\'aide ? ',
+        h('a', { href: '#/regles', text: 'Les règles FLORE' }), ' · ',
+        ress ? h('a', { href: '#/guide', text: 'Le guide exposant' }) : null, ress ? ' · ' : null,
+        h('a', { href: '#/bienvenue', text: 'Comment ça marche' }), ' · ',
+        h('a', { href: '#/demandes', text: 'Écrire à FLORE' })));
   }
 
   // ================================================================== Message d'accueil (première arrivée, puis « Comment ça marche »)
@@ -996,8 +990,10 @@
   function bienvenueVue() { try { return !!localStorage.getItem(cleBienvenue()); } catch (e) { return true; } }
   function marquerBienvenue() { try { localStorage.setItem(cleBienvenue(), String(Date.now())); } catch (e) { /* rien */ } }
 
+  // Première arrivée : d'abord « vous en êtes », puis ce qui va se passer, en trois temps simples.
+  // Les règles sont présentées comme la promesse faite au public ; les conditions de réservation restent lisibles, repliées.
   function pageBienvenue() {
-    var f = etat.fiche, p = f.parametres;
+    var f = etat.fiche, p = f.parametres, e = f.exposant;
     if (!etat.apercu) marquerBienvenue();
     var limite = jourLong(p.date_fiche_figee || '2027-03-31', true);
     var bloc = function (n, titre, corps) {
@@ -1005,26 +1001,26 @@
         h('div', { class: 'pile', style: 'gap:6px' }, h('h2', { text: titre }), corps));
     };
     return h('div', { class: 'pile bienvenue' },
-      entetePage('FLORE ' + (p.edition || 2027) + ' · Samedi 17 avril', 'Bienvenue dans votre espace exposant',
-        'Merci de faire vivre la première édition de FLORE, le premier festival sans gluten et sans lactose. Voici comment ça marche, en trois temps.'),
+      heroFlore('Bienvenue parmi les exposants de FLORE', 'Merci de faire vivre la première édition du premier festival sans gluten et sans lactose.'),
       h('ol', { class: 'bienvenue-etapes' },
-        bloc(1, 'Vous remplissez votre dossier, à votre rythme',
-          h('p', { text: 'C\'est votre outil d\'exposant : profil, stand, produits, communication, documents, logistique. Tout s\'enregistre au fur et à mesure, dans l\'ordre que vous voulez, jusqu\'au ' + limite + ' inclus.' })),
-        bloc(2, 'Le paiement confirme votre place',
-          h('div', { class: 'pile', style: 'gap:6px' },
-            h('p', { text: 'Votre place est confirmée par le paiement de l\'emplacement (' + prix(p.prix_ticket_ht || 99) + ' HT). Ce paiement vaut acceptation des conditions générales de vente, en particulier :' }),
-            h('ul', { class: 'bienvenue-regles' },
-              h('li', { text: 'la chaîne du froid, respectée du début à la fin ;' }),
-              h('li', { text: 'aucune contamination croisée ;' }),
-              h('li', { text: 'le respect de votre engagement sans gluten et/ou sans lactose ;' }),
-              h('li', { text: 'la sécurité, sur votre stand comme dans le hall.' })),
-            h('p', { class: 'discret', text: 'Ce paiement vaut réservation ferme : il n\'est pas remboursable, sauf annulation du festival. FLORE confirme votre participation après vérification de votre dossier. Si votre dossier ne respecte pas la charte FLORE au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' (produits, documents), FLORE peut refuser votre stand : l\'emplacement vous est alors remboursé en totalité sous 30 jours.' }),
-            h('p', { class: 'discret' }, 'Vous signez les CGV et la charte en ligne, dans ', h('a', { href: '#/engagements', text: 'Mes engagements' }), '.'))),
-        bloc(3, 'Vous montrez que tout est en règle',
-          h('p', { text: 'Dans votre dossier, vous montrez que vous respectez ces règles, avec les justificatifs demandés. Si un point manque, on cherche une solution ensemble.' }))),
+        bloc(1, 'Présentez-vous et présentez vos produits',
+          h('p', { text: 'Votre profil, votre stand, vos produits, vos photos. Tout s\'enregistre au fur et à mesure, dans l\'ordre que vous voulez : rien à envoyer, et vous avez jusqu\'au ' + limite + ' inclus.' })),
+        bloc(2, 'Réglez votre emplacement à partir du ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true),
+          h('p', { text: prix(p.prix_ticket_ht || 99) + ' HT, sur facture, par virement. C\'est ce paiement qui confirme votre place.' })),
+        bloc(3, 'FLORE relit, puis vous met en avant',
+          h('p', { text: 'Votre fiche sur le site, le post collaboratif sur Instagram et Facebook, et le QR code de vos produits sur votre stand le jour J.' }))),
+      carte('La promesse faite au public', h('div', { class: 'pile', style: 'gap:8px' },
+        h('p', { text: 'Le public vient à FLORE parce qu\'il peut faire confiance à chaque stand. C\'est pour cela que chaque exposant s\'engage sur :' }),
+        h('ul', { class: 'bienvenue-regles' },
+          h('li', { text: 'le respect de son engagement sans gluten et/ou sans lactose ;' }),
+          h('li', { text: 'aucune contamination croisée ;' }),
+          h('li', { text: 'la chaîne du froid, respectée du début à la fin ;' }),
+          h('li', { text: 'la sécurité, sur son stand comme dans le hall.' })),
+        h('details', { class: 'repli' }, h('summary', { text: 'Conditions de réservation' }),
+          h('p', { class: 'discret', text: 'Le paiement de l\'emplacement vaut acceptation des conditions générales de vente et réservation ferme : il n\'est pas remboursable, sauf annulation du festival. FLORE confirme votre participation après vérification de votre dossier. Si votre dossier ne respecte pas la charte FLORE au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' (produits, documents), FLORE peut refuser votre stand : l\'emplacement vous est alors remboursé en totalité sous 30 jours. Vous signez les CGV et la charte en ligne, dans Mes engagements.' })))),
       h('div', { class: 'actions' },
-        h('a', { class: 'bouton bouton-principal', href: '#/coordonnees', text: 'Commencer' }),
-        h('span', { class: 'discret', text: 'Vous retrouvez ce message à tout moment : « Comment ça marche », en haut de l\'accueil.' })));
+        h('a', { class: 'bouton bouton-principal', href: '#/coordonnees', text: 'Commencer par mon profil' }),
+        h('a', { class: 'bouton bouton-secondaire', href: '#/accueil', text: 'Voir mon accueil' })));
   }
 
   // ================================================================== Guide exposant (sections publiées, lisibles dans l'espace)
@@ -2506,10 +2502,42 @@
       return zone;
     }
 
+    // « Pourquoi on vous le demande » : une phrase qui change avec la réponse, pour comprendre au lieu de subir
+    var POURQUOI_FAB = {
+      '': 'Pourquoi on le demande : le risque de traces de gluten ou de lait dépend de l\'endroit où le produit est fabriqué.',
+      atelier: 'Vos réponses à « Votre atelier », plus haut, s\'appliquent à ce produit : ce qu\'on y travaille d\'autre et vos précautions.',
+      laboratoire: 'D\'autres y travaillent peut-être le blé ou le lait : vos précautions de « Votre atelier » comptent d\'autant plus.',
+      sur_place: 'Préparé sur le stand le jour J : FLORE vérifie votre cuisson, votre plan de travail et la séparation des ustensiles.',
+      fournisseur: 'Fabriqué par un autre : c\'est son étiquette ou sa fiche technique qui fait foi. Ajoutez-la en photo dans ce produit.' };
+    var POURQUOI_CONS = {
+      '': 'Pourquoi on le demande : un produit frais qui reste trop longtemps hors du froid peut rendre malade.',
+      ambiant: 'Rien de particulier à prévoir : il se garde à température ambiante.',
+      frais: 'Il doit rester entre 0 et 4 °C du départ de chez vous jusqu\'à la vente : c\'est l\'objet de « Chaîne du froid », plus bas.',
+      surgele: 'Il doit rester à −18 °C, sans jamais décongeler puis recongeler : c\'est l\'objet de « Chaîne du froid », plus bas.' };
+    // Chaîne du froid reliée aux produits : elle dit lesquels sont concernés et signale une contradiction
+    var zoneFroid = h('div', { class: 'pile', style: 'gap:8px' });
+    function majFroid() {
+      var froids = m.produits.filter(function (q) { return q.conservation === 'frais' || q.conservation === 'surgele'; });
+      var noms = froids.map(function (q) { return String(q.nom || '').trim() || 'un produit sans nom'; });
+      var aucun = (m.reponses || {}).froid_transport === 'aucun';
+      remplacer(zoneFroid,
+        h('p', { class: 'discret', text: 'Pourquoi on le demande : au-dessus de 4 °C, les bactéries se multiplient. Un produit frais doit donc rester au froid à chaque moment : le trajet, l\'attente sur le stand, la vente.' }),
+        froids.length
+          ? h('p', null, h('b', { text: froids.length === 1 ? 'Votre produit à garder au froid : ' : 'Vos ' + froids.length + ' produits à garder au froid : ' }), noms.join(', ') + '.')
+          : h('p', { text: 'Aucun de vos produits n\'est déclaré « au frais » ou « surgelé ». Si c\'est bien le cas, choisissez « Je n\'ai aucun produit frais ni surgelé ».' }),
+        froids.length && aucun ? h('div', { class: 'message message-erreur', role: 'alert', text: 'Vous avez répondu « aucun produit frais ni surgelé », mais ' + noms.join(', ') + (froids.length > 1 ? ' sont déclarés' : ' est déclaré') + ' au frais ou surgelé. Corrigez l\'un ou l\'autre.' }) : null);
+    }
+    majFroid();
+
     function carteProduit(p, i) {
       var zoneAlertes = h('div', { class: 'pile', style: 'gap:8px' });
       var majAlertes = function () { remplacer(zoneAlertes, alertes(p)); };
-      var maj = function () { s.sauver(); majAlertes(); };
+      var zonePourquoiFab = h('p', { class: 'prod-pourquoi' }), zonePourquoiCons = h('p', { class: 'prod-pourquoi' });
+      var majPourquoi = function () {
+        zonePourquoiFab.textContent = POURQUOI_FAB[p.fabrication || ''] || POURQUOI_FAB[''];
+        zonePourquoiCons.textContent = POURQUOI_CONS[p.conservation || ''] || POURQUOI_CONS[''];
+      };
+      var maj = function () { s.sauver(); majAlertes(); majPourquoi(); majFroid(); };
       var resumeAll = h('span');
       var zoneAll = h('div', { class: 'allergenes' });
       var majResume = function () { resumeAll.textContent = 'Allergènes présents (' + p.allergenes.length + ')'; };
@@ -2555,7 +2583,7 @@
         cuisine ? [['format_mini', 'Format mini', 'Petite portion à petit prix : la part, la mini-portion, la boule']] : [['format_mini', 'Format mini à petit prix']]);
       var FABRICATION = [['atelier', 'Dans mon atelier'], ['laboratoire', 'Laboratoire loué ou partagé'], ['sur_place', 'Sur le stand, le jour J'], ['fournisseur', 'Chez un fabricant']];
       var CONSERVATION = [['ambiant', 'Température ambiante'], ['frais', 'Au frais (0 à 4 °C)'], ['surgele', 'Surgelé']];
-      majPoints();
+      majPoints(); majPourquoi();
       var titre = h('h3', { text: String(p.nom || '').trim() || 'Nouveau produit' });
       return h('div', { class: 'produit' + (p.format_mini ? ' produit-mini' : '') },
         h('div', { class: 'produit-tete' }, h('span', { class: 'prod-num', text: String(i + 1) }), titre,
@@ -2579,8 +2607,8 @@
           h('div', { class: 'aide', text: 'Elle sera remplacée par la liste des ingrédients dès que vous en ajoutez un.' }),
           h('textarea', { id: idCompo, rows: 3, maxlength: 2000, disabled: lecture(), value: p.composition || '', oninput: function (ev) { p.composition = ev.target.value; maj(); } })) : null,
         h('div', { class: 'prod-ligne' }, h('span', { class: 'prod-ligne-titre', text: 'Mentions' }), pastilles(null, MENTIONS, true)),
-        h('div', { class: 'prod-ligne' }, h('span', { class: 'prod-ligne-titre', text: 'Où est-il fabriqué ?' }), pastilles('fabrication', FABRICATION)),
-        h('div', { class: 'prod-ligne' }, h('span', { class: 'prod-ligne-titre', text: 'Comment se conserve-t-il ?' }), pastilles('conservation', CONSERVATION)),
+        h('div', { class: 'prod-ligne' }, h('span', { class: 'prod-ligne-titre', text: 'Où est-il fabriqué ?' }), pastilles('fabrication', FABRICATION), zonePourquoiFab),
+        h('div', { class: 'prod-ligne' }, h('span', { class: 'prod-ligne-titre', text: 'Comment se conserve-t-il ?' }), pastilles('conservation', CONSERVATION), zonePourquoiCons),
         h('div', { class: 'champ champ-court' }, h('label', { for: idPrix }, 'Prix public (€ TTC)', cuisine && p.format_mini ? marqueRequis() : null),
           h('div', { class: 'aide', text: cuisine && p.format_mini ? 'Obligatoire pour le format mini : c\'est lui que le public compare d\'un stand à l\'autre.' : 'Affiché sur votre fiche, pour que le public prévoie son budget.' }),
           h('input', { type: 'number', id: idPrix, min: 0, step: '0.10', inputmode: 'decimal', disabled: lecture(), value: p.prix_public, oninput: function (ev) { p.prix_public = ev.target.value; maj(); } })),
@@ -2663,6 +2691,7 @@
         h('span', { text: 'Au Jardin des Saveurs, chaque stand propose au moins un format mini à petit prix, pour que le public goûte partout : la part de pizza, la mini-portion, la boule de glace. Vous pouvez aussi vendre le format complet à côté. Touchez « Format mini » sur le produit concerné.' })));
     }
     function rendreListe() {
+      majFroid();
       remplacer(zoneListe, 
         m.produits.length ? m.produits.map(carteProduit) : h('p', { class: 'discret', text: 'Aucun produit déclaré pour le moment.' }),
         lecture() || m.produits.length >= 100 ? null : h('button', { type: 'button', class: 'prod-ajout', onclick: function () {
@@ -2693,11 +2722,12 @@
         zoneAnalyse,
         h('div', { style: 'margin-top:14px' }, blocQuestions('produits', 'atelier', m, s))]),
       carte('Vos produits', [zoneMini, zoneListe, lienGuide('produits', 'Voir le guide : construire votre offre sans risque')]),
-      carte('Chaîne du froid', blocQuestions('produits', 'froid', m, s)),
+      carte('Chaîne du froid', [zoneFroid, blocQuestions('produits', 'froid', m, s, majFroid)]),
       carte(cuisine ? 'Vente et bénévoles' : 'Vente, dégustation et bénévoles', blocQuestions('produits', 'vente', m, s)),
-      carte('Votre installation (facultatif)', [
-        h('p', { class: 'discret', text: 'Une photo de votre stand tel qu\'il sera installé, si vous en avez une. Une table et une nappe suffisent : pas besoin de présentoir.' }),
-        blocFichiers('presentoir', 'Ajouter une photo', { vignettes: true, photo: true })]),
+      // Bonus, présenté comme tel : un encadré léger, pas une carte de plus à remplir
+      h('section', { class: 'bonus', 'aria-label': 'Bonus : photo de votre installation' },
+        h('p', null, h('span', { class: 'bonus-marque', text: 'Bonus' }), ' Vous avez déjà monté votre stand chez vous ? Une photo nous aide à imaginer l\'ensemble. Sinon, aucun souci.'),
+        blocFichiers('presentoir', 'Ajouter une photo', { vignettes: true, photo: true, aide: ' ' })),
       (function () {
         var orphelines = fichiersDe('etiquette').filter(function (d) {
           return !m.produits.some(function (q) { return (q.etiquettes || []).indexOf(d.chemin) >= 0 || (q.ingredients || []).some(function (g) { return g.etiquette === d.chemin; }); });
@@ -2740,7 +2770,7 @@
       bandeauVerrou(),
       enteteSection('documents'),
       bloc('assurance', true),
-      bloc('kbis', true, 'Justificatif d\'existence de moins de 6 mois : extrait Kbis (société), avis SIRENE (auto-entrepreneur) ou récépissé de préfecture (association).'),
+      bloc('kbis', true, 'Le plus simple, pour tous (société, auto-entrepreneur, association) : votre avis de situation SIRENE de moins de 3 mois, gratuit et téléchargeable en une minute sur avis-situation-sirene.insee.fr avec votre SIRET. Il montre que votre activité est bien en cours. Vous pouvez aussi envoyer un extrait Kbis de moins de 3 mois. Association sans SIRET : votre récépissé de déclaration en préfecture.'),
       bloc('hygiene', !!raisonHygiene, raisonHygiene ? 'Obligatoire pour vous, car ' + raisonHygiene + ' : attestation de formation à l\'hygiène alimentaire (et fiches techniques de vos matières premières).' : 'Seulement si vous cuisinez, servez sur place, proposez une dégustation ou vendez du fait maison.'),
       bloc('certification', false),
       bloc('autre', false));

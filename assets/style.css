@@ -869,3 +869,52 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .ech-puce { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--marque, #0B1832); background: var(--marque, #0B1832); color: #fff; font-weight: 600; font-size: 14px; }
 .ech-puce.off { background: #fff; color: #0B1832; border-color: #D5DCE5; }
 .ech-lien { color: var(--marque, #1F6FA8); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ================================================================== Accueil pensé en parcours */
+@font-face { font-family: 'Telegraf'; src: url('fonts/telegraf-ultrabold.woff2') format('woff2'); font-weight: 800; font-display: swap; }
+.hero-accueil { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap;
+  min-height: 190px; padding: 26px 28px; border-radius: 10px; color: #fff; overflow: hidden;
+  background: linear-gradient(180deg, rgba(14, 30, 61, .10) 0%, rgba(14, 30, 61, .55) 100%), url('fond-flore.jpg') center 30% / cover, var(--ciel-fonce); }
+.hero-corps { display: flex; align-items: flex-end; gap: 16px; min-width: 0; flex: 1 1 360px; }
+.hero-logo { flex: none; width: 72px; height: 72px; border-radius: 50%; overflow: hidden; background: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, .9), 0 4px 14px rgba(0, 0, 0, .25); }
+.hero-logo[hidden] { display: none; }
+.hero-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hero-textes { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.hero-sur { margin: 0; font-size: var(--t3); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--soleil); }
+.hero-accueil h1 { font: 800 30px/1.08 'Telegraf', var(--police-titre); letter-spacing: -.01em; color: #fff; text-shadow: 0 1px 10px rgba(8, 24, 50, .25); }
+.hero-sous { margin: 0; font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, .92); }
+.hero-compte { flex: none; display: flex; flex-direction: column; align-items: flex-end; line-height: 1; }
+.hero-compte b { font: 800 44px/1 'Telegraf', var(--police-titre); color: var(--soleil); text-shadow: 0 1px 10px rgba(8, 24, 50, .25); }
+.hero-compte span { margin-top: 6px; font-size: var(--t3); font-weight: 600; color: rgba(255, 255, 255, .92); }
+@media (max-width: 559px) {
+  .hero-accueil { padding: 20px 18px; min-height: 0; }
+  .hero-accueil h1 { font-size: 24px; }
+  .hero-logo { width: 56px; height: 56px; }
+  .hero-compte { align-items: flex-start; flex-direction: row; align-items: baseline; gap: 8px; }
+  .hero-compte b { font-size: 30px; }
+}
+.afaire { display: flex; flex-direction: column; gap: 10px; }
+.afaire-sur { display: block; font-size: var(--t3); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--encre-douce); }
+.afaire-lien { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 12px 40px 12px 14px; border: 1px solid var(--ligne); border-left: 3px solid var(--soleil-fonce); border-radius: var(--rayon); background: var(--soleil-voile); color: var(--encre); text-decoration: none; }
+.afaire-lien:hover { border-color: var(--soleil-fonce); }
+.afaire-fleche { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--marine); }
+.afaire-etape { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.afaire-titre { font: 700 22px/1.2 var(--police-titre); }
+.afaire-etape .bouton { margin-top: 8px; }
+.dossier-liste { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px; }
+.dossier-ligne { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--ligne); border-radius: var(--rayon); background: var(--blanc); color: var(--encre); text-decoration: none; min-height: 48px; }
+.dossier-ligne:hover { border-color: var(--marine); }
+.dossier-ligne b { font-weight: 600; }
+.dossier-etat { margin-left: auto; font-size: var(--t3); color: var(--encre-douce); text-align: right; }
+.dossier-ligne.fait { background: var(--zone); }
+.dossier-ligne.fait .etape-num { background: var(--ok); border-color: var(--ok); color: #fff; }
+.dossier-ligne.fait .dossier-etat { color: var(--ok); font-weight: 600; }
+.dossier-ligne.sans { opacity: .6; }
+.dates-intro { margin: 0 0 10px; }
+.aide-accueil { margin: 4px 0 0; font-size: var(--t3); color: var(--encre-douce); text-align: center; }
+.dossier-ligne .etape-num { width: 28px; height: 28px; font-size: 13px; background: var(--blanc); color: var(--encre); border: 1px solid var(--ligne-forte); }
+.prod-pourquoi { flex-basis: 100%; margin: 2px 0 0; font-size: var(--t3); color: var(--encre-douce); line-height: 1.45; }
+.bonus { padding: 12px 14px; border: 1px dashed var(--ligne-forte); border-radius: var(--rayon); background: transparent; display: flex; flex-direction: column; gap: 8px; }
+.bonus > p { margin: 0; font-size: var(--t3); color: var(--encre-douce); }
+.bonus-marque { display: inline-block; margin-right: 4px; padding: 1px 7px; border-radius: 999px; background: var(--soleil-voile); color: var(--encre); font-weight: 700; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
+.bonus .aide { display: none; }
