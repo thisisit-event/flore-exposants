@@ -1097,7 +1097,7 @@
       h('figcaption', null, icoSpan('kit-regle-marque', ok ? 'M5 12l5 5 9-10' : 'M6 6l12 12M18 6L6 18', 14), legende));
   }
   // Affiche personnalisée : l'affiche FLORE (assets/affiche/affiche-flore.png, A4) + un bandeau en bas avec le logo de
-  // l'exposant, son nom, son emplacement, son code promo et le QR code de sa fiche. Tout se compose dans le navigateur.
+  // l'exposant, son nom, son emplacement, son code promo et le QR code de la billetterie. Tout se compose dans le navigateur.
   var AFFICHE = 'assets/affiche/affiche-flore.png', AFF_W = 2480, AFF_H = 3508, AFF_BANDEAU = 0.8675;
   // Partenaires déjà annoncés sur le site, en petit, en ligne, dans le vide à droite au-dessus du bandeau (Schär est déjà en haut).
   // Logos complets du CDN (accès croisé autorisé), jamais une marque de certification.
@@ -1143,10 +1143,10 @@
         gauche = m + cote + 70;
       } catch (err) { /* logo indisponible : le texte prend la place */ }
     }
-    // QR code de sa fiche (son stand, ses liens, les billets)
+    // QR code de la billetterie : flore-festival.fr/billetterie/ ouvre directement le formulaire d'achat
     var q = cote - 40;
     x.fillStyle = '#FFFFFF'; x.beginPath(); x.roundRect(AFF_W - m - cote, yc, cote, cote, 28); x.fill();
-    window.FLORE_QR.dessiner(x, lienFiche(e), AFF_W - m - cote + 20, yc + 20, q, '#0E1E3D', '#FFFFFF');
+    window.FLORE_QR.dessiner(x, SITE_FLORE + '/billetterie/', AFF_W - m - cote + 20, yc + 20, q, '#0E1E3D', '#FFFFFF');
     var largeur = AFF_W - m - cote - 70 - gauche, y = yc + 4;
     x.textBaseline = 'top'; x.fillStyle = '#0E1E3D';
     x.font = '400 50px Telegraf, sans-serif'; x.fillText('Retrouvez-nous à FLORE', gauche, y); y += 66;
