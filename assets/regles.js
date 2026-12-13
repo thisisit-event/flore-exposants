@@ -1,6 +1,7 @@
 // Les règles FLORE, en questions-réponses (page « Les règles FLORE » de l'espace exposant)
 // Source : dossier d'inscription du 22/11/2026, mis à jour par les décisions 2027
 // (pas de food truck, dégustation autorisée en Boutique, emplacement nu à 99 € HT, options payantes).
+// confirmer : réponse pas encore confirmée par Ainterexpo (affichée comme « en cours de confirmation », hors quiz)
 // v : 'oui', 'non', 'si' (oui, à condition) ou 'info' (question ouverte) ; esp : espaces concernés (absent = tous) ; guide : ancre du guide exposant
 window.FLORE_REGLES = [
   { id: 'produits', titre: 'Vos produits', questions: [
@@ -40,17 +41,17 @@ window.FLORE_REGLES = [
   { id: 'cuisson', titre: 'Cuisson et sécurité', questions: [
     { q: 'Puis-je cuire ou réchauffer en Boutique ?', v: 'non', esp: ['boutique'],
       r: 'Ni cuisson ni chauffe en Boutique : pas de plaque, de bouilloire ni de cafetière.' },
-    { q: 'Quels appareils de cuisson sont autorisés ?', v: 'info', esp: ['jardin'],
+    { confirmer: true, q: 'Quels appareils de cuisson sont autorisés ?', v: 'info', esp: ['jardin'],
       r: 'L\'électrique : plancha avec hotte autonome, friteuse avec système d\'extinction et bac à huiles usagées, four électrique, plaque à induction.' },
-    { q: 'Le gaz est-il autorisé ?', v: 'si', esp: ['jardin'],
+    { confirmer: true, q: 'Le gaz est-il autorisé ?', v: 'si', esp: ['jardin'],
       r: 'Seulement avec l\'accord préalable de FLORE, au cas par cas. Parlez-en avant de vous engager.' },
     { q: 'Barbecue ou feu de bois ?', v: 'non', esp: ['jardin'],
       r: 'Interdits dans tout le festival.' },
-    { q: 'Un extincteur est-il obligatoire ?', v: 'oui', esp: ['jardin'],
+    { confirmer: true, q: 'Un extincteur est-il obligatoire ?', v: 'oui', esp: ['jardin'],
       r: 'Dès que vous cuisez : poudre ABC 6 kg ou CO2 2 kg. Avec une friteuse, ajoutez un extincteur classe F ou une couverture anti-feu.' },
     { q: 'Que faire de mes huiles usagées ?', v: 'info', esp: ['jardin'],
       r: 'Vous les remportez. Tout déversement est interdit et refacturé.' },
-    { q: 'Ma décoration doit-elle être ignifugée ?', v: 'oui',
+    { confirmer: true, q: 'Ma décoration doit-elle être ignifugée ?', v: 'oui',
       r: 'C\'est la règle de sécurité incendie des halls recevant du public. Toiles, tissus, bâches, décors et mobilier que vous apportez : classés feu M1 ou équivalent, avec le certificat à présenter sur demande. Un élément non conforme est refusé le jour J.' },
     { q: 'Puis-je scotcher ou percer ?', v: 'non',
       r: 'Le hall et le mobilier sont loués à Ainterexpo : pâte à fixe ou suspension sans trace uniquement. Tout élément sali ou abîmé nous est refacturé, et nous le refacturons.' }
@@ -63,7 +64,7 @@ window.FLORE_REGLES = [
     { q: 'Et si je n\'ai plus de stock ?', v: 'info',
       r: 'Prévoyez large : le public arrive jusqu\'au soir. Si vous êtes en rupture, votre stand reste ouvert jusqu\'à 22h : présentez votre marque, donnez vos cartes, prenez des commandes. Un stand fermé en plein après-midi donne au public l\'impression que la fête est finie.' },
     { q: 'Puis-je entrer en véhicule dans le hall ?', v: 'non',
-      r: 'Vous déchargez depuis le parking, au plus près de votre hall. Le plan du parking et des zones de déchargement et de rechargement est en préparation : il sera ici, dans votre espace, avant le festival. Aucune manutention n\'est fournie.' },
+      r: 'Vous déchargez depuis le parking, au plus près de votre hall. Le plan du parking et des zones de déchargement et de rechargement est en préparation : il sera ici, dans votre espace, avant le festival. Vous déchargez en autonomie : apportez votre diable ou votre chariot, FLORE ne prête pas de matériel et ne fournit pas de porteurs. Des coordinateurs FLORE sont là pour vous orienter.' },
     { q: 'Puis-je me faire livrer des colis sur place ?', v: 'non',
       r: 'Aucune réception de colis avant le jour J : vous apportez tout vous-même, petit matériel compris.' },
     { q: 'Y a-t-il de la monnaie sur place ?', v: 'non',

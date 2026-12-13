@@ -411,7 +411,7 @@
     { id: 'engagements', titre: 'Mes engagements', num: 5, groupe: 'dossier' },
     { id: 'communication', titre: 'Ma communication', num: 6, groupe: 'dossier' },
     { id: 'logistique', titre: 'Ma logistique', num: 7, groupe: 'dossier' },
-    { id: 'regles', titre: 'Les règles FLORE', groupe: 'aide' },
+    { id: 'regles', titre: 'Vos questions', groupe: 'aide' },
     { id: 'guide', titre: 'Guide exposant', groupe: 'aide' },
     { id: 'infos', titre: 'Infos pratiques', groupe: 'aide' },
     { id: 'demandes', titre: 'Mes messages', groupe: 'aide' },
@@ -1018,7 +1018,7 @@
       dossier,
       carteDates(f, phrase),
       h('p', { class: 'aide-accueil' }, 'Besoin d\'aide ? ',
-        h('a', { href: '#/regles', text: 'Les règles FLORE' }), ' · ',
+        h('a', { href: '#/regles', text: 'Vos questions' }), ' · ',
         ress ? h('a', { href: '#/guide', text: 'Le guide exposant' }) : null, ress ? ' · ' : null,
         h('a', { href: '#/bienvenue', text: 'Comment ça marche' }), ' · ',
         h('a', { href: '#/demandes', text: 'Écrire à FLORE' })));
@@ -1125,26 +1125,69 @@
     var g = guideSections().find(function (x) { return x.ancre === ancre; });
     return g ? h('a', { class: 'lien-guide', href: '#/guide/' + ancre, text: texte || 'Voir le guide' }) : null;
   }
+  // Pictogrammes au trait (24 × 24), un par section du guide et par tuile des infos pratiques
+  var PICTO = {
+    'bienvenue': 'M5 21V4M5 4h11l-2 4 2 4H5',
+    'construire-votre-offre': 'M9 4h6v3H9zM7 5H5v16h14V5h-2M8 12h8M8 16h5',
+    'sans-gluten': 'M12 21V10M12 10c-2.2-.8-3.4-2.6-3.4-5 2 .3 3.4 1.8 3.4 3.8M12 10c2.2-.8 3.4-2.6 3.4-5-2 .3-3.4 1.8-3.4 3.8M12 15c-2.2-.8-3.4-2.6-3.4-5M12 15c2.2-.8 3.4-2.6 3.4-5M4 4l16 16',
+    'sans-lactose': 'M9.5 3h5M10 3v3.5L7 10v11h10V10l-3-3.5V3M7 14h10M4 4l16 16',
+    'contamination-croisee': 'M4 7h13l-3-3M20 17H7l3 3',
+    'froid-et-hygiene': 'M10 13.6V5a2 2 0 1 1 4 0v8.6a4 4 0 1 1-4 0zM12 9v7',
+    'allergenes-et-affichage': 'M3 12 12 3h8v8l-9 9zM16 8h.01',
+    'votre-stand': 'M3 10l2-5h14l2 5M3 10h18M5 10v10h14V10M10 20v-5h4v5',
+    'bien-vendre': 'M17 6.5a7 7 0 1 0 0 11M5 10h9M5 14h9',
+    'degustation': 'M8 3v7a2 2 0 0 1-2 2v9M8 3c0 0 3 0 3 4s-3 5-3 5M16 3v18M16 3c2 0 3 2 3 5s-3 3-3 3',
+    'jour-j-et-apres': 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+    caisse: 'M3 7h18v12H3zM3 11h18M7 15h3', diable: 'M6 3v15h13M7 20.5a2 2 0 1 0 .01 0M17 20.5a2 2 0 1 0 .01 0M9 6h8v9H9z', nappe: 'M3 6h18l-2 14H5zM3 6l3 5h12l3-5', ardoise: 'M4 5h16v11H4zM8 20l2-4M16 20l-2-4M8 9h6M8 12h4',
+    pince: 'M6 3l6 11M18 3l-6 11M12 14v7M9 21h6', froid: 'M10 13.6V5a2 2 0 1 1 4 0v8.6a4 4 0 1 1-4 0zM12 9v7', rallonge: 'M7 4v5M11 4v5M5 9h8v3a4 4 0 0 1-8 0zM9 16v2a3 3 0 0 0 6 0v-6h4',
+    extincteur: 'M9 8h6v13H9zM12 8V5M12 5h4l2-2M10 5h2', poubelle: 'M5 7h14M9 7V4h6v3M7 7l1 14h8l1-14M10 11v6M14 11v6',
+    vehicule: 'M3 16V8h11v8M14 11h4l3 3v2h-7M6 19a2 2 0 1 0 0-.01M17 19a2 2 0 1 0 0-.01', colis: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9',
+    scotch: 'M12 12m-7 0a7 7 0 1 0 14 0 7 7 0 1 0-14 0M12 12m-2.5 0a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M19 12h3', feu: 'M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 2 3 4',
+    boisson: 'M7 3h10l-1.5 17h-7zM7.5 8h9', horloge: 'M12 12m-9 0a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 7v5l3 2', lieu: 'M12 21s-7-6-7-12a7 7 0 0 1 14 0c0 6-7 12-7 12zM12 9m-2.5 0a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0'
+  };
+  function picto(cle, taille) {
+    var sp = h('span', { class: 'picto', 'aria-hidden': 'true' });
+    sp.innerHTML = '<svg viewBox="0 0 24 24" width="' + (taille || 28) + '" height="' + (taille || 28) + '" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' + (PICTO[cle] || PICTO['bienvenue']) + '"/></svg>';
+    return sp;
+  }
+  function cleGuideLu() { return 'flore-guide-lu-' + etat.fiche.exposant.id; }
+  function guideLu() { try { return JSON.parse(localStorage.getItem(cleGuideLu()) || '[]'); } catch (e) { return []; } }
+  function minutes(t) { return Math.max(1, Math.round(String(t || '').length / 1100)) + ' min'; }
   function pageGuide() {
     var liste = guideSections();
     var m = window.FLORE_ROUTE.hash().match(/^#\/guide\/([a-z0-9-]+)/), voulue = m ? m[1] : null;
     var f = etat.fiche, ress = f.ressources || [];
     if (!liste.length) {
-      return h('div', { class: 'pile' }, entetePage('À lire', 'Guide exposant'),
-        carte(null, h('p', { class: 'discret', text: 'Le guide exposant sera disponible ici très prochainement.' })));
+      return h('div', { class: 'pile' }, heroFlore('Guide exposant', 'Le guide exposant sera disponible ici très prochainement.'));
     }
-    var sections = liste.map(function (g) {
-      var corps = h('div', { class: 'md' }); corps.innerHTML = window.FLORE_MD ? window.FLORE_MD.rendre(g.contenu || '') : '';
-      return h('details', { class: 'guide-section', id: 'guide-' + g.ancre, open: voulue ? g.ancre === voulue : liste.length === 1 },
-        h('summary', null, h('span', { text: g.titre })), corps);
-    });
-    if (voulue) setTimeout(function () { var el = document.getElementById('guide-' + voulue); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); }, 30);
+    var lus = guideLu();
+    var i = voulue ? liste.findIndex(function (g) { return g.ancre === voulue; }) : -1;
+    if (i >= 0) {
+      // Lecture d'une section : une page à la fois, avec la suivante au bout
+      var g = liste[i];
+      if (lus.indexOf(g.ancre) < 0) { lus.push(g.ancre); try { localStorage.setItem(cleGuideLu(), JSON.stringify(lus)); } catch (e) { /* rien */ } }
+      var corps = h('div', { class: 'md guide-md' }); corps.innerHTML = window.FLORE_MD ? window.FLORE_MD.rendre(g.contenu || '') : '';
+      var prec = liste[i - 1], suiv = liste[i + 1];
+      setTimeout(function () { window.scrollTo(0, 0); }, 0);
+      return h('div', { class: 'pile guide-lecture' },
+        h('a', { class: 'guide-retour', href: '#/guide', text: '← Toutes les fiches du guide' }),
+        h('header', { class: 'guide-entete' }, picto(g.ancre, 40),
+          h('div', null, h('span', { class: 'guide-num', text: 'Fiche ' + (i + 1) + ' sur ' + liste.length + ' · ' + minutes(g.contenu) }), h('h1', { text: g.titre }))),
+        h('article', { class: 'guide-article' }, corps),
+        h('nav', { class: 'guide-suite', 'aria-label': 'Fiches voisines' },
+          prec ? h('a', { class: 'guide-voisin', href: '#/guide/' + prec.ancre }, h('span', { text: '← Précédente' }), h('b', { text: prec.titre })) : h('span'),
+          suiv ? h('a', { class: 'guide-voisin suivante', href: '#/guide/' + suiv.ancre }, h('span', { text: 'Suivante →' }), h('b', { text: suiv.titre })) : h('a', { class: 'guide-voisin suivante', href: '#/regles' }, h('span', { text: 'Pour finir →' }), h('b', { text: 'Testez-vous : vos questions' }))));
+    }
+    var nbLus = liste.filter(function (g) { return lus.indexOf(g.ancre) >= 0; }).length;
     return h('div', { class: 'pile' },
-      entetePage('À lire', 'Guide exposant', 'La méthode FLORE pour construire votre offre et préparer votre stand sans prendre de risque. Touchez une section pour la déplier.'),
-      liste.length > 2 ? carte('Sommaire', h('ol', { class: 'guide-sommaire' }, liste.map(function (g) {
-        return h('li', null, h('a', { href: '#/guide/' + g.ancre, text: g.titre }));
-      }))) : null,
-      h('div', { class: 'guide-sections' }, sections),
+      heroFlore('Guide exposant', liste.length + ' fiches courtes pour préparer votre stand sans risque. ' + (nbLus ? nbLus + ' lue' + (nbLus > 1 ? 's' : '') + ' sur ' + liste.length + '.' : 'Commencez par celle qui vous parle.')),
+      h('div', { class: 'guide-tuiles' }, liste.map(function (g, k) {
+        var lu = lus.indexOf(g.ancre) >= 0;
+        return h('a', { class: 'guide-tuile' + (lu ? ' lue' : ''), href: '#/guide/' + g.ancre },
+          picto(g.ancre, 34),
+          h('b', { text: g.titre }),
+          h('span', { class: 'guide-meta', text: lu ? '✓ Lue' : 'Fiche ' + (k + 1) + ' · ' + minutes(g.contenu) }));
+      })),
       ress.length ? carte('Documents à télécharger', h('ul', { class: 'etapes' }, ress.map(function (r) {
         return h('li', null, h('a', { href: '#/guide', onclick: function (ev) {
           ev.preventDefault();
@@ -1154,6 +1197,7 @@
   }
 
 
+
   // ================================================================== Les règles FLORE (questions-réponses, assets/regles.js)
   function reglesPourMoi() {
     var esp = etat.fiche && etat.fiche.exposant.espace;
@@ -1161,40 +1205,65 @@
       return { id: t.id, titre: t.titre, questions: t.questions.filter(function (q) { return !q.esp || !esp || q.esp.indexOf(esp) >= 0; }) };
     }).filter(function (t) { return t.questions.length; });
   }
-  function cleRegles() { return 'flore-regles-lues-' + etat.fiche.exposant.id; }
-  function reglesLues() { try { return JSON.parse(localStorage.getItem(cleRegles()) || '[]'); } catch (e) { return []; } }
-  var VERDICT = { oui: 'Oui', non: 'Non', si: 'Oui, si', info: 'À noter' };
+  // Les règles en petit quiz : on répond Oui ou Non, puis la réponse et sa raison s'affichent.
+  // Rien n'est enregistré en base : les réponses restent sur l'appareil, et « Recommencer » efface tout.
+  function cleRegles() { return 'flore-regles-quiz-' + etat.fiche.exposant.id; }
+  function reglesReponses() { try { var o = JSON.parse(localStorage.getItem(cleRegles()) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
+  var VERDICT = { oui: 'Oui', non: 'Non', si: 'Oui, si…', info: 'À savoir' };
   function pageRegles() {
-    var themes = reglesPourMoi();
-    var toutes = [];
+    var themes = reglesPourMoi(), toutes = [];
     themes.forEach(function (t) { t.questions.forEach(function (q, i) { q.cle = t.id + '-' + i; toutes.push(q); }); });
-    var lues = reglesLues().filter(function (c) { return toutes.some(function (q) { return q.cle === c; }); });
-    var compteur = h('b', { class: 'regles-compte' });
-    var barre = h('span');
-    var majCompte = function () {
-      compteur.textContent = lues.length === toutes.length ? 'Vous avez tout lu, merci !' : lues.length + ' sur ' + toutes.length + ' lues';
-      barre.style.width = Math.round(100 * lues.length / Math.max(1, toutes.length)) + '%';
-    };
-    majCompte();
+    var rep = reglesReponses();
+    var horsQuiz = function (q) { return q.v === 'info' || q.confirmer; };
+    var juste = function (q, r) { return horsQuiz(q) || (r === 'oui' ? q.v !== 'non' : q.v === 'non'); };
+    var score = h('div', { class: 'quiz-score' });
+    function majScore() {
+      var vues = toutes.filter(function (q) { return rep[q.cle]; });
+      var bonnes = vues.filter(function (q) { return !horsQuiz(q) && juste(q, rep[q.cle]); }).length;
+      var aRepondre = vues.filter(function (q) { return !horsQuiz(q); }).length;
+      remplacer(score,
+        h('div', { class: 'quiz-chiffres' },
+          h('b', { text: vues.length === toutes.length ? 'Terminé, merci !' : vues.length + ' question' + (vues.length > 1 ? 's' : '') + ' sur ' + toutes.length }),
+          aRepondre ? h('span', { text: bonnes + ' bonne' + (bonnes > 1 ? 's' : '') + ' réponse' + (bonnes > 1 ? 's' : '') + ' sur ' + aRepondre }) : null),
+        h('div', { class: 'regles-barre', 'aria-hidden': 'true' }, h('span', { style: 'width:' + Math.round(100 * vues.length / Math.max(1, toutes.length)) + '%' })),
+        vues.length ? h('button', { type: 'button', class: 'lien-bouton', text: 'Recommencer', onclick: function () {
+          rep = {}; try { localStorage.removeItem(cleRegles()); } catch (e) { /* rien */ } afficher(true);
+        } }) : null);
+    }
+    function carteQuestion(q) {
+      var zone = h('div', { class: 'quiz-carte' });
+      function rendre() {
+        var r = rep[q.cle];
+        if (!r) {
+          return remplacer(zone, h('p', { class: 'quiz-q', text: q.q }),
+            q.confirmer ? h('p', { class: 'quiz-confirmer', text: 'En cours de confirmation avec Ainterexpo : nous vous répondrons ici.' }) : null,
+            h('div', { class: 'quiz-choix' }, horsQuiz(q)
+              ? h('button', { type: 'button', class: 'quiz-bouton', text: 'Voir la réponse', onclick: function () { choisir('vu'); } })
+              : [h('button', { type: 'button', class: 'quiz-bouton', text: 'Oui', onclick: function () { choisir('oui'); } }),
+                 h('button', { type: 'button', class: 'quiz-bouton', text: 'Non', onclick: function () { choisir('non'); } })]));
+        }
+        var ok = juste(q, r);
+        zone.classList.add('repondue');
+        remplacer(zone, h('p', { class: 'quiz-q', text: q.q }),
+          h('div', { class: 'quiz-reponse quiz-' + (q.confirmer ? 'confirmer' : q.v) },
+            h('div', { class: 'quiz-tete' },
+              h('span', { class: 'quiz-verdict', text: q.confirmer ? 'À confirmer' : VERDICT[q.v] }),
+              horsQuiz(q) ? null : h('span', { class: 'quiz-bilan ' + (ok ? 'bien' : 'rate'), text: ok ? '✓ Bien vu' : 'Pas tout à fait' })),
+            q.confirmer ? h('p', { class: 'quiz-confirmer', text: 'En cours de confirmation avec Ainterexpo : nous vous répondrons ici. Ce que nous savons aujourd\'hui :' }) : null,
+            h('p', { text: q.r }),
+            q.guide ? lienGuide(q.guide, 'En savoir plus dans le guide') : null));
+      }
+      function choisir(x) {
+        rep[q.cle] = x; try { localStorage.setItem(cleRegles(), JSON.stringify(rep)); } catch (e) { /* rien */ }
+        rendre(); majScore();
+      }
+      rendre();
+      return zone;
+    }
     var filtre = 'tout';
     var blocs = themes.map(function (t) {
       return h('section', { class: 'regles-theme', 'data-theme': t.id, 'aria-labelledby': 'rt-' + t.id },
-        h('h2', { id: 'rt-' + t.id, text: t.titre }),
-        t.questions.map(function (q) {
-          var d = h('details', { class: 'regle' + (lues.indexOf(q.cle) >= 0 ? ' lue' : '') },
-            h('summary', null,
-              h('span', { class: 'regle-verdict regle-' + q.v, 'aria-hidden': 'true' }, h('span', { class: 'regle-point', text: '?' }), h('span', { class: 'regle-mot', text: VERDICT[q.v] })),
-              h('span', { class: 'regle-q', text: q.q })),
-            h('div', { class: 'regle-r' },
-              h('p', { text: q.r }),
-              q.guide ? lienGuide(q.guide, 'En savoir plus dans le guide') : null));
-          d.addEventListener('toggle', function () {
-            if (!d.open || lues.indexOf(q.cle) >= 0) return;
-            lues.push(q.cle); d.classList.add('lue'); majCompte();
-            try { localStorage.setItem(cleRegles(), JSON.stringify(lues)); } catch (e) { /* rien */ }
-          });
-          return d;
-        }));
+        h('h2', { id: 'rt-' + t.id, text: t.titre }), t.questions.map(carteQuestion));
     });
     var puces = h('div', { class: 'regles-filtres', role: 'group', 'aria-label': 'Thèmes' },
       [{ id: 'tout', titre: 'Tout' }].concat(themes).map(function (t) {
@@ -1202,17 +1271,17 @@
         b.addEventListener('click', function () {
           filtre = t.id;
           puces.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
-          blocs.forEach(function (s) { s.hidden = filtre !== 'tout' && s.getAttribute('data-theme') !== filtre; });
+          blocs.forEach(function (sct) { sct.hidden = filtre !== 'tout' && sct.getAttribute('data-theme') !== filtre; });
         });
         return b;
       }));
+    majScore();
     return h('div', { class: 'pile regles' },
-      entetePage('À savoir', 'Les règles FLORE', 'Ce que FLORE attend de chaque exposant, en questions courtes. Touchez une question pour découvrir la réponse.'),
-      h('div', { class: 'regles-avance' }, compteur, h('div', { class: 'regles-barre', 'aria-hidden': 'true' }, barre)),
-      puces,
-      blocs,
-      carte(null, h('p', null, 'Une question qui n\'est pas ici ? ', h('a', { href: '#/demandes', text: 'Écrivez-nous dans Mes messages' }), '.')));
+      heroFlore('Vos questions', 'Les questions que se posent les exposants, avec nos réponses. Testez-vous : répondez Oui ou Non, la réponse et sa raison s\'affichent. Nous l\'enrichissons au fil de vos questions.'),
+      score, puces, blocs,
+      h('p', { class: 'aide-accueil' }, 'Une question qui n\'est pas ici ? ', h('a', { href: '#/demandes', text: 'Écrivez-nous' })));
   }
+
 
   // ================================================================== Engagements (avec les documents à signer)
   // Une seule façon de s'engager sur chaque point : la CGV signée remplace la case des CGV,
@@ -3068,22 +3137,77 @@
     );
   }
 
+  // Infos pratiques : le jour J en ligne de temps, la liste du coffre à cocher, les interdits en tuiles
+  function cleCoffre() { return 'flore-coffre-' + etat.fiche.exposant.id; }
   function pageInfos() {
-    var p = etat.fiche.parametres;
-    var textes = (etat.fiche.contenus || []).map(function (c) {
+    var f = etat.fiche, p = f.parametres, e = f.exposant;
+    var cuisine = CUISINE.indexOf(e.espace) >= 0;
+    var rep = reponses(f), cuit = cuisine || ['journee', 'midi_soir', 'ponctuel'].indexOf(rep.cuisson) >= 0;
+    var frais = (f.produits || []).some(function (x) { return x.conservation === 'frais' || x.conservation === 'surgele'; });
+    var JOUR = [
+      ['Vendredi 16 avril', '14h – 18h', 'Installation, au choix', 'Vous montez votre stand la veille, au calme.'],
+      ['Samedi 17 avril', 'dès 7h', 'Installation, au choix', 'Ou le matin même : tout doit être prêt à 9h.'],
+      ['Samedi', '9h – 11h', 'FLORE passe sur chaque stand', 'Produits, étiquettes, matériel : on vérifie ensemble, puis vous recevez le feu vert.'],
+      ['Samedi', '11h', 'Ouverture au public', 'C\'est parti jusqu\'au soir.'],
+      ['Samedi', '22h', 'Fermeture', 'Démontage à partir de 22h, pas avant. L\'heure de fin du démontage est en cours de confirmation avec Ainterexpo.']
+    ];
+    var COFFRE = [
+      ['diable', 'Diable ou chariot', 'Vous déchargez en autonomie : pas de prêt de matériel ni de porteurs. Des coordinateurs FLORE vous orientent.'],
+      ['caisse', 'Fond de caisse et terminal de carte', 'Pas de monnaie sur place.'],
+      ['ardoise', 'Une ardoise par produit', 'Le nom et le prix. Les allergènes, FLORE s\'en charge.'],
+      ['pince', 'Pinces et cloches', 'Une pince par produit, le déballé sous cloche.'],
+      ['nappe', 'Nappe unie jusqu\'au sol', 'Classée M1, avec la preuve.'],
+      frais ? ['froid', 'Frigo ou glacière, et un thermomètre', '4 °C maximum pour le frais.'] : null,
+      ['rallonge', 'Rallonges aux normes', 'Marquage CE, câble déroulé.'],
+      cuit ? ['extincteur', 'Votre extincteur', 'Poudre ABC 6 kg ou CO2 2 kg, classe F avec une friteuse.'] : null,
+      ['poubelle', 'Sacs pour trier vos déchets', 'Vous repartez avec un stand propre.']
+    ].filter(Boolean);
+    var INTERDITS = [
+      ['vehicule', 'Pas de véhicule dans le hall'], ['colis', 'Pas de colis livrés sur place'], ['scotch', 'Ni scotch ni perçage'],
+      ['feu', 'Ni barbecue ni feu de bois'], ['boisson', 'Pas de vente de boissons'], ['horloge', 'Pas de départ avant 22h']
+    ];
+    var coche = {}; try { coche = JSON.parse(localStorage.getItem(cleCoffre()) || '{}') || {}; } catch (er) { coche = {}; }
+    var compteCoffre = h('span', { class: 'coffre-compte' });
+    var majCoffre = function () { var n = COFFRE.filter(function (c) { return coche[c[0]]; }).length; compteCoffre.textContent = n === COFFRE.length ? '✓ Tout est prêt' : n + ' sur ' + COFFRE.length; };
+    majCoffre();
+    var maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Ainterexpo, Bourg-en-Bresse');
+    var textes = (f.contenus || []).map(function (c) {
       var corps = h('div', { class: 'md' }); corps.innerHTML = window.FLORE_MD ? window.FLORE_MD.rendre(c.texte) : '';
-      var bloc = carte(c.titre, corps); bloc.id = 'texte-' + c.cle; return bloc;
+      var d = h('details', { class: 'repli', id: 'texte-' + c.cle }, h('summary', { text: c.titre }), corps); return d;
     });
-    return h('div', { class: 'pile' },
-      entetePage('FLORE 2027', 'Infos pratiques'),
-      p.texte_infos_pratiques ? carte('Horaires et installation', h('p', { class: 'texte-libre', text: p.texte_infos_pratiques })) : null,
-      textes,
-      carte('Les règles de vente', h('ol', { class: 'regles' }, REGLES.map(function (r) { return h('li', { text: r }); }))),
-      p.cgv_url ? carte('Conditions générales de vente', h('p', null, h('a', { href: p.cgv_url, target: '_blank', rel: 'noopener', text: 'Lire les conditions générales de vente exposant' })))
-        : texteCgv() ? null : carte('Conditions générales de vente', h('p', { class: 'discret', text: 'Les conditions générales de vente exposant seront disponibles ici prochainement.' })),
-      carte('Nous contacter', h('p', null, 'Écrivez-nous à ', h('a', { href: 'mailto:' + C.contact, text: C.contact }), ', ou passez par ', h('a', { href: '#/demandes', text: 'Mes messages' }), '.'))
-    );
+    return h('div', { class: 'pile infos' },
+      heroFlore('Infos pratiques', 'Samedi 17 avril 2027, Ainterexpo, Bourg-en-Bresse.'),
+      h('div', { class: 'infos-lieu' }, picto('lieu', 30),
+        h('div', null, h('b', { text: 'Ainterexpo, Bourg-en-Bresse' }), h('span', { class: 'discret', text: 'Le plan du parking et des zones de déchargement arrive dans votre espace avant le festival.' })),
+        h('a', { class: 'bouton bouton-secondaire', href: maps, target: '_blank', rel: 'noopener', text: 'Itinéraire' })),
+      h('section', { class: 'pile', 'aria-labelledby': 'i-jour' }, h('h2', { id: 'i-jour', class: 'infos-titre', text: 'Votre journée' }),
+        h('ol', { class: 'situation' }, JOUR.map(function (x, k) {
+          return h('li', { class: 'situation-etape ' + (k === 3 ? 'situation-cours' : 'situation-avenir') },
+            h('span', { class: 'situation-rond', 'aria-hidden': 'true', text: '' }),
+            h('div', { class: 'situation-corps' },
+              h('div', { class: 'situation-tete' }, h('h2', { text: x[2] }), h('span', { class: 'situation-etat', text: x[0] + ' · ' + x[1] })),
+              h('p', { text: x[3] })));
+        }))),
+      h('section', { class: 'pile', 'aria-labelledby': 'i-coffre' },
+        h('div', { class: 'infos-titre-ligne' }, h('h2', { id: 'i-coffre', class: 'infos-titre', text: 'Dans votre coffre' }), compteCoffre),
+        h('p', { class: 'discret', text: 'Cochez au fur et à mesure : la liste reste sur cet appareil.' }),
+        h('div', { class: 'coffre' }, COFFRE.map(function (c) {
+          var cb = h('input', { type: 'checkbox', checked: !!coche[c[0]] });
+          var lab = h('label', { class: 'coffre-item' + (coche[c[0]] ? ' fait' : '') }, cb, picto(c[0], 30), h('span', null, h('b', { text: c[1] }), h('small', { text: c[2] })));
+          cb.addEventListener('change', function () {
+            coche[c[0]] = cb.checked; lab.classList.toggle('fait', cb.checked); majCoffre();
+            try { localStorage.setItem(cleCoffre(), JSON.stringify(coche)); } catch (er) { /* rien */ }
+          });
+          return lab;
+        }))),
+      h('section', { class: 'pile', 'aria-labelledby': 'i-non' }, h('h2', { id: 'i-non', class: 'infos-titre', text: 'Ce qui n\'est pas possible' }),
+        h('div', { class: 'interdits' }, INTERDITS.map(function (x) { return h('div', { class: 'interdit' }, picto(x[0], 30), h('b', { text: x[1] })); })),
+        h('p', { class: 'discret' }, 'Pourquoi ? Tout est expliqué dans ', h('a', { href: '#/regles', text: 'Vos questions' }), '.')),
+      textes.length || p.cgv_url ? h('section', { class: 'pile', 'aria-labelledby': 'i-docs' }, h('h2', { id: 'i-docs', class: 'infos-titre', text: 'Documents' }),
+        p.cgv_url ? h('a', { href: p.cgv_url, target: '_blank', rel: 'noopener', text: 'Conditions générales de vente exposant' }) : null, textes) : null,
+      h('p', { class: 'aide-accueil' }, 'Une question pratique ? ', h('a', { href: '#/demandes', text: 'Écrivez-nous' })));
   }
+
 
   var RENDUS = {
     accueil: pageAccueil, parcours: pageParcours, stand: pageStand, coordonnees: pageCoordonnees, communication: pageCommunication,

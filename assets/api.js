@@ -285,11 +285,11 @@
 
     // Guide exposant : trois sections fictives (?sansguide : aucune section publiée)
     var guide = /[?&]sansguide\b/.test(location.search) ? [] : [
-      { id: 'g1', ancre: 'stand', ordre: 1, titre: 'Préparer votre stand (exemple)', espaces: null, maj_le: '2026-12-10T09:00:00Z',
-        contenu: 'Texte d\'exemple du mode démonstration.\n\n- Le vrai guide de FLORE s\'affichera ici, section par section.\n- Chaque section se déplie, et les autres rubriques y renvoient par un lien.' },
-      { id: 'g2', ancre: 'produits', ordre: 2, titre: 'Construire votre offre sans risque (exemple)', espaces: null, maj_le: '2026-12-10T09:00:00Z',
-        contenu: '## En bref\n\nTexte d\'exemple : une offre courte, des étiquettes vérifiées, du matériel dédié.\n\n> Le contenu réel est rédigé par FLORE.' },
-      { id: 'g3', ancre: 'degustation', ordre: 3, titre: 'La dégustation (exemple)', espaces: null, maj_le: '2026-12-10T09:00:00Z',
+      { id: 'g1', ancre: 'sans-gluten', ordre: 1, titre: 'Sans gluten en pratique', espaces: null, maj_le: '2026-12-10T09:00:00Z',
+        contenu: 'Texte d\'exemple du mode démonstration : le vrai guide est rédigé par FLORE.\n\n### Ce qui compte\n- Une **trace invisible** suffit à rendre malade une personne cœliaque.\n- Chaque ingrédient se vérifie sur son étiquette.\n\n> Dans le doute, on ne sert pas.' },
+      { id: 'g2', ancre: 'contamination-croisee', ordre: 2, titre: 'Contamination croisée : la méthode', espaces: null, maj_le: '2026-12-10T09:00:00Z',
+        contenu: 'Texte d\'exemple du mode démonstration.\n\n### Sur le stand\n- Une pince par produit.\n- Le déballé sous cloche.' },
+      { id: 'g3', ancre: 'votre-stand', ordre: 3, titre: 'Votre stand', espaces: null, maj_le: '2026-12-10T09:00:00Z',
         contenu: 'Texte d\'exemple du mode démonstration : la section réelle est rédigée par FLORE.' }
     ];
 
