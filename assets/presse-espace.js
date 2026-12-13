@@ -98,6 +98,8 @@
     if (v) { vue = v.getAttribute('data-vue'); rendre(D); var o = app.querySelector('.vip-onglets'); if (o) window.scrollTo({ top: o.getBoundingClientRect().top + window.scrollY - 12, behavior: 'smooth' }); }
   });
   app.addEventListener('submit', async function (ev) {
+    // Les écrans de connexion et de demande d'accès ont leurs propres formulaires (vip-commun.js, demande-acces.js) : on n'y touche pas
+    if (ev.target.closest('.vip-cx')) return;
     var f = ev.target; ev.preventDefault();
     var b = f.querySelector('button[type=submit]'), m = f.parentNode.querySelector('.vip-msg') || f.querySelector('.vip-msg');
     b.disabled = true;

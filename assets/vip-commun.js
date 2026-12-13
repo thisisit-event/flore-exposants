@@ -15,13 +15,15 @@
   function aujourdhui() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function jMoins() { return Math.max(0, Math.ceil((new Date('2027-04-17T11:00:00+02:00') - new Date()) / 864e5)); }
   function nombre(n) { return new Intl.NumberFormat('fr-FR').format(Number(n || 0)); }
+  // Le Club et l'espace équipe tutoient, les autres vouvoient : tout le parcours garde le même registre (13/12/2026)
+  function T(vous, tu) { return opts && opts.tu ? tu : vous; }
   function erreurTexte(e) {
     var m = (e && (e.message || e.msg)) || '';
-    if (/fetch|network|load failed/i.test(m)) return 'Connexion impossible. Vérifiez votre réseau et réessayez.';
-    if (/expired|invalid/i.test(m) && /token|otp|code/i.test(m)) return 'Ce code n\'est pas valable ou a expiré. Demandez-en un nouveau.';
-    if (/rate|seconds/i.test(m)) return 'Patientez une minute avant de demander un nouveau code.';
-    if (/not allowed|reconnue|403|hook/i.test(m)) return 'Cette adresse n\'est pas reconnue. Écrivez-nous à contact@flore-festival.fr.';
-    return m || 'Une erreur est survenue. Réessayez.';
+    if (/fetch|network|load failed/i.test(m)) return T('Connexion impossible. Vérifiez votre réseau et réessayez.', 'Connexion impossible. Vérifie ton réseau et réessaie.');
+    if (/expired|invalid/i.test(m) && /token|otp|code/i.test(m)) return T('Ce code n\'est pas valable ou a expiré. Demandez-en un nouveau.', 'Ce code n\'est pas valable ou a expiré. Demandes-en un nouveau.');
+    if (/rate|seconds/i.test(m)) return T('Patientez une minute avant de demander un nouveau code.', 'Patiente une minute avant de demander un nouveau code.');
+    if (/not allowed|reconnue|403|hook/i.test(m)) return T('Cette adresse n\'est pas reconnue. Écrivez-nous à contact@flore-festival.fr.', 'Cette adresse n\'est pas reconnue. Écris-nous à contact@flore-festival.fr.');
+    return m || T('Une erreur est survenue. Réessayez.', 'Une erreur est survenue. Réessaie.');
   }
   function anneau(fait, total) {
     var r = 30, c = 2 * Math.PI * r, p = total ? fait / total : 0;
@@ -53,28 +55,30 @@
       '<p>' + esc(opts.texteConnexion || 'Saisissez l\'adresse e-mail communiquée à FLORE. Vous recevrez un code de connexion à 6 chiffres.') + '</p>' +
       '<form id="vip-f-email" class="vip-form"><label>Adresse e-mail<input type="email" name="email" autocomplete="email" required value="' + esc(email) + '"></label>' +
       '<button class="vip-btn" type="submit">Recevoir mon code</button><p class="vip-msg' + (msg ? ' err' : '') + '" role="status">' + esc(msg || '') + '</p></form>' +
-      (ESPACE_DEMANDE && window.FLORE_DEMANDE ? '<p class="da-entre">Pas encore d\'accès ? <button type="button" class="da-lien" id="vip-demander">Demander l\'accès</button></p>' : '') + '</div></div>';
+      (ESPACE_DEMANDE && window.FLORE_DEMANDE ? '<p class="da-entre">' + T('Pas encore d\'accès ?', 'Pas encore d\'accès ?') + ' <button type="button" class="da-lien" id="vip-demander">Demander l\'accès</button></p>'
+        : opts.candidature ? '<p class="da-entre">' + esc(opts.candidature.texte) + ' <a class="da-lien" href="' + esc(opts.candidature.lien) + '">' + esc(opts.candidature.bouton) + '</a></p>' : '') + '</div></div>';
     document.getElementById('vip-f-email').addEventListener('submit', async function (ev) {
       ev.preventDefault(); var b = this.querySelector('button'), m = this.querySelector('.vip-msg');
       email = this.email.value.trim().toLowerCase(); b.disabled = true; m.className = 'vip-msg'; m.textContent = 'Envoi du code…';
       try { if (!DEMO) { var r = await client.auth.signInWithOtp({ email: email, options: { shouldCreateUser: true } }); if (r.error) throw r.error; } ecranCode(); }
       catch (e) {
         b.disabled = false; m.className = 'vip-msg err'; m.textContent = erreurTexte(e);
-        if (ESPACE_DEMANDE && window.FLORE_DEMANDE && /reconnue/.test(m.textContent)) m.textContent = 'Cette adresse n\'a pas encore d\'accès. Demandez-le ci-dessous.';
+        if (ESPACE_DEMANDE && window.FLORE_DEMANDE && /reconnue/.test(m.textContent)) { ecranDemande(T('Cette adresse n\'a pas encore d\'accès : demandez-le ici, FLORE vous envoie votre code après validation.', 'Cette adresse n\'a pas encore d\'accès : demande-le ici, FLORE t\'envoie ton code après validation.')); return; }
+        if (opts.candidature && /reconnue/.test(m.textContent)) m.textContent = T('Cette adresse n\'est pas reconnue : utilisez celle de votre candidature.', 'Cette adresse n\'est pas reconnue : utilise celle de ta candidature.');
       }
     });
     var dmd = document.getElementById('vip-demander');
     if (dmd) dmd.addEventListener('click', function () { ecranDemande(); });
   }
   // Pas encore d'accès : la demande part dans le Dashboard, le code arrive après validation (assets/demande-acces.js)
-  function ecranDemande() {
+  function ecranDemande(note) {
     var v = document.querySelector('#vip-f-email [name="email"]'); if (v) email = v.value.trim().toLowerCase();
     app.innerHTML = '<div class="vip-cx"><div class="vip-cx-carte"><span class="vip-sur">' + esc(opts.titre) + '</span><div id="vip-demande"></div></div></div>';
-    window.FLORE_DEMANDE.monter(document.getElementById('vip-demande'), { espace: ESPACE_DEMANDE, email: email, bouton: 'vip-btn', retour: function () { ecranEmail(); } });
+    window.FLORE_DEMANDE.monter(document.getElementById('vip-demande'), { espace: ESPACE_DEMANDE, email: email, bouton: 'vip-btn', tu: !!opts.tu, note: typeof note === 'string' ? note : '', retour: function () { ecranEmail(); } });
   }
   function ecranCode() {
-    app.innerHTML = '<div class="vip-cx"><div class="vip-cx-carte"><span class="vip-sur">' + esc(opts.titre) + '</span><h1>Votre code</h1>' +
-      '<p>Un code à 6 chiffres vient d\'être envoyé à <b>' + esc(email) + '</b>. Pensez aux indésirables.</p>' +
+    app.innerHTML = '<div class="vip-cx"><div class="vip-cx-carte"><span class="vip-sur">' + esc(opts.titre) + '</span><h1>' + T('Votre code', 'Ton code') + '</h1>' +
+      '<p>Un code à 6 chiffres vient d\'être envoyé à <b>' + esc(email) + '</b>. ' + T('Pensez aux indésirables.', 'Pense à regarder tes indésirables.') + '</p>' +
       '<form id="vip-f-code" class="vip-form"><label>Code reçu<input name="code" class="vip-code-saisie" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>' +
       '<button class="vip-btn" type="submit">Me connecter</button><p class="vip-msg" role="status"></p><button type="button" class="vip-lien" id="vip-autre">Changer d\'adresse</button></form></div></div>';
     var f = document.getElementById('vip-f-code'); f.code.focus();

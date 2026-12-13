@@ -290,6 +290,8 @@
   });
   app.addEventListener('change', function (ev) { if (ev.target.id === 'mb-photo') envoyerPhoto(ev.target.files && ev.target.files[0]); });
   app.addEventListener('submit', async function (ev) {
+    // Les écrans de connexion et de demande d'accès ont leurs propres formulaires (vip-commun.js, demande-acces.js) : on n'y touche pas
+    if (ev.target.closest('.vip-cx')) return;
     var f = ev.target; ev.preventDefault();
     var b = f.querySelector('button[type=submit]'), m = f.querySelector('.vip-msg[role=status]') || f.parentNode.querySelector('.vip-msg');
     var ok = function (t) { var n = app.querySelector('#' + f.id + ' .vip-msg[role=status]'); if (n) { n.className = 'vip-msg ok'; n.textContent = t; } };
@@ -314,7 +316,7 @@
     } catch (e) { b.disabled = false; if (m) { m.className = 'vip-msg err'; m.textContent = V.erreurTexte(e); } }
   });
 
-  V.demarrer({ session: 'flore-benevole-session', titre: 'Espace équipe', accroche: 'Ton espace FLORE', lire: 'benevole_espace_lire', rendre: rendre, demo: demo,
+  V.demarrer({ session: 'flore-benevole-session', titre: 'Espace équipe', accroche: 'Ton espace FLORE', lire: 'benevole_espace_lire', rendre: rendre, demo: demo, tu: true,
     texteConnexion: 'Entre l\'adresse e-mail que tu as donnée à FLORE (une fois accepté dans l\'équipe) : tu recevras un code de connexion à 6 chiffres.',
     texteFerme: 'Ton adresse est bien connectée, mais ton espace n\'est pas encore ouvert.' });
 })();

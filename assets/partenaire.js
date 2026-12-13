@@ -162,6 +162,8 @@
     if (r) { if (!confirm('Retirer cet invité de la liste ?')) return; r.disabled = true; try { await V.rpc('partenaire_invite_retirer', { p_id: r.getAttribute('data-retirer') }); await V.recharger(); } catch (e) { alert(V.erreurTexte(e)); r.disabled = false; } }
   });
   app.addEventListener('submit', async function (ev) {
+    // Les écrans de connexion et de demande d'accès ont leurs propres formulaires (vip-commun.js, demande-acces.js) : on n'y touche pas
+    if (ev.target.closest('.vip-cx')) return;
     var f = ev.target; ev.preventDefault();
     var b = f.querySelector('button[type=submit]'), m = f.querySelector('.vip-msg') || f.parentNode.querySelector('.vip-msg');
     b.disabled = true; if (m) { m.className = 'vip-msg'; m.textContent = ''; }

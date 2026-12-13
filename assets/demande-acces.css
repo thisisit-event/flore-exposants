@@ -12,3 +12,4 @@
 .da-ouvrir { display: block; margin: 14px auto 0; }
 .da-entre { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid rgba(20, 24, 29, .14); font-size: 14px; text-align: center; }
 @media (max-width: 480px) { .da-2 { grid-template-columns: 1fr; } }
+.da-note { margin: 0 0 4px; padding: 10px 12px; border-left: 3px solid #D9ED4D; border-radius: 6px; background: rgba(217, 237, 77, .14); font-size: 14px; line-height: 1.45; font-weight: 600; }
