@@ -68,7 +68,7 @@
     if (etat.apercu || etat.fiche.fiche_figee || etat.fiche.verrouille) return true;
     return !!etat.fiche.options_figees && pageCourante() === 'stand';
   };
-  var QG = 'https://admin.flore-festival.fr/#/exposants';
+  var QG = 'https://admin.flore-festival.fr/exposants';
   function enreg(section, donnees) { return etat.equipe ? api.enregistrerPour(APERCU, section, donnees) : api.enregistrer(section, donnees); }
   async function rechargerApercu() { var f = await api.lireApercu(APERCU); if (f) { etat.fiche = f; afficher(true); } }
   var NBSP = ' ';
