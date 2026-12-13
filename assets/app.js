@@ -1583,60 +1583,102 @@
     b.addEventListener('click', function () { if (api.demo) toast('Mode démonstration : la facture PDF s\'ouvrirait ici.'); else voirFichier(x.facture_chemin); });
     return b;
   }
-  function lignesFacture(x) {
-    if (!x.lignes || !x.lignes.length) return null;
-    return h('ul', { class: 'paie-lignes' }, x.lignes.map(function (l) {
-      return h('li', null, h('span', { text: (l.quantite > 1 ? l.quantite + ' × ' : '') + (l.libelle || '') }), h('b', { text: prix(Number(l.prix_ht || 0) * (Number(l.quantite) || 1)) + ' HT' }));
-    }));
+  // Facture présentée comme un document (portail de facturation) : en-tête, lignes, totaux, paiement
+  var TVA_DEF = function (p) { return Number(p.tva === null || p.tva === undefined ? 0.2 : p.tva); };
+  function lignesPrevues(f, objet) {
+    var p = f.parametres, e = f.exposant || {};
+    if (objet === 'emplacement') return [{ libelle: 'Emplacement exposant 3 × 2 m' + (e.numero_emplacement ? ', n° ' + e.numero_emplacement : '') + ', FLORE Festival, samedi 17 avril 2027, Ainterexpo', detail: 'Comprend votre communication : fiche sur le site, publication collaborative, QR code', quantite: 1, prix_ht: Number(p.prix_ticket_ht || 99) }];
+    var cat = f.catalogue || [];
+    return (f.options || []).filter(function (o) { return o.quantite > 0; }).map(function (o) {
+      var c = cat.find(function (z) { return z.code === o.code; }) || {};
+      return { libelle: c.libelle || o.code, quantite: o.quantite, prix_ht: Number(o.prix_ht !== undefined && o.prix_ht !== null ? o.prix_ht : c.prix_ht || 0) };
+    });
   }
-  function blocPaiement(f, objet) {
-    var p = f.parametres, x = paiementDe(f, objet), emp = objet === 'emplacement';
-    var d1 = jourLong(p.date_paiement_emplacement || '2027-01-01', true), d2 = jourLong(p.date_options_figees || '2027-03-15', true);
-    var titre = emp ? 'Votre emplacement' : 'Vos options';
-    var etatP = !x || x.statut === 'autorise' ? 'avenir' : x.statut === 'a_regler' ? 'cours' : 'ok';
-    var tete = h('div', { class: 'paie-tete' },
-      h('span', { class: 'paie-num', 'aria-hidden': 'true', text: emp ? '1' : '2' }),
-      h('div', null, h('b', { text: titre }), h('span', { class: 'discret', text: emp ? 'Confirme votre place et lance votre communication' : 'Électricité, eau, froid, mobilier' })),
-      x && x.statut === 'paye' ? pastille('ok', 'Payé') : x && x.statut === 'rembourse' ? pastille('neutre', 'Remboursé') : x && x.statut === 'a_regler' ? pastille('alerte', 'À régler') : pastille('neutre', 'À venir'));
-    var corps = [];
-    if (!x || x.statut === 'autorise') {
-      if (emp) corps.push(h('p', { text: x ? 'Votre facture est en préparation : elle arrivera ici, avec le bouton pour payer.' : prix(p.prix_ticket_ht || 99) + ' HT (' + euros(Math.round((p.prix_ticket_ht || 99) * (1 + Number(p.tva === null || p.tva === undefined ? 0.2 : p.tva)) * 100) / 100) + ' TTC). Le paiement ouvre le ' + d1 + ' : votre facture arrivera ici, avec le bouton pour payer.' }));
-      else {
-        var opts = (f.options || []).filter(function (o) { return o.quantite > 0; });
-        var tot = opts.reduce(function (s, o) { return s + (Number(o.prix_ht) || 0) * o.quantite; }, 0);
-        corps.push(h('p', { text: x ? 'Votre facture d\'options est en préparation : elle arrivera ici, avec le bouton pour payer.'
-          : opts.length ? 'Votre panier : ' + pluriel(opts.length, 'option') + (tot ? ', ' + prix(tot) + ' HT' : '') + '. Vous pouvez le modifier jusqu\'au ' + d2 + ' ; la facture arrive ici juste après.'
-          : 'Aucune option pour l\'instant. Vous pouvez en ajouter jusqu\'au ' + d2 + ' ; si vous en prenez, la facture arrivera ici juste après.' }));
-        if (!x && !f.options_figees) corps.push(h('a', { class: 'bouton bouton-secondaire', href: '#/stand', text: opts.length ? 'Voir mon panier' : 'Voir les options' }));
-      }
-    } else if (x.statut === 'a_regler') {
-      var expire = x.lien_expire_le && x.lien_expire_le < lesDates(f).auj;
-      corps.push(h('div', { class: 'paie-montant' }, h('b', { text: euros(montantTTC(x)) }), h('span', { class: 'discret', text: ' TTC · ' + prix(x.montant_ht) + ' HT' })));
-      corps.push(lignesFacture(x));
-      if (x.lien_paiement && !expire) corps.push(h('div', { class: 'pile', style: 'gap:6px' },
-        payerLien(x, emp ? 'Payer mon emplacement' : 'Payer mes options'),
-        h('span', { class: 'discret', text: 'Carte bancaire, Apple Pay ou Google Pay · paiement sécurisé, sur la page de Pennylane' })));
-      else if (expire) corps.push(h('p', { class: 'message message-alerte', text: 'Le lien de paiement a expiré. Écrivez-nous dans Mes messages : nous vous en envoyons un nouveau. Le virement reste possible.' }));
-      corps.push(boutonFacture(x));
-      corps.push(h('details', { class: 'repli' }, h('summary', { text: 'Vous préférez le virement ?' }),
-        h('p', { text: 'Les coordonnées bancaires sont sur votre facture. Indiquez son numéro' + (x.facture_numero ? ' (' + x.facture_numero + ')' : '') + ' en référence du virement.' + (emp ? ' Votre place est confirmée dès réception.' : '') })));
-    } else if (x.statut === 'paye') {
-      corps.push(h('p', { text: 'Payé le ' + dateLongue(x.paye_le) + (x.moyen === 'carte' ? ' par carte' : x.moyen === 'virement' ? ' par virement' : '') + ' : ' + euros(montantTTC(x)) + ' TTC.' + (emp ? ' Votre place est confirmée.' : ' Vos options sont commandées.') }));
-      corps.push(lignesFacture(x));
-      corps.push(boutonFacture(x));
-    } else if (x.statut === 'rembourse') {
-      corps.push(h('p', { text: 'Remboursé' + (x.rembourse_le ? ' le ' + dateLongue(x.rembourse_le) : '') + ', par le moyen de paiement utilisé.' }));
-      corps.push(boutonFacture(x));
-    }
-    return h('section', { class: 'carte paie paie-' + etatP }, tete, h('div', { class: 'pile', style: 'gap:10px' }, corps));
+  var totalLignes = function (L) { return Math.round(L.reduce(function (s, l) { return s + (Number(l.prix_ht) || 0) * (Number(l.quantite) || 1); }, 0) * 100) / 100; };
+  var ICO_CADENAS = 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3';
+  function ico(d, cls) { var s = svg('svg', { viewBox: '0 0 24 24', class: cls || 'fac-ico', 'aria-hidden': 'true' }); s.appendChild(svg('path', { d: d })); return s; }
+  function facture(f, objet) {
+    var p = f.parametres, x = paiementDe(f, objet), emp = objet === 'emplacement', e = f.exposant || {};
+    var tva = x ? Number(x.tva === null || x.tva === undefined ? 0.2 : x.tva) : TVA_DEF(p);
+    var L = x && x.lignes && x.lignes.length ? x.lignes : lignesPrevues(f, objet);
+    var ht = x ? Number(x.montant_ht) : totalLignes(L), ttc = Math.round(ht * (1 + tva) * 100) / 100;
+    var st = !x || x.statut === 'autorise' ? 'avenir' : x.statut === 'a_regler' ? 'cours' : x.statut === 'paye' ? 'ok' : 'rembourse';
+    var expire = x && x.statut === 'a_regler' && x.lien_expire_le && x.lien_expire_le < lesDates(f).auj;
+    var dOuv = emp ? jourLong(p.date_paiement_emplacement || '2027-01-01', true) : jourLong(p.date_options_figees || '2027-03-15', true);
+    var badge = { avenir: pastille('neutre', x ? 'En préparation' : 'À venir'), cours: pastille('alerte', expire ? 'Lien expiré' : 'À payer'), ok: pastille('ok', 'Payée'), rembourse: pastille('neutre', 'Remboursée') }[st];
+
+    // En-tête : objet, numéro, statut
+    var tete = h('header', { class: 'fac-tete' },
+      h('div', { class: 'fac-titre' },
+        h('span', { class: 'fac-objet', text: emp ? '1 · Emplacement' : '2 · Options' }),
+        h('b', { text: x && x.facture_numero ? 'Facture ' + x.facture_numero : st === 'avenir' ? 'Facture à venir' : 'Facture' })),
+      badge);
+    // Méta : dates et montant
+    var meta = h('dl', { class: 'fac-meta' },
+      h('div', null, h('dt', { text: st === 'avenir' ? 'Ouverture' : 'Émise le' }), h('dd', { text: st === 'avenir' ? dOuv : x.envoye_le ? dateLongue(x.envoye_le) : '–' })),
+      h('div', null, h('dt', { text: st === 'ok' ? 'Payée le' : st === 'rembourse' ? 'Remboursée le' : x && x.lien_expire_le ? 'Lien valable jusqu\'au' : 'Échéance' }),
+        h('dd', { text: st === 'ok' ? dateLongue(x.paye_le) + (x.moyen === 'carte' ? ', par carte' : x.moyen === 'virement' ? ', par virement' : '') : st === 'rembourse' ? (x.rembourse_le ? dateLongue(x.rembourse_le) : '–') : x && x.lien_expire_le ? dateLongue(x.lien_expire_le) : 'À réception' })),
+      h('div', { class: 'fac-meta-montant' }, h('dt', { text: 'Montant TTC' }), h('dd', { text: L.length ? euros(ttc) : '–' })));
+    // Parties : émetteur et client
+    var parties = h('div', { class: 'fac-parties' },
+      h('div', null, h('small', { text: 'Émise par' }), h('b', { text: 'MG Entertainment' }), h('span', { text: 'FLORE Festival' })),
+      h('div', null, h('small', { text: 'Facturée à' }), h('b', { text: e.raison_sociale || e.nom_affiche || 'Votre structure' }),
+        h('span', { text: [e.adresse_facturation, e.ville].filter(Boolean).join(', ') || 'Adresse à compléter dans Mon profil' })));
+    // Lignes
+    var tableau = L.length ? h('table', { class: 'fac-lignes' },
+      h('thead', null, h('tr', null, h('th', { text: 'Désignation' }), h('th', { class: 'num', text: 'Qté' }), h('th', { class: 'num', text: 'Prix unit. HT' }), h('th', { class: 'num', text: 'Total HT' }))),
+      h('tbody', null, L.map(function (l) {
+        return h('tr', null, h('td', null, h('span', { text: l.libelle || '' }), l.detail ? h('small', { text: l.detail }) : null),
+          h('td', { class: 'num', text: String(l.quantite || 1) }), h('td', { class: 'num', text: euros(l.prix_ht) }), h('td', { class: 'num', text: euros((Number(l.prix_ht) || 0) * (Number(l.quantite) || 1)) }));
+      }))) : h('p', { class: 'fac-vide', text: 'Aucune option dans votre panier pour l\'instant. Vous pouvez en ajouter jusqu\'au ' + jourLong(p.date_options_figees || '2027-03-15', true) + '.' });
+    var totaux = L.length ? h('dl', { class: 'fac-totaux' },
+      h('div', null, h('dt', { text: 'Total HT' }), h('dd', { text: euros(ht) })),
+      h('div', null, h('dt', { text: 'TVA ' + Math.round(tva * 100) + ' %' }), h('dd', { text: euros(ttc - ht) })),
+      h('div', { class: 'fac-ttc' }, h('dt', { text: 'Total TTC' }), h('dd', { text: euros(ttc) }))) : null;
+
+    // Pied : l'action qui compte selon l'état
+    var pied = [];
+    if (st === 'cours' && x.lien_paiement && !expire) {
+      var rang = h('div', { class: 'fac-outils' }, payerLien(x, 'Payer ' + euros(ttc)));
+      var pdf1 = boutonFacture(x); if (pdf1) { pdf1.textContent = 'Télécharger le PDF'; rang.appendChild(pdf1); }
+      pied.push(rang);
+      pied.push(h('span', { class: 'fac-moyens' }, ico(ICO_CADENAS), 'Paiement sécurisé · carte bancaire, Apple Pay, Google Pay'));
+    } else if (expire) pied.push(h('p', { class: 'message message-alerte', text: 'Le lien de paiement a expiré. Écrivez-nous dans Mes messages : nous vous en envoyons un nouveau. Le virement reste possible.' }));
+    else if (st === 'avenir') pied.push(h('p', { class: 'fac-note', text: x ? 'Votre facture est en préparation : elle arrive ici, avec le bouton pour payer.'
+      : emp ? 'Le paiement ouvre le ' + dOuv + '. La facture arrive ici, avec le bouton pour payer : votre place est confirmée dès le paiement.'
+      : 'La facture arrive ici dès que votre panier est figé, le ' + dOuv + '. D\'ici là, vous pouvez le modifier.' }));
+    else if (st === 'ok') pied.push(h('p', { class: 'fac-note fac-note-ok', text: emp ? 'Votre place est confirmée.' : 'Vos options sont commandées.' }));
+    else if (st === 'rembourse') pied.push(h('p', { class: 'fac-note', text: 'Remboursée par le moyen de paiement utilisé.' }));
+    var outils = h('div', { class: 'fac-outils' });
+    var dl = x && !(st === 'cours' && x.lien_paiement && !expire) ? boutonFacture(x) : null; if (dl) { dl.className = 'bouton bouton-secondaire fac-pdf'; dl.textContent = 'Télécharger le PDF'; outils.appendChild(dl); }
+    if (!emp && st === 'avenir' && !f.options_figees) outils.appendChild(h('a', { class: 'bouton bouton-secondaire', href: '#/stand', text: L.length ? 'Modifier mon panier' : 'Voir les options' }));
+    if (outils.children.length) pied.push(outils);
+    if (st === 'cours') pied.push(h('details', { class: 'repli fac-virement' }, h('summary', { text: 'Payer par virement' }),
+      h('p', { text: 'Les coordonnées bancaires sont sur la facture PDF. Indiquez la référence ' + (x.facture_numero || 'de la facture') + ' dans le libellé du virement.' + (emp ? ' Votre place est confirmée dès réception.' : '') })));
+
+    return h('article', { class: 'facture fac-' + st },
+      tete, meta, h('div', { class: 'fac-doc' }, parties, tableau, totaux), h('footer', { class: 'fac-pied' }, pied));
   }
   function pagePaiements() {
-    var f = etat.fiche;
+    var f = etat.fiche, p = f.parametres;
+    var P = ['emplacement', 'options'].map(function (o) { return { o: o, x: paiementDe(f, o) }; });
+    var ttcDe = function (x) { return x ? montantTTC(x) : 0; };
+    var paye = P.reduce(function (s, z) { return s + (z.x && z.x.statut === 'paye' ? ttcDe(z.x) : 0); }, 0);
+    var aRegler = P.reduce(function (s, z) { return s + (z.x && z.x.statut === 'a_regler' ? ttcDe(z.x) : 0); }, 0);
+    var prochaine = !P[0].x || P[0].x.statut === 'autorise' ? 'Emplacement, à partir du ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true)
+      : P[0].x.statut === 'a_regler' ? 'Emplacement, à payer maintenant'
+      : !P[1].x || P[1].x.statut === 'autorise' ? 'Options, après le ' + jourLong(p.date_options_figees || '2027-03-15', true)
+      : P[1].x.statut === 'a_regler' ? 'Options, à payer maintenant' : 'Tout est réglé';
+    var resume = h('div', { class: 'fac-resume' },
+      h('div', null, h('small', { text: 'Payé' }), h('b', { text: euros(paye) })),
+      h('div', { class: aRegler ? 'fac-resume-du' : '' }, h('small', { text: 'À payer' }), h('b', { text: euros(aRegler) })),
+      h('div', null, h('small', { text: 'Prochaine échéance' }), h('span', { text: prochaine })));
     return h('div', { class: 'pile paiements' },
-      heroFlore('Mes paiements', 'Deux paiements en tout : votre emplacement, puis vos options. Chacun en un clic, et vos factures restent ici.'),
-      blocPaiement(f, 'emplacement'),
-      blocPaiement(f, 'options'),
-      h('p', { class: 'discret', text: 'L\'emplacement et les options ne sont pas remboursables, sauf annulation du festival ou refus de votre stand par FLORE (dossier non conforme à la charte) : vous êtes alors remboursé en totalité sous 30 jours, par le moyen de paiement utilisé.' }),
+      heroFlore('Mes paiements', 'Deux factures en tout : votre emplacement, puis vos options. Payables en ligne en un clic, et toujours disponibles ici.'),
+      resume,
+      facture(f, 'emplacement'),
+      facture(f, 'options'),
+      h('p', { class: 'discret fac-conditions', text: 'L\'emplacement et les options ne sont pas remboursables, sauf annulation du festival ou refus de votre stand par FLORE (dossier non conforme à la charte) : vous êtes alors remboursé en totalité sous 30 jours, par le moyen de paiement utilisé.' }),
       h('p', { class: 'aide-accueil' }, 'Une question sur une facture ? ', h('a', { href: '#/demandes', text: 'Écrivez-nous' })));
   }
 
