@@ -4,6 +4,8 @@
   'use strict';
   var C = window.FLORE_CONFIG, DEMO = /[?&]demo\b/.test(location.search);
   var app, sortie, client = null, email = '', opts = null;
+  // Espaces où l'on peut demander l'accès depuis la connexion (le Club et la presse ont leur candidature)
+  var ESPACE_DEMANDE = /^\/partenaire\//.test(location.pathname) ? 'partenaire' : /^\/benevole\//.test(location.pathname) ? 'equipe' : null;
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function dateDe(s) { return new Date(String(s).length === 10 ? s + 'T12:00:00' : s); }
@@ -50,13 +52,25 @@
     app.innerHTML = '<div class="vip-cx"><div class="vip-cx-carte"><span class="vip-sur">' + esc(opts.titre) + '</span><h1>' + esc(opts.accroche || 'Bienvenue') + '</h1>' +
       '<p>' + esc(opts.texteConnexion || 'Saisissez l\'adresse e-mail communiquée à FLORE. Vous recevrez un code de connexion à 6 chiffres.') + '</p>' +
       '<form id="vip-f-email" class="vip-form"><label>Adresse e-mail<input type="email" name="email" autocomplete="email" required value="' + esc(email) + '"></label>' +
-      '<button class="vip-btn" type="submit">Recevoir mon code</button><p class="vip-msg' + (msg ? ' err' : '') + '" role="status">' + esc(msg || '') + '</p></form></div></div>';
+      '<button class="vip-btn" type="submit">Recevoir mon code</button><p class="vip-msg' + (msg ? ' err' : '') + '" role="status">' + esc(msg || '') + '</p></form>' +
+      (ESPACE_DEMANDE && window.FLORE_DEMANDE ? '<p class="da-entre">Pas encore d\'accès ? <button type="button" class="da-lien" id="vip-demander">Demander l\'accès</button></p>' : '') + '</div></div>';
     document.getElementById('vip-f-email').addEventListener('submit', async function (ev) {
       ev.preventDefault(); var b = this.querySelector('button'), m = this.querySelector('.vip-msg');
       email = this.email.value.trim().toLowerCase(); b.disabled = true; m.className = 'vip-msg'; m.textContent = 'Envoi du code…';
       try { if (!DEMO) { var r = await client.auth.signInWithOtp({ email: email, options: { shouldCreateUser: true } }); if (r.error) throw r.error; } ecranCode(); }
-      catch (e) { b.disabled = false; m.className = 'vip-msg err'; m.textContent = erreurTexte(e); }
+      catch (e) {
+        b.disabled = false; m.className = 'vip-msg err'; m.textContent = erreurTexte(e);
+        if (ESPACE_DEMANDE && window.FLORE_DEMANDE && /reconnue/.test(m.textContent)) m.textContent = 'Cette adresse n\'a pas encore d\'accès. Demandez-le ci-dessous.';
+      }
     });
+    var dmd = document.getElementById('vip-demander');
+    if (dmd) dmd.addEventListener('click', function () { ecranDemande(); });
+  }
+  // Pas encore d'accès : la demande part dans le Dashboard, le code arrive après validation (assets/demande-acces.js)
+  function ecranDemande() {
+    var v = document.querySelector('#vip-f-email [name="email"]'); if (v) email = v.value.trim().toLowerCase();
+    app.innerHTML = '<div class="vip-cx"><div class="vip-cx-carte"><span class="vip-sur">' + esc(opts.titre) + '</span><div id="vip-demande"></div></div></div>';
+    window.FLORE_DEMANDE.monter(document.getElementById('vip-demande'), { espace: ESPACE_DEMANDE, email: email, bouton: 'vip-btn', retour: function () { ecranEmail(); } });
   }
   function ecranCode() {
     app.innerHTML = '<div class="vip-cx"><div class="vip-cx-carte"><span class="vip-sur">' + esc(opts.titre) + '</span><h1>Votre code</h1>' +

@@ -3743,14 +3743,25 @@
           ? 'Trop de demandes de code. Patientez une minute, puis réessayez.'
           : /fetch|network|load failed/i.test(e.message || '') ? 'Connexion impossible. Vérifiez votre réseau et réessayez.'
           : 'Cette adresse n\'est pas reconnue. Écrivez-nous à ' + C.contact + '.';
+        if (/pas reconnue/.test(texte) && window.FLORE_DEMANDE) texte = 'Cette adresse n\'a pas encore d\'accès. Demandez-le ci-dessous : FLORE valide et vous envoie votre code.';
         remplacer(msg, h('div', { class: 'message message-erreur', role: 'alert', text: texte }));
+        if (window.FLORE_DEMANDE && /pas encore d'accès/.test(texte)) { etat.email = v; ecranDemandeAcces(); }
       }
     });
     remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:18px' },
       h('div', { class: 'titre-page' }, h('span', { class: 'surtitre', text: 'FLORE 2027 · Exposants' }), h('h1', { text: 'Votre espace exposant FLORE' }),
         h('p', { text: 'Saisissez l\'adresse e-mail que vous avez communiquée à FLORE. Vous recevrez un code de connexion à 6 chiffres.' })),
-      form)));
+      form,
+      window.FLORE_DEMANDE ? h('p', { class: 'da-entre' }, 'Pas encore d\'accès ? ', h('button', { type: 'button', class: 'da-lien', text: 'Demander l\'accès', onclick: function () { etat.email = email.value.trim().toLowerCase(); ecranDemandeAcces(); } })) : null)));
     setTimeout(function () { email.focus(); }, 50);
+  }
+  // Pas encore d'accès : la demande part dans le Dashboard, le code arrive après validation (assets/demande-acces.js)
+  function ecranDemandeAcces() {
+    document.title = 'Demander l\'accès · Espace exposant FLORE';
+    var zone = h('div');
+    remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:18px' },
+      h('div', { class: 'titre-page' }, h('span', { class: 'surtitre', text: 'FLORE 2027 · Exposants' })), zone)));
+    window.FLORE_DEMANDE.monter(zone, { espace: 'exposant', email: etat.email, bouton: 'bouton bouton-principal bouton-plein', retour: function () { ecranConnexion(); } });
   }
 
   function ecranCode() {

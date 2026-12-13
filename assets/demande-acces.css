@@ -1,0 +1,14 @@
+/* Fenêtre « Demander l'accès » des pages de connexion : hérite des couleurs et des boutons de la page */
+.da-form, .da-ok { display: grid; gap: 12px; text-align: left; }
+.da-form h2, .da-ok h2 { margin: 0; font-size: 22px; line-height: 1.2; }
+.da-intro, .da-ok p { margin: 0; font-size: 15px; line-height: 1.5; opacity: .85; }
+.da-form label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.da-form input, .da-form textarea { box-sizing: border-box; width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid rgba(20, 24, 29, .28); border-radius: 8px; background: #fff; color: #14181D; font: inherit; font-size: 16px; font-weight: 400; }
+.da-form textarea { resize: vertical; min-height: 84px; }
+.da-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.da-msg { margin: 0; min-height: 1.2em; font-size: 14px; }
+.da-err { color: #B3261E; font-weight: 600; }
+.da-lien { justify-self: start; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.da-ouvrir { display: block; margin: 14px auto 0; }
+.da-entre { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid rgba(20, 24, 29, .14); font-size: 14px; text-align: center; }
+@media (max-width: 480px) { .da-2 { grid-template-columns: 1fr; } }
