@@ -60,10 +60,10 @@ main:focus, main:focus-visible { outline: none; }
 .lat-marque span { font-size: var(--t3); font-weight: 500; color: var(--nuit-texte); }
 .lat-nom { padding: 12px 8px 14px; font-family: var(--police-titre); font-weight: 700; font-size: 17px; line-height: 1.25; border-top: 1px solid var(--nuit-trait); margin-bottom: 4px; overflow-wrap: anywhere; }
 .lat-nom:empty { display: none; }
-.lat-nom:has(.lat-logo-cadre:not([hidden])) { display: flex; align-items: center; gap: 10px; }
-.lat-logo-cadre { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 5px; background: #fff; border-radius: 50%; overflow: hidden; }
+.lat-nom:has(.lat-logo-cadre:not([hidden])) { display: flex; align-items: center; gap: 12px; }
+.lat-logo-cadre { flex: 0 0 auto; display: block; width: 56px; height: 56px; padding: 0; background: #fff; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 2px rgba(255, 255, 255, .9), 0 2px 8px rgba(0, 0, 0, .25); }
 .lat-logo-cadre[hidden] { display: none; }
-.lat-logo { width: 100%; height: 100%; object-fit: contain; display: block; }
+.lat-logo { width: 100%; height: 100%; object-fit: cover; display: block; }
 .lat-nom-texte { display: block; min-width: 0; }
 .lat-nav { display: flex; flex-direction: column; gap: 3px; }
 .lat-lien { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 10px; border-radius: var(--rayon); color: #fff; text-decoration: none; font-weight: 500; font-size: 15px; }
@@ -857,3 +857,15 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .fiche-apercu .apercu { background: var(--blanc); color: var(--encre); border-top: 0; border-bottom: 1px solid var(--ligne); }
 .fiche-apercu .apercu .apercu-espace { color: var(--marque, var(--marine)); }
 .fiche-apercu .apercu-logo { border: 1px solid var(--ligne); }
+
+/* Échantillon de couleur : les vrais éléments de la fiche publique qui prennent la couleur de marque (mêmes styles que le modèle) */
+.echantillon { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--ligne); border-radius: var(--rayon); background: #fff; color: #0B1832; }
+.ech-couv { height: 56px; border-radius: 8px; background: var(--marque, #2E7FB8); display: flex; align-items: flex-end; padding: 8px 10px; color: #fff; font-size: 12px; font-weight: 600; }
+.ech-titre::before { content: ''; display: block; width: 28px; height: 3px; border-radius: 2px; background: var(--marque, #2E7FB8); margin-bottom: 8px; }
+.ech-titre { font: 700 18px/1.2 var(--police-titre); }
+.ech-ligne { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ech-bouton { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 8px; background: var(--marque, #0B1832); color: #fff; font-weight: 700; font-size: 14px; }
+.ech-bouton.second { background: #fff; color: var(--marque, #0B1832); box-shadow: inset 0 0 0 1.5px var(--marque, #0B1832); }
+.ech-puce { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--marque, #0B1832); background: var(--marque, #0B1832); color: #fff; font-weight: 600; font-size: 14px; }
+.ech-puce.off { background: #fff; color: #0B1832; border-color: #D5DCE5; }
+.ech-lien { color: var(--marque, #1F6FA8); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }

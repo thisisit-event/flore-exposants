@@ -2219,27 +2219,18 @@
     texte.addEventListener('input', function (ev) { m.texte = ev.target.value; s.sauver(); majTexte(); majApercu(); });
 
     // ---- Aperçu de la fiche publique
-    var apercu = h('div');
+    // Échantillon de couleur : les vrais éléments de la fiche qui prennent la couleur (plus d'aperçu « indicatif » de toute la fiche,
+    // qui ne ressemblait pas assez à la vraie : produits, allergènes et mise en page n'y étaient pas)
+    var echantillon = h('div');
     if (logo) api.urlSignee(logo.chemin).then(function (u) {
-      logoImg = u; majApercu();
       couleursDuLogo(u).then(function (l) { couleursLogo = l.filter(Boolean); rendreCouleur(); majApercu(); }).catch(function () {});
     }).catch(function () {});
-    var vignettesPhotos = photos.slice(0, 4).map(function (d) { return vignette(d); });
     function majApercu() {
-      var liens = [m.instagram, m.site, m.facebook, m.tiktok].map(function (x) { return String(x || '').trim(); }).filter(Boolean);
-      var xy = pointXY(), teinte = couleurActive();
-      remplacer(apercu, h('div', { class: 'fiche-apercu', style: '--marque:' + teinte },
-        h('div', { class: 'apercu-couv', style: couvUrl ? 'background-image:url("' + couvUrl + '");background-position:' + xy[0] + '% ' + xy[1] + '%' : 'background-color:' + teinte }),
-        h('div', { class: 'apercu' },
-          h('div', { class: 'apercu-logo' }, logoImg ? h('img', { src: logoImg, alt: '' }) : 'Votre logo'),
-          h('div', null,
-            h('span', { class: 'apercu-espace', text: esp ? esp.nom : 'FLORE 2027' }),
-            h('b', { class: 'apercu-nom', text: nomPropre(m.nom_affiche) || 'Nom de votre stand' }))),
-        h('div', { class: 'fiche-apercu-corps' },
-          h('p', { class: 'texte-libre', text: (m.texte || '').trim() || 'Votre texte de présentation apparaîtra ici.' }),
-          vignettesPhotos.length ? h('div', { class: 'vignettes vignettes-petites' }, vignettesPhotos) : null,
-          liens.length ? h('p', { class: 'discret', text: liens.join(' · ') }) : null,
-          h('span', { class: 'apercu-bouton', text: 'Voir sur le plan' }))));
+      remplacer(echantillon, h('div', { class: 'echantillon', style: '--marque:' + couleurActive(), 'aria-label': 'Exemple des éléments de votre fiche dans cette couleur' },
+        couv ? null : h('div', { class: 'ech-couv', text: 'Bandeau, sans photo de couverture' }),
+        h('div', { class: 'ech-titre', text: 'Nos produits' }),
+        h('div', { class: 'ech-ligne' }, h('span', { class: 'ech-bouton', text: 'Voir sur le plan' }), h('span', { class: 'ech-bouton second', text: 'Itinéraire' })),
+        h('div', { class: 'ech-ligne' }, h('span', { class: 'ech-puce', text: 'Lait' }), h('span', { class: 'ech-puce off', text: 'Œufs' }), h('a', { class: 'ech-lien', href: '#', onclick: function (ev) { ev.preventDefault(); }, text: 'Notre site' }))));
     }
     var c = function (k, o) { return champ(Object.assign({ valeur: m[k], surSaisie: function (v) { m[k] = v; s.sauver(); majApercu(); } }, o)); };
     majNom(); majTexte(); majApercu();
@@ -2259,17 +2250,18 @@
         accroche]),
       carte(null, [h('h2', null, 'Logo et photos', marqueRequis()),
         h('h3', { text: 'Logo' }),
-        blocFichiers('logo', logo ? 'Remplacer le logo' : 'Envoyer mon logo', { vignettes: true, imagesSeules: true, aide: 'Format carré, au moins 800 × 800 px. C\'est la vignette de votre fiche dans le Programme du site, comme votre enseigne. Pour le remplacer, supprimez d\'abord l\'actuel.' }),
+        blocFichiers('logo', logo ? 'Remplacer le logo' : 'Envoyer mon logo', { vignettes: true, imagesSeules: true, aide: 'Carré : 1 000 × 1 000 px idéal, 800 × 800 px minimum. PNG transparent accepté. Aucun poids maximum : il est allégé automatiquement sous 1 Mo. C\'est la vignette de votre fiche dans le Programme du site, comme votre enseigne. Pour le remplacer, supprimez d\'abord l\'actuel.' }),
         h('h3', { text: 'Photos (de 1 à 4)' }),
-        blocFichiers('photo', 'Ajouter des photos', { vignettes: true, multiple: true, imagesSeules: true, photo: true, aide: 'Vos produits, votre stand, votre équipe. Allégées automatiquement.' })]),
+        blocFichiers('photo', 'Ajouter des photos', { vignettes: true, multiple: true, imagesSeules: true, photo: true, aide: 'Vos produits, votre stand, votre équipe. Horizontales : 2 000 × 1 500 px idéal, 1 200 px de large minimum. Aucun poids maximum : allégées automatiquement sous 1 Mo.' })]),
       carte(null, [h('h2', { text: 'Photo de couverture (facultatif)' }),
         h('p', { class: 'discret', text: 'Le grand bandeau en haut de votre fiche. Idéalement une photo horizontale : votre vitrine, votre stand, vos produits. Sans photo, votre fiche prend un fond à vos couleurs.' }),
         couv ? h('div', { class: 'pile' }, couvChoix, couvInfo, couvApercus, h('ul', { class: 'fichiers' }, ligneFichier(couv)),
             lecture() ? null : h('p', { class: 'discret', text: 'Pour la changer, supprimez d\'abord celle-ci.' }))
-          : blocFichiers('couverture', 'Envoyer ma photo de couverture', { imagesSeules: true, photo: true, aide: 'Au moins 1 200 px de large. Allégée automatiquement.' })]),
+          : blocFichiers('couverture', 'Envoyer ma photo de couverture', { imagesSeules: true, photo: true, aide: 'Horizontale : 2 000 × 1 000 px idéal, 1 200 px de large minimum. Aucun poids maximum : allégée automatiquement sous 1 Mo.' })]),
       carte(null, [h('h2', { text: 'Couleur de votre fiche (facultatif)' }),
         h('p', { class: 'discret', text: 'Elle colore les liens, les boutons et le bandeau de votre fiche, pour qu\'elle vous ressemble. Sans choix, nous prenons la couleur de votre logo.' }),
-        zoneCouleur]),
+        zoneCouleur, echantillon,
+        h('p', { class: 'discret', text: 'Ce sont exactement les éléments de votre fiche qui prennent cette couleur.' })]),
       carte(null, [h('h2', { text: 'Où vous trouver toute l\'année ? (facultatif)' }),
         h('p', { class: 'discret', text: 'Après le festival, le public veut vous retrouver. Indiquez seulement ce qui est vrai toute l\'année : nous l\'affichons tel quel sur votre fiche, avec un bouton Itinéraire.' }),
         zoneLieu]),
@@ -2291,10 +2283,7 @@
       carteCodePromo(),
       avisBrouillon('communication', s),
       legendeRequis(),
-      h('div', { class: 'deux-colonnes' }, colonne,
-        h('aside', { class: 'colonne-cote', 'aria-label': 'Aperçu de votre fiche' },
-          h('section', { class: 'carte' }, h('h2', { text: 'Aperçu de votre fiche' }), apercu,
-            h('p', { class: 'discret', text: 'Aperçu indicatif, mis à jour pendant que vous écrivez.' })))),
+      colonne,
       barreEnregistrer('Enregistrer ma communication', function () {
         var nom = nomPropre(m.nom_affiche), t = String(m.texte || '').trim();
         if (nom && !m.nom_verifie) { caseNom.focus(); throw new Error('Cochez « J\'ai vérifié l\'orthographe exacte de mon nom affiché » avant d\'enregistrer.'); }
@@ -2624,7 +2613,7 @@
         else cadre.appendChild(h('span', { text: 'Photo' }));
         remplacer(zone, cadre, h('div', { class: 'pile', style: 'gap:6px' },
           h('b', { text: 'Photo du produit' }),
-          h('span', { class: 'discret', text: message || 'Le produit seul, de face, bien éclairé. Recadrée en carré sur votre fiche.' }),
+          h('span', { class: 'discret', text: message || 'Le produit seul, de face, bien éclairé. Carrée : 1 200 × 1 200 px idéal, 600 px minimum. Aucun poids maximum : allégée automatiquement.' }),
           lecture() ? null : h('div', { class: 'actions' },
             input, h('label', { for: idF, class: 'bouton bouton-secondaire', text: doc ? 'Changer la photo' : 'Ajouter une photo' }),
             doc ? h('button', { type: 'button', class: 'bouton-lien', text: 'Retirer', onclick: function () {
