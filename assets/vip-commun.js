@@ -86,6 +86,15 @@
   }
   async function recharger() { var D = await rpc(opts.lire); if (D) opts.rendre(D); return D; }
 
+  // Fil de messages commun : M = [{ auteur, texte, cree_le|le, lu }], o = { id, moi, intro, placeholder }
+  function fil(M, o) {
+    M = M || [];
+    return '<section class="vip-carte"><header><h2>Échanges avec FLORE</h2></header><div class="vip-fil">' + (M.length ? M.map(function (m) {
+      var moi = m.auteur !== 'flore';
+      return '<div class="vip-m ' + (moi ? 'vip-m-moi' : 'vip-m-flore') + '"><div class="vip-bulle">' + esc(m.texte).replace(/\n/g, '<br>') + '</div><small>' + (moi ? o.moi : 'FLORE') + ' · ' + heure(m.cree_le || m.le) + (moi && m.lu ? ' · lu' : '') + '</small></div>';
+    }).join('') : '<p class="vip-intro">' + esc(o.intro) + '</p>') + '</div>' +
+      '<form id="' + o.id + '" class="vip-saisie"><textarea name="texte" rows="2" maxlength="4000" placeholder="' + esc(o.placeholder) + '" required></textarea><button class="vip-btn" type="submit">Envoyer</button></form><p class="vip-msg" role="status"></p></section>';
+  }
   async function demarrer(o) {
     opts = o; app = document.getElementById('vip-app'); sortie = document.getElementById('vip-sortie');
     sortie.addEventListener('click', deconnexion);
@@ -96,5 +105,5 @@
   }
 
   window.VIP = { demo: DEMO, esc: esc, jour: jour, court: court, heure: heure, aujourdhui: aujourdhui, jMoins: jMoins, nombre: nombre, erreurTexte: erreurTexte,
-    anneau: anneau, frise: frise, rpc: rpc, recharger: recharger, demarrer: demarrer, client: function () { return client; } };
+    anneau: anneau, frise: frise, fil: fil, rpc: rpc, recharger: recharger, demarrer: demarrer, client: function () { return client; } };
 })();
