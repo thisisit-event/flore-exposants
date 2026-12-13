@@ -1630,7 +1630,7 @@
       h('tbody', null, L.map(function (l) {
         return h('tr', null, h('td', null, h('span', { text: l.libelle || '' }), l.detail ? h('small', { text: l.detail }) : null),
           h('td', { class: 'num', text: String(l.quantite || 1) }), h('td', { class: 'num', text: euros(l.prix_ht) }), h('td', { class: 'num', text: euros((Number(l.prix_ht) || 0) * (Number(l.quantite) || 1)) }));
-      }))) : h('p', { class: 'fac-vide', text: 'Aucune option dans votre panier pour l\'instant. Vous pouvez en ajouter jusqu\'au ' + jourLong(p.date_options_figees || '2027-03-15', true) + '.' });
+      }))) : h('p', { class: 'fac-vide', text: (f.catalogue || []).length ? 'Aucune option dans votre panier pour l\'instant. Vous pouvez en ajouter jusqu\'au ' + jourLong(p.date_options_figees || '2027-03-15', true) + '.' : 'Les options ouvrent bientôt dans Mon stand : électricité, eau, froid, mobilier.' });
     var totaux = L.length ? h('dl', { class: 'fac-totaux' },
       h('div', null, h('dt', { text: 'Total HT' }), h('dd', { text: euros(ht) })),
       h('div', null, h('dt', { text: 'TVA ' + Math.round(tva * 100) + ' %' }), h('dd', { text: euros(ttc - ht) })),
@@ -1651,7 +1651,7 @@
     else if (st === 'rembourse') pied.push(h('p', { class: 'fac-note', text: 'Remboursée par le moyen de paiement utilisé.' }));
     var outils = h('div', { class: 'fac-outils' });
     var dl = x && !(st === 'cours' && x.lien_paiement && !expire) ? boutonFacture(x) : null; if (dl) { dl.className = 'bouton bouton-secondaire fac-pdf'; dl.textContent = 'Télécharger le PDF'; outils.appendChild(dl); }
-    if (!emp && st === 'avenir' && !f.options_figees) outils.appendChild(h('a', { class: 'bouton bouton-secondaire', href: '#/stand', text: L.length ? 'Modifier mon panier' : 'Voir les options' }));
+    if (!emp && st === 'avenir' && !f.options_figees && (f.catalogue || []).length) outils.appendChild(h('a', { class: 'bouton bouton-secondaire', href: '#/stand', text: L.length ? 'Modifier mon panier' : 'Voir les options' }));
     if (outils.children.length) pied.push(outils);
     if (st === 'cours') pied.push(h('details', { class: 'repli fac-virement' }, h('summary', { text: 'Payer par virement' }),
       h('p', { text: 'Les coordonnées bancaires sont sur la facture PDF. Indiquez la référence ' + (x.facture_numero || 'de la facture') + ' dans le libellé du virement.' + (emp ? ' Votre place est confirmée dès réception.' : '') })));
@@ -1951,6 +1951,10 @@
       var voir = h('a', { href: '#/stand', class: 'bouton-lien', text: 'Ou choisir moi-même', onclick: function (ev) {
         ev.preventDefault(); var g = document.getElementById('options-electricite'); if (g && g.scrollIntoView) g.scrollIntoView({ behavior: 'smooth', block: 'start' });
       } });
+      if (!elec.length) {
+        remplacer(conseilElec, h('div', { class: 'conseil-elec' },
+          h('p', null, h('b', { text: 'Votre besoin : ' + fmt + (Number(r.puissance_simultanee) > 0 ? ' en même temps.' : ' installés.') }), ' C\'est noté : l\'option électricité adaptée vous sera proposée ici dès l\'ouverture des options.'))); return;
+      }
       if (!c) {
         remplacer(conseilElec, h('div', { class: 'conseil-elec' },
           h('p', null, h('b', { text: 'Votre besoin : ' + fmt + '.' }), ' C\'est au-delà de nos options : nous vous appelons pour le prévoir ensemble.'))); return;
@@ -1976,7 +1980,7 @@
         h('p', { class: 'discret', text: 'Ajoutez ce dont vous avez besoin : le panier se met à jour tout de suite. Vous pouvez changer d\'avis jusqu\'au ' + dOpt + '.' }),
         PRIX_INDICATIFS ? h('p', { class: 'message message-info', text: 'Les prix affichés sont indicatifs : les prix définitifs s\'afficheront ici avant le 1er janvier. Votre facture d\'options suivra les prix définitifs, et vous pouvez modifier vos options jusqu\'au ' + dOpt + '.' }) :
         aConfirmer ? h('p', { class: 'discret', text: 'Certains prix sont en cours de confirmation avec Ainterexpo : ils s\'afficheront ici dès qu\'ils seront fixés, jamais sans votre accord.' }) : null
-      ].concat(groupes) : h('div', { class: 'message message-info', text: 'Les options (électricité, eau, froid, mobilier) seront bientôt proposées ici.' })),
+      ].concat(groupes) : h('div', { class: 'message message-info', text: 'Les options (électricité, eau, froid, mobilier) arrivent ici bientôt : nous finalisons les prix avec le parc des expositions. Vous pourrez les choisir jusqu\'au ' + dOpt + '.' })),
       carte('Vos souhaits', blocQuestions('stand', 'souhaits', m, s)),
       h('p', { class: 'aide-accueil' }, 'Le paiement de vos options et vos factures : ', h('a', { href: '#/paiements', text: 'Mes paiements' })));
 

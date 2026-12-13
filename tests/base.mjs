@@ -100,6 +100,7 @@ for (const t of ['exposants', 'produits', 'documents', 'demandes', 'admins', 'pa
 vrai((await erreur(null, () => q(`select public.espace_lire()`))) !== null, 'anon ne peut pas appeler espace_lire');
 
 console.log('\n4. Exposant A : lecture de sa fiche seulement');
+await q(`update public.options_catalogue set actif = true`); // ces scénarios partent d'un catalogue ouvert (masqué en production depuis 20261214090000)
 let r = await comme('a@test.fr', () => q(`select public.espace_lire() f`));
 vrai(r[0].f.exposant.slug === 'test-a', 'espace_lire renvoie la fiche A');
 vrai(!('note_interne' in r[0].f.exposant) && !('etape' in r[0].f.exposant) && !('membre_comite' in r[0].f.exposant), 'champs internes masqués');
