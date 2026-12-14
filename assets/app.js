@@ -3714,10 +3714,11 @@
   document.getElementById('voile-menu').addEventListener('click', function () { document.body.classList.remove('menu-ouvert'); });
 
   // ================================================================== Connexion
+  function porte(oui) { document.body.classList.toggle('mode-porte', !!oui && !etat.apercu); }
   function montrerSortie(visible) { document.getElementById('sortie').classList.toggle('cache', !visible || etat.apercu); }
 
   function ecranConnexion(message) {
-    etat.fiche = null; majOnglets(); montrerSortie(false);
+    etat.fiche = null; majOnglets(); montrerSortie(false); porte(true);
     document.title = 'Connexion · Mon espace FLORE';
     var msg = h('div', { 'aria-live': 'polite' }, message ? h('div', { class: 'message message-erreur', role: 'alert', text: message }) : null);
     var email = h('input', { type: 'email', id: 'email', autocomplete: 'email', inputmode: 'email', required: true, value: etat.email, placeholder: 'vous@exemple.fr' });
@@ -3749,15 +3750,15 @@
       }
     });
     remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:18px' },
-      h('div', { class: 'titre-page' }, h('span', { class: 'surtitre', text: 'FLORE 2027' }), h('h1', { text: 'Mon espace FLORE' }),
-        h('p', { text: 'Exposants, partenaires, équipe et presse : saisissez l\'adresse e-mail que vous avez communiquée à FLORE. Vous recevrez un code à 6 chiffres et vous arriverez directement dans votre espace.' })),
+      h('div', { class: 'titre-page' }, h('span', { class: 'surtitre', text: 'Connexion' }), h('h1', { text: 'Bienvenue sur votre espace' }),
+        h('p', { text: 'Saisissez l\'adresse e-mail que vous avez communiquée à FLORE. Vous recevez un code à 6 chiffres, puis vous arrivez directement dans votre espace.' })),
       form,
       window.FLORE_DEMANDE ? h('p', { class: 'da-entre' }, 'Pas encore d\'accès ? ', h('button', { type: 'button', class: 'da-lien', text: 'Demander l\'accès', onclick: function () { etat.email = email.value.trim().toLowerCase(); ecranChoixDemande(false); } })) : null)));
     setTimeout(function () { email.focus(); }, 50);
   }
   // Porte d'entrée unique (14/12/2026) : on dit qui l'on est, puis la demande part du bon espace
   function ecranChoixDemande(sansAcces) {
-    document.title = 'Demander l\'accès · Mon espace FLORE';
+    porte(true); document.title = 'Demander l\'accès · Mon espace FLORE';
     var choix = [
       { nom: 'Exposant', txt: 'Un stand au Jardin des Saveurs ou à la Boutique', go: function () { ecranDemandeAcces(); } },
       { nom: 'Partenaire', txt: 'Une marque ou une entreprise partenaire', url: '/partenaire/?demande' },
@@ -3776,7 +3777,7 @@
   }
   // Pas encore d'accès : la demande part dans le Dashboard, le code arrive après validation (assets/demande-acces.js)
   function ecranDemandeAcces() {
-    document.title = 'Demander l\'accès · Espace exposant FLORE';
+    porte(true); document.title = 'Demander l\'accès · Espace exposant FLORE';
     var zone = h('div');
     remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:18px' },
       h('div', { class: 'titre-page' }, h('span', { class: 'surtitre', text: 'FLORE 2027 · Exposants' })), zone)));
@@ -3784,7 +3785,7 @@
   }
 
   function ecranCode() {
-    document.title = 'Code de connexion · Espace exposant FLORE';
+    porte(true); document.title = 'Code de connexion · Mon espace FLORE';
     var msg = h('div', { 'aria-live': 'polite' });
     var code = h('input', { type: 'text', id: 'code', class: 'code-saisie', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 8, pattern: '[0-9]*', });
     var bouton = h('button', { type: 'submit', class: 'bouton bouton-principal bouton-plein', text: 'Se connecter' });
@@ -3837,7 +3838,7 @@
   }
 
   function ecranNonReconnu(admin) {
-    etat.fiche = null; majOnglets(); montrerSortie(true);
+    etat.fiche = null; majOnglets(); montrerSortie(true); porte(true);
     remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:16px' },
       admin
         ? [h('h1', { text: 'Adresse d\'administration' }), h('p', { text: 'Cette adresse donne accès à l\'administration de l\'espace exposant, dans le Dashboard FLORE.' }),
@@ -3869,7 +3870,7 @@
     location.replace(e.url);
   }
   function ecranEspaces(liste) {
-    etat.fiche = null; majOnglets(); montrerSortie(true);
+    etat.fiche = null; majOnglets(); montrerSortie(true); porte(true);
     document.title = 'Mon espace FLORE';
     remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:16px' },
       h('div', { class: 'titre-page' }, h('span', { class: 'surtitre', text: 'FLORE 2027' }), h('h1', { text: 'Choisissez votre espace' }),
@@ -3881,6 +3882,7 @@
   }
 
   async function chargerFiche() {
+    porte(false);
     remplacer(app, h('div', { class: 'chargement', text: 'Chargement de votre espace…' }));
     try {
       var f = etat.apercu ? await api.lireApercu(APERCU) : await api.lire();

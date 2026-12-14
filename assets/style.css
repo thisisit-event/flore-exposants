@@ -1282,3 +1282,40 @@ p.quiz-confirmer { font-size: 14px; color: var(--alerte); font-weight: 600; }
 .kit-apercu-affiche:hover { transform: translateY(-2px) rotate(-1deg); }
 .kit-apercu-affiche img { display: block; width: 100%; height: auto; }
 @media (max-width: 599px) { .kit-ligne-affiche { grid-template-columns: 1fr; } .kit-apercu-affiche { width: 100%; max-width: 320px; margin: 0 auto; } }
+
+/* Porte d'entrée « Mon espace FLORE » (14/12/2026) : visuel du festival + connexion, pour tous les publics */
+.porte { display: none; }
+body.mode-porte .entete { display: none; }
+body.mode-porte .porte { display: flex; flex-direction: column; justify-content: space-between; gap: 28px; position: relative; overflow: hidden; color: #fff; padding: 24px 22px 26px;
+  background: linear-gradient(180deg, rgba(14, 30, 61, 0) 35%, rgba(14, 30, 61, .5) 100%), url('fond-flore.jpg') center / cover no-repeat, var(--ciel-fonce); }
+body.mode-porte .porte::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .35; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='180'%20height='180'%3E%3Cfilter%20id='n'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.86'%20numOctaves='3'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='saturate'%20values='0'/%3E%3C/filter%3E%3Crect%20width='100%25'%20height='100%25'%20filter='url(%23n)'/%3E%3C/svg%3E"); background-size: 180px 180px; }
+.porte > * { position: relative; z-index: 1; }
+.porte-logo img { display: block; width: 104px; height: auto; }
+.porte-titre { font: 800 clamp(46px, 6.4vw, 92px)/.9 'Telegraf', var(--police); letter-spacing: -.025em; margin: 0 0 16px; color: #fff; }
+.porte-sous { font-size: 17px; line-height: 1.45; color: rgba(255, 255, 255, .9); margin: 0 0 22px; max-width: 32ch; }
+.porte-publics { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.porte-publics li { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px 7px 12px; border-radius: 999px; background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .32); font-weight: 600; font-size: 14px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.porte-publics li::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--soleil); box-shadow: 0 0 0 3px rgba(218, 239, 82, .25); }
+.porte-date { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: rgba(255, 255, 255, .85); }
+body.mode-porte .connexion { margin: 28px auto 0; padding: 0 16px; }
+body.mode-porte .connexion .carte { box-shadow: var(--ombre); border: 0; }
+body.mode-porte .pied { text-align: center; padding-top: 24px; }
+@media (max-width: 899px) {
+  body.mode-porte .porte-date { display: none; }
+  body.mode-porte .porte { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 14px 16px; padding: 18px 18px 20px; }
+  body.mode-porte .porte-logo img { width: 78px; }
+  body.mode-porte .porte-coeur { flex: 1 1 100%; }
+  body.mode-porte .porte-titre { font-size: 38px; margin-bottom: 8px; }
+  body.mode-porte .porte-sous { font-size: 15px; margin-bottom: 14px; }
+  body.mode-porte .porte-publics { gap: 6px; }
+  body.mode-porte .porte-publics li { font-size: 13px; padding: 5px 11px 5px 9px; gap: 6px; }
+  body.mode-porte .connexion { margin-top: 18px; }
+}
+@media (min-width: 900px) {
+  body.mode-porte .cadre { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  body.mode-porte .porte { position: sticky; top: 0; height: 100vh; padding: 40px 52px 38px; }
+  body.mode-porte .porte-logo img { width: 124px; }
+  body.mode-porte .principal { display: flex; flex-direction: column; justify-content: center; min-height: 100vh; }
+  body.mode-porte .connexion { margin: 0 auto; width: 100%; max-width: 440px; }
+}
