@@ -4,8 +4,9 @@
 // Comptes et structures fictifs (@test.fr) ; la base est remise dans l'état trouvé (réglage, structures, journal).
 export default async function ({ db, q, comme, erreur, vrai, fs }) {
   console.log('\nVerrous exposants et profil (migration 20261212020000_verrous_exposants_profil)');
-  const FEU = 'Ouverture des espaces exposants : en attente du feu vert de Morgan.';
-  const FEU_ADRESSE = FEU + ' Sur une fiche de test, seul l\'admin complet ajoute une adresse de connexion (une adresse fictive ou @flore-festival.fr reste possible).';
+  // Messages neutres depuis 20261215060000 (plus de prénom dans l'erreur)
+  const FEU = 'Les espaces exposants ne sont pas encore ouverts. Un administrateur complet les ouvre dans Demandes d\'accès.';
+  const FEU_ADRESSE = 'Les espaces exposants ne sont pas encore ouverts. Sur une fiche de test, seul l\'admin complet ajoute une adresse de connexion (une adresse fictive ou @flore-festival.fr reste possible).';
   const MARQUE = 'Seul l\'admin complet marque ou démarque une fiche de test.';
   const reglageAvant = (await q(`select ouverture_exposants o from public.parametres where id`))[0].o;
   const journalAvant = Number((await q(`select coalesce(max(id), 0) n from public.journal`))[0].n);
@@ -140,8 +141,9 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
       'accès déjà ouvert d\'une vraie fiche : l\'exposant ajoute toujours un collègue');
     vrai((await erreur('equipe@test.fr', () => q(`update public.exposants set acces_ouvert = false where slug = 'verrou-v'`))) === null && (await ouvert('verrou-v')) === false,
       'fermer un accès reste toujours possible');
-    vrai((await erreur('equipe@test.fr', () => q(`update public.exposants set acces_ouvert = true where slug = 'verrou-v'`))) === FEU,
-      'accès refermé : le rouvrir attend le feu vert');
+    // Depuis 20261215070000 : une fiche déjà ouverte une fois (acces_ouvert_le) se rouvre avant le feu vert
+    vrai((await erreur('equipe@test.fr', () => q(`update public.exposants set acces_ouvert = true where slug = 'verrou-v'`))) === null && (await ouvert('verrou-v')) === true,
+      'accès refermé après une vraie ouverture : se rouvre sans attendre le feu vert');
 
     // ------------------------------------------------------------------ 2. Mise en ligne : fiche prête seulement
     await q(`insert into public.exposants (slug, emails_acces, nom_affiche, espace, etape) values ('pub-p', '{}', 'Stand Pub', 'boutique', 'signe')`);
