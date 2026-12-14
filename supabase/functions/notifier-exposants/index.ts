@@ -12,13 +12,13 @@
 //   NOTIF_CLE          clé longue et aléatoire, attendue dans l'en-tête « x-flore-cle » de chaque appel
 // Fournis par Supabase : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
 // Facultatifs : SMTP_HOTE (mail.infomaniak.com), SMTP_PORT (465), SMTP_UTILISATEUR (contact@flore-festival.fr),
-//   ESPACE_URL (https://exposants.flore-festival.fr).
+//   ESPACE_URL (https://espace.flore-festival.fr).
 // Appel : POST avec l'en-tête x-flore-cle (planifié toutes les 5 minutes). Réponse : { envoyes, echecs }. Déployer avec --no-verify-jwt : la clé x-flore-cle tient lieu de contrôle.
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
 import nodemailer from 'npm:nodemailer@6.9.16';
 
 const env = (k: string, d = '') => Deno.env.get(k) ?? d;
-const ESPACE = env('ESPACE_URL', 'https://exposants.flore-festival.fr');
+const ESPACE = env('ESPACE_URL', 'https://espace.flore-festival.fr');
 const EXPEDITEUR = env('SMTP_UTILISATEUR', 'contact@flore-festival.fr');
 
 const OBJET = 'Nouveau message dans votre espace exposant FLORE';

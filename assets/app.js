@@ -2433,7 +2433,7 @@
   }
 
   // Les personnes qui ont accès à l'espace : jusqu'à 3, ajoutées par l'exposant lui-même (aucun e-mail envoyé)
-  var LIEN_ESPACE = 'https://exposants.flore-festival.fr';
+  var LIEN_ESPACE = 'https://espace.flore-festival.fr';
   function carteAcces(f) {
     var e = f.exposant, liste = e.emails_acces || [], moi = (etat.moi || '').toLowerCase();
     var msg = h('div', { 'aria-live': 'polite' });
@@ -2475,7 +2475,7 @@
     var nouveau = etat.accesAjoute && liste.indexOf(etat.accesAjoute) >= 0 ? etat.accesAjoute : null;
     etat.accesAjoute = null;
     var prevenir = nouveau ? h('div', { class: 'message message-ok pile', style: 'gap:8px' },
-      h('p', null, h('b', { text: nouveau }), ' a maintenant accès. Prévenez-le : il se connecte sur exposants.flore-festival.fr avec cette adresse et reçoit un code. Aucun e-mail ne part de notre côté.'),
+      h('p', null, h('b', { text: nouveau }), ' a maintenant accès. Prévenez-le : il se connecte sur espace.flore-festival.fr avec cette adresse et reçoit un code. Aucun e-mail ne part de notre côté.'),
       h('div', { class: 'actions' }, h('button', { type: 'button', class: 'bouton bouton-secondaire', text: 'Copier le lien', onclick: function () { copierTexte(LIEN_ESPACE, 'Lien copié'); } }))) : null;
     return carte('Les personnes qui ont accès', [
       h('p', { text: 'Jusqu\'à 3 personnes de votre structure peuvent se connecter à cet espace, chacune avec sa propre adresse : elles voient et complètent le même dossier.' }),
@@ -3718,7 +3718,7 @@
 
   function ecranConnexion(message) {
     etat.fiche = null; majOnglets(); montrerSortie(false);
-    document.title = 'Connexion · Espace exposant FLORE';
+    document.title = 'Connexion · Mon espace FLORE';
     var msg = h('div', { 'aria-live': 'polite' }, message ? h('div', { class: 'message message-erreur', role: 'alert', text: message }) : null);
     var email = h('input', { type: 'email', id: 'email', autocomplete: 'email', inputmode: 'email', required: true, value: etat.email, placeholder: 'vous@exemple.fr' });
     var bouton = h('button', { type: 'submit', class: 'bouton bouton-principal bouton-plein', text: 'Recevoir mon code' });
@@ -3745,15 +3745,34 @@
           : 'Cette adresse n\'est pas reconnue. Écrivez-nous à ' + C.contact + '.';
         if (/pas reconnue/.test(texte) && window.FLORE_DEMANDE) texte = 'Cette adresse n\'a pas encore d\'accès. Demandez-le ci-dessous : FLORE valide et vous envoie votre code.';
         remplacer(msg, h('div', { class: 'message message-erreur', role: 'alert', text: texte }));
-        if (window.FLORE_DEMANDE && /pas encore d'accès/.test(texte)) { etat.email = v; ecranDemandeAcces(); }
+        if (window.FLORE_DEMANDE && /pas encore d'accès/.test(texte)) { etat.email = v; ecranChoixDemande(true); }
       }
     });
     remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:18px' },
-      h('div', { class: 'titre-page' }, h('span', { class: 'surtitre', text: 'FLORE 2027 · Exposants' }), h('h1', { text: 'Votre espace exposant FLORE' }),
-        h('p', { text: 'Saisissez l\'adresse e-mail que vous avez communiquée à FLORE. Vous recevrez un code de connexion à 6 chiffres.' })),
+      h('div', { class: 'titre-page' }, h('span', { class: 'surtitre', text: 'FLORE 2027' }), h('h1', { text: 'Mon espace FLORE' }),
+        h('p', { text: 'Exposants, partenaires, équipe et presse : saisissez l\'adresse e-mail que vous avez communiquée à FLORE. Vous recevrez un code à 6 chiffres et vous arriverez directement dans votre espace.' })),
       form,
-      window.FLORE_DEMANDE ? h('p', { class: 'da-entre' }, 'Pas encore d\'accès ? ', h('button', { type: 'button', class: 'da-lien', text: 'Demander l\'accès', onclick: function () { etat.email = email.value.trim().toLowerCase(); ecranDemandeAcces(); } })) : null)));
+      window.FLORE_DEMANDE ? h('p', { class: 'da-entre' }, 'Pas encore d\'accès ? ', h('button', { type: 'button', class: 'da-lien', text: 'Demander l\'accès', onclick: function () { etat.email = email.value.trim().toLowerCase(); ecranChoixDemande(false); } })) : null)));
     setTimeout(function () { email.focus(); }, 50);
+  }
+  // Porte d'entrée unique (14/12/2026) : on dit qui l'on est, puis la demande part du bon espace
+  function ecranChoixDemande(sansAcces) {
+    document.title = 'Demander l\'accès · Mon espace FLORE';
+    var choix = [
+      { nom: 'Exposant', txt: 'Un stand au Jardin des Saveurs ou à la Boutique', go: function () { ecranDemandeAcces(); } },
+      { nom: 'Partenaire', txt: 'Une marque ou une entreprise partenaire', url: '/partenaire/?demande' },
+      { nom: 'Bénévole', txt: 'Rejoindre l\'équipe du festival', url: '/benevole/?demande' },
+      { nom: 'Journaliste', txt: 'Une demande d\'accréditation presse', url: '/presse/?demande' }
+    ];
+    remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:16px' },
+      h('div', { class: 'titre-page' }, h('span', { class: 'surtitre', text: 'FLORE 2027' }), h('h1', { text: 'Demander l\'accès' }),
+        h('p', { text: (sansAcces ? 'Cette adresse n\'a pas encore d\'accès. ' : '') + 'Vous êtes :' })),
+      h('div', { class: 'pile', style: 'gap:10px' }, choix.map(function (c) {
+        return h('button', { type: 'button', class: 'bouton bouton-secondaire bouton-plein', style: 'flex-direction:column;align-items:flex-start;padding:12px 16px;min-height:0;text-align:left',
+          onclick: function () { if (c.go) c.go(); else location.href = c.url; } },
+          h('b', { text: c.nom }), h('span', { class: 'discret', text: c.txt }));
+      })),
+      h('button', { type: 'button', class: 'bouton-lien', text: 'J\'ai déjà un accès : recevoir mon code', onclick: function () { ecranConnexion(); } }))));
   }
   // Pas encore d'accès : la demande part dans le Dashboard, le code arrive après validation (assets/demande-acces.js)
   function ecranDemandeAcces() {
@@ -3827,6 +3846,40 @@
       h('button', { type: 'button', class: 'bouton-lien', text: 'Se déconnecter', onclick: function () { api.deconnexion().then(function () { ecranConnexion(); }); } }))));
   }
 
+  // Les autres espaces (partenaire, équipe, presse, Club) : après le code, chacun arrive directement dans le sien
+  var ESPACES = [
+    { rpc: 'partenaire_espace_lire', cle: 'flore-partenaires-session', url: '/partenaire/', nom: 'Espace partenaire' },
+    { rpc: 'benevole_espace_lire', cle: 'flore-benevole-session', url: '/benevole/', nom: 'Espace équipe' },
+    { rpc: 'presse_espace_lire', cle: 'flore-presse-session', url: '/presse/', nom: 'Espace presse' },
+    { rpc: 'club_espace_lire', cle: 'flore-club-session', url: '/club/', nom: 'Club Influence' }
+  ];
+  async function mesEspaces() {
+    if (api.demo || !api.client) return [];
+    var r = await Promise.all(ESPACES.map(function (e) {
+      return api.client.rpc(e.rpc).then(function (x) { return !x.error && x.data ? e : null; }, function () { return null; });
+    }));
+    return r.filter(Boolean);
+  }
+  // La session est déplacée (jamais copiée) vers l'espace choisi : un seul onglet renouvelle la connexion
+  function entrer(e) {
+    try { api.client.auth.stopAutoRefresh(); } catch (x) { /* rien */ }
+    var k = 'flore-exposants-session', v = null;
+    try { v = localStorage.getItem(k) || sessionStorage.getItem(k); } catch (x) { /* rien */ }
+    if (v) { try { localStorage.setItem(e.cle, v); localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (x) { /* rien */ } }
+    location.replace(e.url);
+  }
+  function ecranEspaces(liste) {
+    etat.fiche = null; majOnglets(); montrerSortie(true);
+    document.title = 'Mon espace FLORE';
+    remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:16px' },
+      h('div', { class: 'titre-page' }, h('span', { class: 'surtitre', text: 'FLORE 2027' }), h('h1', { text: 'Choisissez votre espace' }),
+        h('p', { text: 'Votre adresse ouvre plusieurs espaces FLORE.' })),
+      h('div', { class: 'pile', style: 'gap:10px' }, liste.map(function (e) {
+        return h('button', { type: 'button', class: 'bouton bouton-principal bouton-plein', text: e.nom, onclick: function () { entrer(e); } });
+      })),
+      h('button', { type: 'button', class: 'bouton-lien', text: 'Se déconnecter', onclick: function () { api.deconnexion().then(function () { ecranConnexion(); }); } }))));
+  }
+
   async function chargerFiche() {
     remplacer(app, h('div', { class: 'chargement', text: 'Chargement de votre espace…' }));
     try {
@@ -3837,6 +3890,9 @@
         return;
       }
       if (!f) {
+        var liste = await mesEspaces();
+        if (liste.length === 1) { entrer(liste[0]); return; }
+        if (liste.length > 1) { ecranEspaces(liste); return; }
         var admin = false;
         try { admin = await api.estAdmin(); } catch (e) { /* rien */ }
         ecranNonReconnu(admin);

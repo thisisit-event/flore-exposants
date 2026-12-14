@@ -175,7 +175,7 @@
         objet: 'FLORE 2027 · Votre dossier exposant, il manque quelques éléments', corps: bj +
         'Merci pour votre participation à FLORE. Pour finaliser votre dossier, il nous manque encore :\n\n' +
         items.map(function (i, n) { return (n + 1) + '. ' + i.exp; }).join('\n') +
-        '\n\nTout se complète dans votre espace exposant : https://exposants.flore-festival.fr, avec l\'adresse ' + ((x.emails_acces || [])[0] || e.mail) +
+        '\n\nTout se complète dans votre espace exposant : https://espace.flore-festival.fr, avec l\'adresse ' + ((x.emails_acces || [])[0] || e.mail) +
         '. Vous avez jusqu\'au ' + dateL(D.p.date_verrouillage) + '.\n\nUne question ? Répondez simplement à ce mail.\n\nBelle journée,' + sig };
     }
     return { motif: 'sans_nouvelles', objet: 'FLORE 2027 · Des nouvelles de votre côté ?', corps: bj +
@@ -185,14 +185,14 @@
     var x = e.x, p = prenom(x);
     return { motif: 'invitation', objet: 'FLORE 2027 · Votre espace exposant est ouvert', corps: 'Bonjour' + (p ? ' ' + p : '') + ',\n\n' +
       'Votre espace exposant FLORE est ouvert. Vous y renseignez tout ce qu\'il faut pour le festival : coordonnées, communication, produits, documents et logistique.\n\n' +
-      'Pour vous connecter : https://exposants.flore-festival.fr avec l\'adresse ' + (x.emails_acces || []).join(' ou ') + '. Vous recevrez un code par e-mail, sans mot de passe.\n\n' +
+      'Pour vous connecter : https://espace.flore-festival.fr avec l\'adresse ' + (x.emails_acces || []).join(' ou ') + '. Vous recevrez un code par e-mail, sans mot de passe.\n\n' +
       'Vous pouvez compléter votre fiche jusqu\'au ' + dateL(D.p.date_verrouillage) + '.\n\nAu plaisir de vous accueillir,\n\nL\'équipe FLORE' };
   }
   var GROUPES = {
     sans_nouvelles: { titre: 'Sans nouvelles depuis plus de ' + SANS_NOUVELLES + ' jours', objet: 'FLORE 2027 · Des nouvelles de votre côté ?',
       corps: function () { return 'Bonjour,\n\nNous revenons vers vous au sujet de FLORE, le samedi 17 avril 2027 à Ainterexpo, Bourg-en-Bresse. Où en êtes-vous ? Une question, répondez simplement à ce mail.\n\nBelle journée,\n\nL\'équipe FLORE'; } },
     pieces_manquantes: { titre: 'Pièces ou informations manquantes', objet: 'FLORE 2027 · Votre dossier exposant n\'est pas encore complet',
-      corps: function () { return 'Bonjour,\n\nVotre dossier exposant FLORE n\'est pas encore complet. Connectez-vous sur https://exposants.flore-festival.fr avec votre adresse habituelle : la page d\'accueil de votre espace vous indique ce qu\'il reste à faire, avant le ' + dateL(D.p.date_verrouillage) + '.\n\nUne question ? Répondez simplement à ce mail.\n\nBelle journée,\n\nL\'équipe FLORE'; } },
+      corps: function () { return 'Bonjour,\n\nVotre dossier exposant FLORE n\'est pas encore complet. Connectez-vous sur https://espace.flore-festival.fr avec votre adresse habituelle : la page d\'accueil de votre espace vous indique ce qu\'il reste à faire, avant le ' + dateL(D.p.date_verrouillage) + '.\n\nUne question ? Répondez simplement à ce mail.\n\nBelle journée,\n\nL\'équipe FLORE'; } },
     ticket_non_paye: { titre: 'Ticket non payé (facture envoyée)', objet: 'FLORE 2027 · Votre facture de réservation',
       corps: function () { return 'Bonjour,\n\nNotre facture de réservation vous a été envoyée par e-mail. Son règlement confirme votre place à FLORE. Si vous ne la retrouvez pas, répondez simplement à ce mail et nous vous la renvoyons.\n\nBelle journée,\n\nL\'équipe FLORE'; } }
   };

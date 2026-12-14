@@ -57,7 +57,7 @@ Message :
 **Rate limit for sending emails** : `100` par heure au minimum.
 
 ## 8. Adresse du site (Authentication > URL Configuration)
-**Site URL** : `https://exposants.flore-festival.fr`
+**Site URL** : `https://espace.flore-festival.fr`
 
 ## 9. Infomaniak (DNS de flore-festival.fr)
 - Ajouter un enregistrement **CNAME** : nom `exposants`, valeur `thisisit-event.github.io.`
@@ -71,7 +71,7 @@ Project Settings > **API** (ou **API Keys**) :
 Jamais la clé `service_role` ni une clé `sb_secret_`.
 
 ## Ensuite, au quotidien
-- Créer un exposant : page **Créer un exposant** de l'administration, ou demander à Claude dans claude.ai. Puis prévenir l'exposant : « Connectez-vous sur exposants.flore-festival.fr avec cette adresse. »
+- Créer un exposant : page **Créer un exposant** de l'administration, ou demander à Claude dans claude.ai. Puis prévenir l'exposant : « Connectez-vous sur espace.flore-festival.fr avec cette adresse. »
 - Fixer le prix des options : page **Options**. Une option sans prix reste invisible pour les exposants.
 - Le 16 mars 2027 : page **Paramètres** > « Figer les prix des options », puis export « Options commandées » pour Pennylane et Ainterexpo.
 - Après le festival : supprimer les assurances, Kbis, étiquettes et photos de présentoir au bout de 3 mois (RGPD).

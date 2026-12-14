@@ -3,7 +3,7 @@
 Pour l'espace exposant, lire et suivre CONSIGNES.md (fait foi).
 
 ## Repères techniques
-- Site statique (HTML, CSS, JavaScript), sans compilation. Servi par GitHub Pages sur https://exposants.flore-festival.fr (fichier `CNAME`).
+- Site statique (HTML, CSS, JavaScript), sans compilation. Servi par GitHub Pages sur https://espace.flore-festival.fr (fichier `CNAME`).
 - `index.html` + `assets/app.js` : l'espace exposant (navigation par `#/section`).
 - Le QG (https://admin.flore-festival.fr, dépôt `thisisit-event/flore-admin`) reprend cette administration dans l'onglet Exposants et gère les accès (tables `membres` et `acces`, fonctions `peut()` et `mes_acces()`). Ses migrations restent ici, dans `supabase/migrations/` : une seule histoire pour la base. Toute évolution de l'administration se fait désormais dans `flore-admin`.
 - `assets/api.js` : accès aux données (Supabase) et mode démonstration (`?demo`, données fictives, code 123456).

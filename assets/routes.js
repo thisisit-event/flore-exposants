@@ -1,4 +1,4 @@
-// FLORE 2027 · Espace exposant · Adresses propres : exposants.flore-festival.fr/stand, jamais /#/stand.
+// FLORE 2027 · Espace exposant · Adresses propres : espace.flore-festival.fr/stand, jamais /#/stand.
 // GitHub Pages ne sert que de vrais fichiers : toute autre adresse tombe sur 404.html, qui renvoie vers /?route=…
 // et l'adresse propre est remise aussitôt (sans rechargement visible). Les anciennes adresses en #/ restent valables.
 // Le reste de l'application garde sa forme interne « #/page » : FLORE_ROUTE.hash() la reconstruit depuis le chemin.
