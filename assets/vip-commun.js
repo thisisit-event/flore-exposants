@@ -1,5 +1,7 @@
 // FLORE 2027 · Espaces partenaire et Club Influence : connexion par code, outils communs.
 // Chaque page appelle VIP.demarrer({ session, titre, lire, rendre, demo }) ; ?demo = données fictives, rien n'est envoyé.
+// Design « régie » de l'espace exposant (15/12/2026) : menu latéral (.laterale) construit d'après les onglets que chaque
+// espace dessine (.vip-onglets, gardés hors de vue), repli « Menu » sur téléphone, connexion en .connexion / .carte.
 (function () {
   'use strict';
   var C = window.FLORE_CONFIG, DEMO = /[?&]demo\b/.test(location.search);
@@ -44,6 +46,35 @@
     return h + '</ol>';
   }
 
+  // Écrans de connexion : mêmes classes que l'espace exposant ; « vip-cx » reste, les espaces s'y repèrent pour ignorer ces formulaires
+  function carteCx(contenu) { return '<div class="connexion vip-cx"><div class="carte vip-cx-carte">' + contenu + '</div></div>'; }
+  function titreCx(titre, texte) { return '<div class="titre-page"><span class="surtitre">' + esc(opts.titre) + '</span><h1>' + titre + '</h1>' + (texte ? '<p>' + texte + '</p>' : '') + '</div>'; }
+
+  // Menu latéral : visible une fois connecté, rempli d'après les onglets de l'espace
+  var lat, nav, menu;
+  function modeConnecte(oui) {
+    if (!lat) return;
+    lat.classList.toggle('cache', !oui); menu.classList.toggle('cache', !oui);
+    document.body.classList.toggle('avec-laterale', !!oui);
+    if (!oui) { nav.innerHTML = ''; document.getElementById('lat-nom').innerHTML = ''; fermerMenu(); }
+  }
+  function fermerMenu() { document.body.classList.remove('menu-ouvert'); if (menu) menu.setAttribute('aria-expanded', 'false'); }
+  function synchroniserMenu() {
+    var o = app.querySelector('.vip-onglets');
+    if (!o || !lat) return;
+    o.setAttribute('aria-hidden', 'true');
+    nav.innerHTML = Array.prototype.map.call(o.querySelectorAll('button[data-vue]'), function (b) {
+      b.tabIndex = -1;
+      var i = b.querySelector('i'), titre = Array.prototype.filter.call(b.childNodes, function (n) { return n.nodeType === 3; }).map(function (n) { return n.textContent; }).join('').trim();
+      return '<button type="button" class="lat-lien" data-cible="' + esc(b.getAttribute('data-vue')) + '"' + (b.getAttribute('aria-current') ? ' aria-current="page"' : '') + '>' +
+        '<span class="lat-titre">' + esc(titre) + '</span>' + (i ? '<span class="lat-reste">' + esc(i.textContent) + '</span>' : '') + '</button>';
+    }).join('');
+    // Nom (et logo ou photo) de l'espace en haut du menu, comme le nom de l'exposant
+    var h1 = app.querySelector('.vip-hero h1'), img = app.querySelector('.vip-hero .vip-logo img'), nom = document.getElementById('lat-nom');
+    nom.innerHTML = (img ? '<span class="lat-logo-cadre"><img class="lat-logo' + (app.querySelector('.vip-hero .vip-avatar') ? '' : ' contenu') + '" alt="" src="' + esc(img.getAttribute('src')) + '"></span>' : '') +
+      '<span class="lat-nom-texte">' + esc(h1 ? h1.textContent : '') + '</span>';
+  }
+
   async function rpc(nom, params) {
     if (DEMO) return opts.demo(nom, params || {});
     var r = await client.rpc(nom, params || {});
@@ -52,13 +83,12 @@
   }
 
   function ecranEmail(msg) {
-    sortie.classList.add('cache');
-    app.innerHTML = '<div class="vip-cx"><div class="vip-cx-carte"><span class="vip-sur">' + esc(opts.titre) + '</span><h1>' + esc(opts.accroche || 'Bienvenue') + '</h1>' +
-      '<p>' + esc(opts.texteConnexion || 'Saisissez l\'adresse e-mail communiquée à FLORE. Vous recevrez un code de connexion à 6 chiffres.') + '</p>' +
+    sortie.classList.add('cache'); modeConnecte(false);
+    app.innerHTML = carteCx(titreCx(esc(opts.accroche || 'Bienvenue'), esc(opts.texteConnexion || 'Saisissez l\'adresse e-mail communiquée à FLORE. Vous recevrez un code de connexion à 6 chiffres.')) +
       '<form id="vip-f-email" class="vip-form"><label>Adresse e-mail<input type="email" name="email" autocomplete="email" required value="' + esc(email) + '"></label>' +
       '<button class="vip-btn" type="submit">Recevoir mon code</button><p class="vip-msg' + (msg ? ' err' : '') + '" role="status">' + esc(msg || '') + '</p></form>' +
       (ESPACE_DEMANDE && window.FLORE_DEMANDE ? '<p class="da-entre">' + T('Pas encore d\'accès ?', 'Pas encore d\'accès ?') + ' <button type="button" class="da-lien" id="vip-demander">Demander l\'accès</button></p>'
-        : opts.candidature ? '<p class="da-entre">' + esc(opts.candidature.texte) + ' <a class="da-lien" href="' + esc(opts.candidature.lien) + '">' + esc(opts.candidature.bouton) + '</a></p>' : '') + '</div></div>';
+        : opts.candidature ? '<p class="da-entre">' + esc(opts.candidature.texte) + ' <a class="da-lien" href="' + esc(opts.candidature.lien) + '">' + esc(opts.candidature.bouton) + '</a></p>' : ''));
     document.getElementById('vip-f-email').addEventListener('submit', async function (ev) {
       ev.preventDefault(); var b = this.querySelector('button'), m = this.querySelector('.vip-msg');
       email = this.email.value.trim().toLowerCase(); b.disabled = true; m.className = 'vip-msg'; m.textContent = 'Envoi du code…';
@@ -75,14 +105,14 @@
   // Pas encore d'accès : la demande part dans le Dashboard, le code arrive après validation (assets/demande-acces.js)
   function ecranDemande(note) {
     var v = document.querySelector('#vip-f-email [name="email"]'); if (v) email = v.value.trim().toLowerCase();
-    app.innerHTML = '<div class="vip-cx"><div class="vip-cx-carte"><span class="vip-sur">' + esc(opts.titre) + '</span><div id="vip-demande"></div></div></div>';
+    modeConnecte(false);
+    app.innerHTML = carteCx('<span class="surtitre">' + esc(opts.titre) + '</span><div id="vip-demande"></div>');
     window.FLORE_DEMANDE.monter(document.getElementById('vip-demande'), { espace: ESPACE_DEMANDE, email: email, bouton: 'vip-btn', tu: !!opts.tu, note: typeof note === 'string' ? note : '', retour: function () { ecranEmail(); } });
   }
   function ecranCode() {
-    app.innerHTML = '<div class="vip-cx"><div class="vip-cx-carte"><span class="vip-sur">' + esc(opts.titre) + '</span><h1>' + T('Votre code', 'Ton code') + '</h1>' +
-      '<p>Un code à 6 chiffres vient d\'être envoyé à <b>' + esc(email) + '</b>. ' + T('Pensez aux indésirables.', 'Pense à regarder tes indésirables.') + '</p>' +
+    app.innerHTML = carteCx(titreCx(T('Votre code', 'Ton code'), 'Un code à 6 chiffres vient d\'être envoyé à <b>' + esc(email) + '</b>. ' + T('Pensez aux indésirables.', 'Pense à regarder tes indésirables.')) +
       '<form id="vip-f-code" class="vip-form"><label>Code reçu<input name="code" class="vip-code-saisie" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>' +
-      '<button class="vip-btn" type="submit">Me connecter</button><p class="vip-msg" role="status"></p><button type="button" class="vip-lien" id="vip-autre">Changer d\'adresse</button></form></div></div>';
+      '<button class="vip-btn" type="submit">Me connecter</button><p class="vip-msg" role="status"></p><button type="button" class="vip-lien" id="vip-autre">Changer d\'adresse</button></form>');
     var f = document.getElementById('vip-f-code'); f.code.focus();
     document.getElementById('vip-autre').addEventListener('click', function () { ecranEmail(); });
     f.addEventListener('submit', async function (ev) {
@@ -96,13 +126,14 @@
   async function charger() {
     var D;
     try { D = await rpc(opts.lire); }
-    catch (e) { app.innerHTML = '<div class="vip-cx"><div class="vip-cx-carte"><h1>Lecture impossible</h1><p>' + esc(erreurTexte(e)) + '</p></div></div>'; return; }
+    catch (e) { modeConnecte(false); app.innerHTML = carteCx(titreCx('Lecture impossible', esc(erreurTexte(e)))); return; }
     if (!D) {
-      app.innerHTML = '<div class="vip-cx"><div class="vip-cx-carte"><span class="vip-sur">' + esc(opts.titre) + '</span><h1>Pas encore ouvert</h1><p>' + esc(opts.texteFerme) +
-        ' Écrivez-nous à <a href="mailto:contact@flore-festival.fr">contact@flore-festival.fr</a>.</p><button type="button" class="vip-btn vip-btn-blanc" id="vip-dec">Se déconnecter</button></div></div>';
+      modeConnecte(false);
+      app.innerHTML = carteCx(titreCx('Pas encore ouvert', esc(opts.texteFerme) + T(' Écrivez-nous à ', ' Écris-nous à ') + '<a href="mailto:contact@flore-festival.fr">contact@flore-festival.fr</a>.') +
+        '<button type="button" class="vip-btn vip-btn-blanc" id="vip-dec">Se déconnecter</button>');
       document.getElementById('vip-dec').addEventListener('click', deconnexion); return;
     }
-    sortie.classList.remove('cache'); opts.rendre(D);
+    sortie.classList.remove('cache'); modeConnecte(true); opts.rendre(D); synchroniserMenu();
   }
   async function recharger() { var D = await rpc(opts.lire); if (D) opts.rendre(D); return D; }
 
@@ -118,6 +149,28 @@
   async function demarrer(o) {
     opts = o; app = document.getElementById('vip-app'); sortie = document.getElementById('vip-sortie');
     sortie.addEventListener('click', deconnexion);
+    lat = document.getElementById('laterale'); nav = document.getElementById('onglets-in'); menu = document.getElementById('menu');
+    if (lat) {
+      menu.addEventListener('click', function () { var ouvert = document.body.classList.toggle('menu-ouvert'); menu.setAttribute('aria-expanded', ouvert ? 'true' : 'false'); });
+      document.getElementById('voile-menu').addEventListener('click', fermerMenu);
+      document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && document.body.classList.contains('menu-ouvert')) { fermerMenu(); menu.focus(); } });
+      // Une section du menu = l'onglet correspondant de l'espace (ses propres gestionnaires restent seuls à décider)
+      nav.addEventListener('click', function (ev) {
+        var b = ev.target.closest('[data-cible]'); if (!b) return;
+        var cible = app.querySelector('.vip-onglets button[data-vue="' + b.getAttribute('data-cible') + '"]');
+        fermerMenu();
+        if (cible) { cible.click(); window.scrollTo(0, 0); app.focus({ preventScroll: true }); }
+      });
+      // Chaque espace redessine tout #vip-app : le menu suit à chaque fois
+      new MutationObserver(synchroniserMenu).observe(app, { childList: true });
+    }
+    // Mode démonstration : même bandeau que l'espace exposant
+    if (DEMO) {
+      var bd = document.createElement('div');
+      bd.className = 'message message-alerte'; bd.setAttribute('style', 'border-radius:0;text-align:center;font-weight:800');
+      bd.textContent = 'Mode démonstration : données fictives, rien n\'est enregistré.';
+      document.body.insertBefore(bd, document.body.firstChild);
+    }
     // La photo de profil (ou le logo) de l'en-tête ramène toujours à l'accueil de l'espace, comme partout
     app.addEventListener('click', function (ev) {
       var l = ev.target.closest('.vip-hero .vip-logo'); if (!l) return;

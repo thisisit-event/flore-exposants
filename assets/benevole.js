@@ -317,6 +317,6 @@
   });
 
   V.demarrer({ session: 'flore-benevole-session', titre: 'Espace équipe', accroche: 'Ton espace FLORE', lire: 'benevole_espace_lire', rendre: rendre, demo: demo, tu: true,
-    texteConnexion: 'Entre l\'adresse e-mail que tu as donnée à FLORE (une fois accepté dans l\'équipe) : tu recevras un code de connexion à 6 chiffres.',
+    texteConnexion: 'Entre l\'adresse e-mail que tu as donnée à FLORE (une fois ta demande acceptée) : tu recevras un code de connexion à 6 chiffres.',
     texteFerme: 'Ton adresse est bien connectée, mais ton espace n\'est pas encore ouvert.' });
 })();

@@ -6,17 +6,25 @@
   var PALIERS = { majeur: 'Partenaire majeur', officiel: 'Partenaire officiel', digital: 'Partenaire Digital', media: 'Partenaire média', caution: 'Avec le parrainage', institution: 'Partenaire institutionnel', autre: 'Partenaire' };
   var ST = { a_faire: ['À venir', 'vip-p-avenir'], en_cours: ['En cours', 'vip-p-cours'], fait: ['Fait', 'vip-p-fait'] };
   var TYPES_DOC = { contrat: 'Contrat', convention: 'Convention', proposition: 'Proposition', dossier: 'Dossier', facture: 'Facture', autre: 'Document', logo: 'Logo', fiscal: 'Fiscal' };
+  // Catégories des livrables en base (minuscules) : libellés affichés ; une catégorie inconnue garde son nom, vide = Autres
+  var CATS = { story: 'Stories Instagram', post: 'Publications', video: 'Vidéos', annonce: 'Annonce', autre: 'Autres' };
+  var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  var PACK_DIGITAL = 'https://flore-festival.fr/devenir-partenaire/#pack-digital';
 
   // ------------------------------------------------------------------ Démonstration
   var X = {
-    partenaire: { nom: 'Marque Exemple', palier: 'officiel', formule: 'Partenaire officiel', statut: 'signe', signe_le: '2026-11-25', montant_ht: 4000, annonce_publique: true, annonce_le: '2026-12-01', invitations_quota: 4, logo: null, infos: { site: 'https://exemple.invalid', instagram: 'marque.exemple', texte: '' } },
+    partenaire: { nom: 'Marque Exemple', palier: 'officiel', formule: 'Partenaire officiel', statut: 'signe', signe_le: '2026-11-25', annonce_publique: true, annonce_le: '2026-12-01', invitations_quota: 4, logo: null, infos: { site: 'https://exemple.invalid', instagram: 'marque.exemple', texte: '' } },
     livrables: [
       { id: 'l1', libelle: 'Post d\'annonce du partenariat', categorie: 'Instagram', echeance: '2026-12-01', statut: 'fait' },
       { id: 'l2', libelle: 'Logo et lien sur la page Partenaires', categorie: 'Site', echeance: '2026-12-05', statut: 'fait' },
       { id: 'l3', libelle: 'Story dédiée avec lien', categorie: 'Instagram', echeance: '2027-01-15', statut: 'a_faire' },
       { id: 'l4', libelle: 'Logo sur l\'affiche officielle', categorie: 'Affiche', echeance: '2027-02-01', statut: 'en_cours' },
       { id: 'l5', libelle: 'Story dédiée avec lien', categorie: 'Instagram', echeance: '2027-03-15', statut: 'a_faire' },
-      { id: 'l6', libelle: 'Logo sur les plans XXL du festival', categorie: 'Sur place', echeance: '2027-04-10', statut: 'a_faire' }],
+      { id: 'l6', libelle: 'Logo sur les plans XXL du festival', categorie: 'Sur place', echeance: '2027-04-10', statut: 'a_faire' },
+      { id: 'l7', libelle: 'Story de avril', categorie: 'story', mois: '2027-04', statut: 'a_faire' },
+      { id: 'l8', libelle: 'Publication de octobre', categorie: 'post', mois: '2026-10', statut: 'fait' },
+      { id: 'l9', libelle: 'Capsules et extraits sur les réseaux', categorie: 'video', statut: 'a_faire' },
+      { id: 'l10', libelle: 'Bulle « À la une » individuelle avec lien', categorie: null, statut: 'en_cours' }],
     documents: [
       { id: 'd1', source: 'apercu', type: 'contrat', titre: 'Contrat de partenariat 2027', statut: 'signe', version: 2, date: '2026-11-25T10:00:00Z' },
       { id: 'd2', source: 'fichier', type: 'contrat', titre: 'Contrat signé (PDF)', statut: 'valide', date: '2026-11-25T10:00:00Z' }],
@@ -27,12 +35,24 @@
     invites: [{ id: 'i1', nom: 'Julie Martin', places: 2, confirme: true, note: 'Jeu concours · Ajouté par le partenaire' }],
     paiement: null
   };
-  if (/[?&]digital\b/.test(location.search)) { X.partenaire.palier = 'digital'; X.partenaire.formule = 'Partenaire Digital'; X.paiement = /[?&]digital=facture/.test(location.search) ? { statut: 'acceptee', lien: null, facturation_complete: false } : { statut: 'acceptee', lien: 'https://exemple.invalid/payer', facturation_complete: true }; }
+  // ?demo&digital : lien de paiement prêt ; &digital=facture : facturation à compléter ; &digital=attente : lien pas encore posé ;
+  // &digital=payee : payé, facture acquittée partagée
+  var DIG = /[?&]digital\b/.test(location.search) ? ((location.search.match(/[?&]digital=(\w+)/) || [])[1] || 'lien') : null;
+  if (DIG) {
+    X.partenaire.palier = 'digital'; X.partenaire.formule = 'Partenaire Digital';
+    if (DIG !== 'payee') { X.partenaire.statut = 'proposition'; X.partenaire.signe_le = null; X.partenaire.annonce_publique = false; X.partenaire.annonce_le = null; X.partenaire.invitations_quota = null; X.livrables = []; X.invites = []; }
+    X.paiement = DIG === 'facture' ? { statut: 'acceptee', lien: null, facturation_complete: false }
+      : DIG === 'attente' ? { statut: 'acceptee', lien: null, facturation_complete: true, raison_sociale: 'Marque Exemple SAS' }
+      : DIG === 'payee' ? { statut: 'payee', lien: 'https://exemple.invalid/payer', paye_le: '2026-12-12', facturation_complete: true, conditions_acceptees_le: '2026-12-11T10:00:00Z' }
+      : { statut: 'acceptee', lien: 'https://exemple.invalid/payer', facturation_complete: true, conditions_acceptees_le: null };
+    if (DIG === 'payee') { X.partenaire.invitations_quota = 2; X.documents.push({ id: 'd3', source: 'fichier', type: 'facture', titre: 'Facture acquittée Pack Partenaire Digital', statut: 'valide', chemin: 'partenaires/demo/facture.pdf', date: '2026-12-12T10:00:00Z' }); }
+  }
   function demo(nom, p) {
     if (nom === 'partenaire_espace_lire') return JSON.parse(JSON.stringify(X));
     if (nom === 'partenaire_doc_lire') return { titre: 'Contrat de partenariat 2027', html: '<h1 style="font-family:system-ui;color:#15395B">Contrat de partenariat 2027</h1><p style="font-family:system-ui">Aperçu de démonstration.</p>' };
     if (nom === 'partenaire_message_envoyer') { X.messages.push({ id: 'm' + Date.now(), auteur: 'partenaire', texte: p.p_texte, le: new Date().toISOString() }); return { ok: true }; }
     if (nom === 'partenaire_facturation') { if (!String(p.p_raison_sociale || '').trim() || String(p.p_adresse || '').trim().length < 5) throw new Error('Indiquez votre raison sociale et votre adresse de facturation complète.'); Object.assign(X.paiement, { raison_sociale: p.p_raison_sociale.trim(), adresse: p.p_adresse.trim(), siret: p.p_siret, tva_intra: p.p_tva_intra, facturation_complete: true }); return { ok: true }; }
+    if (nom === 'partenaire_digital_conditions') { X.paiement.conditions_acceptees_le = X.paiement.conditions_acceptees_le || new Date().toISOString(); return { ok: true }; }
     if (nom === 'partenaire_infos') { X.partenaire.infos = { site: p.p_site, instagram: p.p_instagram, texte: p.p_texte }; return { ok: true }; }
     if (nom === 'partenaire_invite_ajouter') {
       if (places(X) + p.p_places > X.partenaire.invitations_quota) throw new Error('Quota atteint : ' + X.partenaire.invitations_quota + ' places prévues au contrat.');
@@ -41,6 +61,14 @@
     if (nom === 'partenaire_invite_retirer') { X.invites = X.invites.filter(function (i) { return i.id !== p.p_id; }); return { ok: true }; }
     return null;
   }
+  // Date d'un livrable : son échéance, sinon le milieu de son mois (« 2027-04 » vaut 15 avril 2027)
+  function dateLiv(l) { return l.echeance || (l.mois ? l.mois + '-15' : null); }
+  function moisLettres(m) { var p = String(m || '').split('-'); return p.length >= 2 ? MOIS[Number(p[1]) - 1] + ' ' + p[0] : ''; }
+  function quandLiv(l) { return l.echeance ? V.jour(l.echeance) : l.mois ? moisLettres(l.mois) : ''; }
+  // « Story de avril » devient « Story d'avril » (élision devant avril, août, octobre)
+  function libelle(t) { return String(t || '').replace(/\b([Dd])e (avril|août|octobre)\b/g, "$1'$2"); }
+  function categorie(c) { return c ? (CATS[c] || c) : 'Autres'; }
+  function facture() { return (D.documents || []).filter(function (d) { return d.type === 'facture' && d.source === 'fichier'; })[0]; }
   function places(d) { return (d.invites || []).reduce(function (a, i) { return a + (Number(i.places) || 0); }, 0); }
 
   // ------------------------------------------------------------------ Écran
@@ -57,7 +85,7 @@
     h += '<div class="vip-corps"><div class="vip-stats">' +
       '<div class="vip-stat vip-stat-anneau">' + V.anneau(fait, L.length) + '<div><b>' + fait + ' / ' + L.length + '</b><span>contreparties livrées</span></div></div>' +
       '<div class="vip-stat"><b>' + (P.statut === 'signe' ? 'Signé' : 'En cours') + '</b><span>' + (P.signe_le ? 'depuis le ' + V.court(P.signe_le) : 'votre partenariat') + '</span></div>' +
-      '<div class="vip-stat"><b>' + (q ? places(D) + ' / ' + q : '·') + '</b><span>invitations attribuées</span></div>' +
+      '<div class="vip-stat"><b>' + (q ? places(D) + ' / ' + q : 'À venir') + '</b><span>invitations attribuées</span></div>' +
       '<div class="vip-stat"><b>' + (P.annonce_publique ? 'En ligne' : 'Bientôt') + '</b><span>annonce publique</span></div></div>';
     h += '<nav class="vip-onglets" aria-label="Sections">' + ONGLETS.map(function (o) {
       var n = o[0] === 'contreparties' ? L.length - fait : 0;
@@ -66,42 +94,63 @@
     app.innerHTML = h;
     if (vue === 'echanges') { var fil = app.querySelector('.vip-fil'); if (fil) fil.scrollTop = fil.scrollHeight; }
   }
-  function etatLiv(l) { return l.statut === 'fait' ? 'fait' : l.statut === 'en_cours' ? 'cours' : 'avenir'; }
-  function vAccueil() {
-    var P = D.partenaire, L = D.livrables || [], pay = D.paiement, h = '';
-    if (pay && pay.statut === 'acceptee' && !pay.lien && !pay.facturation_complete) h += '<form id="pf-fact" class="vip-carte vip-form vip-carte-soleil" style="margin-bottom:18px"><span class="vip-sur" style="color:var(--encre)">Pack Partenaire Digital · étape 1 sur 2</span><h2>Votre facturation</h2>' +
-      '<p class="vip-intro">Pour établir votre facture de 1 000 € HT. Le lien de paiement en ligne apparaît ici ensuite.</p>' +
+  // Pack Partenaire Digital : facturation, puis paiement en ligne (conditions acceptées d'abord), puis « Payé, merci »
+  function carteDigital(pay) {
+    var sur = '<span class="vip-sur" style="color:var(--encre)">Pack Partenaire Digital', delai = '<p class="vip-intro" style="margin:6px 0 0">Paiement confirmé sous 48 h ouvrées.</p>';
+    if (pay.statut === 'payee') {
+      var f = facture();
+      return '<div class="vip-carte vip-carte-soleil" style="margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap"><div>' + sur + '</span>' +
+        '<h3>' + (pay.paye_le ? 'Payé le ' + esc(V.jour(pay.paye_le)) : 'Paiement reçu') + '. Merci !</h3><p class="vip-intro" style="margin:6px 0 0">Vos contreparties et vos invitations sont ouvertes ci-dessous.</p></div>' +
+        (f ? '<button type="button" class="vip-btn vip-btn-blanc" data-doc="' + esc(f.id) + '" data-src="fichier" data-chemin="' + esc(f.chemin || '') + '">Télécharger la facture acquittée</button>' : '') + '</div>';
+    }
+    if (pay.statut !== 'acceptee') return '';
+    if (!pay.lien && !pay.facturation_complete) return '<form id="pf-fact" class="vip-carte vip-form vip-carte-soleil" style="margin-bottom:18px">' + sur + ' · étape 1 sur 2</span><h2>Votre facturation</h2>' +
+      '<p class="vip-intro">Pour établir votre facture de 1&nbsp;000&nbsp;€ HT. Le lien de paiement en ligne apparaît ici ensuite.</p>' +
       '<div class="vip-champs"><label>Raison sociale<input name="rs" maxlength="160" required value="' + esc(pay.raison_sociale || '') + '"></label><label><span>SIRET <small>(facultatif)</small></span><input name="siret" maxlength="20" inputmode="numeric" value="' + esc(pay.siret || '') + '"></label></div>' +
       '<label>Adresse de facturation<input name="adresse" maxlength="300" required autocomplete="street-address" value="' + esc(pay.adresse || '') + '" placeholder="Rue, code postal, ville"></label>' +
       '<label><span>N° de TVA intracommunautaire <small>(facultatif)</small></span><input name="tva" maxlength="20" value="' + esc(pay.tva_intra || '') + '"></label>' +
       '<button class="vip-btn" type="submit">Enregistrer ma facturation</button><p class="vip-msg" role="status"></p></form>';
-    else if (pay && pay.statut === 'acceptee' && !pay.lien) h += '<div class="vip-carte" style="margin-bottom:18px"><span class="vip-sur">Pack Partenaire Digital · étape 2 sur 2</span><h3>Facturation reçue (' + esc(pay.raison_sociale) + ') : votre lien de paiement arrive ici très vite.</h3></div>';
-    else if (pay && pay.statut === 'acceptee' && pay.lien) h += '<div class="vip-carte vip-carte-soleil" style="margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap"><div><span class="vip-sur" style="color:var(--encre)">Pack Partenaire Digital</span><h3>Votre facture de 1 000 € HT est prête</h3></div><a class="vip-btn" href="' + esc(pay.lien) + '" target="_blank" rel="noopener">Payer en ligne</a></div>';
+    if (!pay.lien) return '<div class="vip-carte" style="margin-bottom:18px">' + sur.replace(' style="color:var(--encre)"', '') + ' · étape 2 sur 2</span><h3>Facturation reçue' + (pay.raison_sociale ? ' (' + esc(pay.raison_sociale) + ')' : '') + ' : votre lien de paiement arrive ici très vite.</h3>' + delai + '</div>';
+    var ok = !!pay.conditions_acceptees_le;
+    return '<div class="vip-carte vip-carte-soleil" style="margin-bottom:18px">' + sur + ' · étape 2 sur 2</span><h3>Votre facture de 1&nbsp;000&nbsp;€ HT est prête</h3>' +
+      '<label class="pf-cgv" style="display:flex;gap:10px;align-items:flex-start;margin:14px 0 12px;font-weight:600;cursor:pointer"><input type="checkbox" id="pf-conditions" required' + (ok ? ' checked' : '') + ' style="width:20px;height:20px;flex:none;margin-top:1px">' +
+        '<span style="font-size:15px;line-height:1.4;text-transform:none;letter-spacing:0">J\'accepte les conditions du Pack Partenaire Digital <a href="' + PACK_DIGITAL + '" target="_blank" rel="noopener" style="font-weight:400">(voir le contenu du pack)</a></span></label>' +
+      '<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><a class="vip-btn" id="pf-payer" href="' + esc(pay.lien) + '" target="_blank" rel="noopener"' + (ok ? '' : ' aria-disabled="true" tabindex="-1" style="opacity:.45;pointer-events:none"') + '>Payer en ligne</a>' +
+        '<span class="vip-msg" role="status" style="margin:0">' + (ok ? '' : 'Cochez la case pour activer le paiement.') + '</span></div>' + delai + '</div>';
+  }
+  function etatLiv(l) { return l.statut === 'fait' ? 'fait' : l.statut === 'en_cours' ? 'cours' : 'avenir'; }
+  function vAccueil() {
+    var P = D.partenaire, L = D.livrables || [], pay = D.paiement, h = '';
+    if (pay) h += carteDigital(pay);
     var etapes = [{ date: P.signe_le, titre: 'Signature du partenariat', etat: P.signe_le ? 'fait' : 'cours' }];
     if (P.annonce_le || P.annonce_publique) etapes.push({ date: P.annonce_le, titre: 'Annonce publique de votre marque', etat: P.annonce_publique ? 'fait' : 'avenir' });
-    L.forEach(function (l) { etapes.push({ date: l.echeance || (l.mois ? l.mois + '-15' : null), titre: l.libelle, sous: l.categorie, etat: etatLiv(l) }); });
+    var sansDate = L.filter(function (l) { return !dateLiv(l); });
+    L.forEach(function (l) { if (dateLiv(l)) etapes.push({ date: dateLiv(l), titre: libelle(l.libelle), sous: categorie(l.categorie) + (l.echeance ? '' : ' · ' + moisLettres(l.mois)), etat: etatLiv(l) }); });
     etapes.push({ date: '2027-04-17', titre: 'FLORE Festival', sous: 'Ainterexpo, Bourg-en-Bresse · 11h à 22h', etat: 'final' });
     var dernier = (D.messages || []).filter(function (m) { return m.auteur === 'flore'; }).slice(-1)[0], q = P.invitations_quota;
-    h += '<div class="vip-deux"><section class="vip-carte"><header><div><span class="vip-sur">Jusqu\'au 17 avril</span><h2>Votre parcours</h2></div></header>' + V.frise(etapes.filter(function (e) { return e.date; })) + '</section>' +
+    h += '<div class="vip-deux"><section class="vip-carte"><header><div><span class="vip-sur">Jusqu\'au 17 avril</span><h2>Votre parcours</h2></div></header>' + V.frise(etapes.filter(function (e) { return e.date; })) +
+      (sansDate.length ? '<div class="pf-sansdate" style="margin-top:22px;padding-top:16px;border-top:1px solid rgba(21,57,91,.12)"><span class="vip-sur">Sans date</span><h3 style="margin:6px 0 4px">' + sansDate.length + ' contrepartie' + (sansDate.length > 1 ? 's' : '') + ' à caler avec vous</h3>' +
+        '<p class="vip-intro" style="margin:0 0 6px">La date s\'affichera ici dès qu\'elle est fixée.</p><ul class="vip-liste">' + sansDate.map(ligneLiv).join('') + '</ul></div>' : '') + '</section>' +
       '<div class="vip-pile">' +
         '<section class="vip-carte vip-carte-nuit"><span class="vip-sur">Dernier mot de FLORE</span>' + (dernier ? '<p style="font-size:17px;margin:10px 0 8px">' + esc(dernier.texte) + '</p><small style="color:rgba(255,255,255,.7)">' + V.heure(dernier.le) + '</small>' : '<p style="margin:10px 0">Une question, une date, un visuel à valider ? L\'équipe vous répond ici.</p>') +
           '<div style="margin-top:16px"><button type="button" class="vip-btn vip-btn-soleil" data-vue="echanges">Écrire à FLORE</button></div></section>' +
         '<section class="vip-billet"><div><span class="vip-sur" style="color:var(--encre)">Vos invités</span><h3>' + (q ? (q - places(D)) + ' place' + (q - places(D) > 1 ? 's' : '') + ' à attribuer' : 'Invitations') + '</h3><p>Samedi 17 avril 2027, de 11h à 22h</p>' +
-          '<button type="button" class="vip-lien" style="margin-top:10px;color:var(--encre)" data-vue="invitations">Nommer mes invités</button></div><div class="vip-billet-n"><b>' + (q || 0) + '</b><span>places</span></div></section>' +
+          '<button type="button" class="vip-lien" style="margin-top:10px;color:var(--encre)" data-vue="invitations">Nommer mes invités</button></div><div class="vip-billet-n">' + (q ? '<b>' + q + '</b><span>places</span>' : '<span>À venir</span>') + '</div></section>' +
         '<section class="vip-carte"><span class="vip-sur">Contrat et documents</span><h3 style="margin:6px 0 12px">' + (D.documents || []).length + ' document' + ((D.documents || []).length > 1 ? 's' : '') + ' partagé' + ((D.documents || []).length > 1 ? 's' : '') + '</h3>' +
           '<button type="button" class="vip-btn vip-btn-blanc" data-vue="documents">Ouvrir</button></section>' +
       '</div></div>';
     return h;
   }
   function ligneLiv(l) {
-    var s = ST[l.statut] || ST.a_faire, retard = l.statut !== 'fait' && l.echeance && l.echeance < V.aujourdhui();
-    return '<li class="vip-ligne"><span class="vip-ico' + (l.statut === 'fait' ? ' vip-ico-soleil' : '') + '">' + (l.statut === 'fait' ? '✓' : (l.echeance ? V.court(l.echeance).split(' ')[0] : '·')) + '</span><div><b>' + esc(l.libelle) + '</b><small>' + esc(l.categorie || '') + (l.echeance ? ' · ' + V.jour(l.echeance) : '') + '</small></div>' +
-      '<span class="vip-pill ' + (retard ? 'vip-p-cours' : s[1]) + '">' + (l.statut === 'fait' ? 'Fait' : s[0]) + '</span></li>';
+    var s = ST[l.statut] || ST.a_faire, d = dateLiv(l), retard = l.statut !== 'fait' && d && d < V.aujourdhui(), q = quandLiv(l);
+    var ico = l.statut === 'fait' ? '✓' : l.echeance ? V.court(l.echeance).split(' ')[0] : l.mois ? V.court(l.mois + '-15').split(' ')[1] : '…';
+    return '<li class="vip-ligne"><span class="vip-ico' + (l.statut === 'fait' ? ' vip-ico-soleil' : '') + '">' + esc(ico) + '</span><div><b>' + esc(libelle(l.libelle)) + '</b><small>' + esc(categorie(l.categorie)) + ' · ' + (q ? esc(q) : 'date à venir') + '</small></div>' +
+      '<span class="vip-pill ' + (retard ? 'vip-p-cours' : s[1]) + '">' + (l.statut === 'fait' ? 'Fait' : retard ? 'En retard' : s[0]) + '</span></li>';
   }
   function vContreparties() {
     var L = D.livrables || [];
-    if (!L.length) return '<p class="vip-vide">Vos contreparties apparaîtront ici dès la signature.</p>';
-    var G = {}; L.forEach(function (l) { var k = l.categorie || 'Autres'; (G[k] = G[k] || []).push(l); });
+    if (!L.length) return '<p class="vip-vide">Vos contreparties apparaîtront ici ' + (D.partenaire.palier === 'digital' ? 'dès votre paiement' : 'dès la signature') + '.</p>';
+    var G = {}; L.forEach(function (l) { var k = categorie(l.categorie); (G[k] = G[k] || []).push(l); });
     return '<p class="vip-intro">Ce que FLORE fait pour votre marque, avec les dates. Chaque ligne passe à « Fait » dès que c\'est publié ou livré.</p><div class="vip-pile">' +
       Object.keys(G).map(function (k) {
         var f = G[k].filter(function (l) { return l.statut === 'fait'; }).length;
@@ -117,16 +166,11 @@
     }).join('') + '</ul></section><div id="vip-apercu" style="margin-top:18px"></div>';
   }
   function vEchanges() {
-    var M = D.messages || [];
-    return '<section class="vip-carte"><header><h2>Échanges avec FLORE</h2></header><div class="vip-fil">' + (M.length ? M.map(function (m) {
-      var moi = m.auteur !== 'flore';
-      return '<div class="vip-m ' + (moi ? 'vip-m-moi' : 'vip-m-flore') + '"><div class="vip-bulle">' + esc(m.texte).replace(/\n/g, '<br>') + '</div><small>' + (moi ? 'Vous' : 'FLORE') + ' · ' + V.heure(m.le) + (moi && m.lu ? ' · lu' : '') + '</small></div>';
-    }).join('') : '<p class="vip-intro">Une question sur le contrat, une date, un visuel à valider : écrivez-nous ici.</p>') + '</div>' +
-      '<form id="pf-msg" class="vip-saisie"><textarea name="texte" rows="2" maxlength="4000" placeholder="Votre message à l\'équipe FLORE" required></textarea><button class="vip-btn" type="submit">Envoyer</button></form><p class="vip-msg" role="status"></p></section>';
+    return V.fil(D.messages, { id: 'pf-msg', moi: 'Vous', intro: 'Une question sur le contrat, une date, un visuel à valider : écrivez-nous ici.', placeholder: 'Votre message à l\'équipe FLORE' });
   }
   function vInvitations() {
     var P = D.partenaire, I = D.invites || [], u = places(D), q = P.invitations_quota;
-    if (!q) return '<p class="vip-vide">Vos invitations s\'ouvriront ici avec votre partenariat.</p>';
+    if (!q) return '<p class="vip-vide">Le nombre d\'invitations prévu à votre contrat apparaîtra ici.</p>';
     var h = '<section class="vip-billet" style="margin-bottom:18px"><div><span class="vip-sur" style="color:var(--encre)">Samedi 17 avril 2027 · 11h à 22h</span><h3>' + u + ' place' + (u > 1 ? 's' : '') + ' attribuée' + (u > 1 ? 's' : '') + ' sur ' + q + '</h3><p>Chaque invité est sur la liste de l\'accueil, à son nom. Pour un jeu concours, ajoutez les gagnants dès le tirage.</p></div><div class="vip-billet-n"><b>' + (q - u) + '</b><span>restantes</span></div></section>';
     h += '<div class="vip-deux"><section class="vip-carte"><header><h2>Vos invités</h2></header>' + (I.length ? '<ul class="vip-liste">' + I.map(function (i) {
       return '<li class="vip-ligne"><span class="vip-ico vip-ico-soleil">' + i.places + '</span><div><b>' + esc(i.nom) + '</b><small>' + i.places + ' place' + (i.places > 1 ? 's' : '') + (i.note ? ' · ' + esc(String(i.note).replace(/ ?·? ?Ajouté par le partenaire$/, '')) : '') + '</small></div><button type="button" class="vip-btn vip-btn-non" data-retirer="' + esc(i.id) + '">Retirer</button></li>';
@@ -138,7 +182,7 @@
   }
   function vMarque() {
     var i = D.partenaire.infos || {};
-    return '<form id="pf-marque" class="vip-carte vip-form"><span class="vip-sur">Pour le site et les publications</span><h2>Votre marque</h2><p class="vip-intro">Votre logo en haute définition (SVG ou PNG) : envoyez-le dans Échanges avec un lien de téléchargement.</p>' +
+    return '<form id="pf-marque" class="vip-carte vip-form"><span class="vip-sur">Pour le site et les publications</span><h2>Votre marque</h2><p class="vip-intro">Envoyez votre logo (SVG ou PNG haute définition) dans Échanges, avec un lien WeTransfer ou Drive.</p>' +
       '<div class="vip-champs"><label>Site<input name="site" maxlength="300" value="' + esc(i.site || '') + '" placeholder="votremarque.fr"></label><label>Instagram<input name="instagram" maxlength="120" value="' + esc(i.instagram ? '@' + i.instagram : '') + '" placeholder="@votremarque"></label></div>' +
       '<label><span>Présentation de votre marque <small>(1 200 caractères au plus)</small></span><textarea name="texte" rows="5" maxlength="1200">' + esc(i.texte || '') + '</textarea></label>' +
       '<button class="vip-btn" type="submit">Enregistrer</button><p class="vip-msg" role="status"></p></form>';
@@ -167,6 +211,19 @@
     }
     var r = ev.target.closest('[data-retirer]');
     if (r) { if (!confirm('Retirer cet invité de la liste ?')) return; r.disabled = true; try { await V.rpc('partenaire_invite_retirer', { p_id: r.getAttribute('data-retirer') }); await V.recharger(); } catch (e) { alert(V.erreurTexte(e)); r.disabled = false; } }
+  });
+  app.addEventListener('change', async function (ev) {
+    if (ev.target.id !== 'pf-conditions') return;
+    var c = ev.target, a = document.getElementById('pf-payer'), m = a && a.parentNode.querySelector('.vip-msg');
+    function activer(oui) { if (!a) return; a.style.opacity = oui ? '' : '.45'; a.style.pointerEvents = oui ? '' : 'none'; if (oui) { a.removeAttribute('aria-disabled'); a.removeAttribute('tabindex'); } else { a.setAttribute('aria-disabled', 'true'); a.setAttribute('tabindex', '-1'); } }
+    if (!c.checked) { activer(false); if (m) { m.className = 'vip-msg'; m.textContent = 'Cochez la case pour activer le paiement.'; } return; }
+    c.disabled = true;
+    try { await V.rpc('partenaire_digital_conditions'); if (D.paiement) D.paiement.conditions_acceptees_le = D.paiement.conditions_acceptees_le || new Date().toISOString(); }
+    catch (e) {
+      // Tant que la migration 20261215130000_partenaire_espace n'est pas appliquée, la fonction n'existe pas : on n'empêche pas le paiement
+      if (!(e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function|does not exist/i.test(e.message || '')))) { c.checked = false; c.disabled = false; if (m) { m.className = 'vip-msg err'; m.textContent = V.erreurTexte(e); } return; }
+    }
+    c.disabled = false; activer(true); if (m) { m.className = 'vip-msg'; m.textContent = ''; }
   });
   app.addEventListener('submit', async function (ev) {
     // Les écrans de connexion et de demande d'accès ont leurs propres formulaires (vip-commun.js, demande-acces.js) : on n'y touche pas
