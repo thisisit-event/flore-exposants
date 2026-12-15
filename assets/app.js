@@ -3781,9 +3781,11 @@
     porte(true); document.title = 'Demander l\'accès · Mon espace FLORE';
     var choix = [
       { nom: 'Exposant', txt: 'Un stand au Jardin des Saveurs ou à la Boutique', go: function () { ecranDemandeAcces(); } },
-      { nom: 'Partenaire', txt: 'Une marque ou une entreprise partenaire', url: '/partenaire/?demande' },
-      { nom: 'Bénévole', txt: 'Rejoindre l\'équipe du festival', url: '/benevole/?demande' },
-      { nom: 'Journaliste', txt: 'Une demande d\'accréditation presse', url: '/presse/?demande' }
+      { nom: 'Annonceur · Pack Digital', txt: 'Votre marque sur le site et l\'Instagram de FLORE', url: '/partenaire/?demande=digital' },
+      { nom: 'Partenaire', txt: 'Un partenariat déjà discuté avec FLORE', url: '/partenaire/?demande' },
+      { nom: 'Bénévole ou comité', txt: 'Rejoindre l\'équipe du festival', url: '/benevole/?demande' },
+      { nom: 'Journaliste', txt: 'Une demande d\'accréditation presse', url: '/presse/?demande' },
+      { nom: 'Créateur de contenu', txt: 'Rejoindre le Club Influence', url: '/club/?demande' }
     ];
     remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:16px' },
       h('div', { class: 'titre-page' }, h('span', { class: 'surtitre', text: 'FLORE 2027' }), h('h1', { text: 'Demander l\'accès' }),

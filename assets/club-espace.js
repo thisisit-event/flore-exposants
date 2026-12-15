@@ -130,7 +130,6 @@
   });
 
   V.demarrer({ session: 'flore-club-session', titre: 'Club Influence', accroche: 'Ton espace Club Influence', lire: 'club_espace_lire', rendre: rendre, demo: demo, tu: true,
-    candidature: { texte: 'Pas encore membre ?', bouton: 'Candidate au Club Influence', lien: 'https://flore-festival.fr/club-influence/' },
-    texteConnexion: 'Entre l\'adresse e-mail de ta candidature : tu recevras un code de connexion à 6 chiffres.',
+    texteConnexion: 'Entre l\'adresse e-mail de ta demande : tu recevras un code de connexion à 6 chiffres.',
     texteFerme: 'Ton adresse est bien connectée, mais ton espace n\'est pas encore ouvert.' });
 })();

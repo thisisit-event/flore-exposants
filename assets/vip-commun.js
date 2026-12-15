@@ -6,8 +6,30 @@
   'use strict';
   var C = window.FLORE_CONFIG, DEMO = /[?&]demo\b/.test(location.search);
   var app, sortie, client = null, email = '', opts = null;
-  // Espaces où l'on peut demander l'accès depuis la connexion (le Club et la presse ont leur candidature)
-  var ESPACE_DEMANDE = /^\/partenaire\//.test(location.pathname) ? 'partenaire' : /^\/benevole\//.test(location.pathname) ? 'equipe' : /^\/presse\//.test(location.pathname) ? 'presse' : null;
+  // Tous les espaces acceptent une demande d'accès depuis la connexion : même fenêtre courte (assets/demande-acces.js, 15/12/2026)
+  var ESPACE_DEMANDE = /^\/partenaire\//.test(location.pathname) ? 'partenaire' : /^\/benevole\//.test(location.pathname) ? 'equipe' : /^\/presse\//.test(location.pathname) ? 'presse' : /^\/club\//.test(location.pathname) ? 'club' : null;
+  // ?demande=digital : l'annonceur arrive directement sur la demande du Pack Digital
+  var DEMANDE_DIGITAL = ESPACE_DEMANDE === 'partenaire' && /[?&]demande=digital\b/.test(location.search);
+  // Porte d'entrée : même grand panneau que l'espace exposant tant qu'on n'est pas connecté
+  var PORTES = {
+    partenaire: ['Espace partenaire', 'Marques et annonceurs : votre partenariat, vos contenus et vos invitations, au même endroit.'],
+    equipe: ['Espace équipe', 'Bénévoles et comité : ton planning, tes missions et tout ce qu\'il faut pour le jour J.'],
+    presse: ['Espace presse', 'Journalistes : votre accréditation, le kit presse et vos demandes d\'interview.'],
+    club: ['Club Influence', 'Créatrices et créateurs de contenu : tes invitations, ton code promo et tes collabs.']
+  };
+  function porte(oui) {
+    var cadre = document.querySelector('.cadre');
+    if (oui && cadre && !document.querySelector('.porte') && PORTES[ESPACE_DEMANDE]) {
+      var P = PORTES[ESPACE_DEMANDE], s = document.createElement('section');
+      s.className = 'porte'; s.setAttribute('aria-label', 'FLORE Festival 2027');
+      s.innerHTML = '<a class="porte-logo" href="https://flore-festival.fr/"><img src="/assets/logo-flore-blanc.png" alt="FLORE Festival" width="120" height="52"></a>' +
+        '<div class="porte-coeur"><h2 class="porte-titre">' + esc(P[0]) + '</h2><p class="porte-sous">' + esc(P[1]) + '</p>' +
+        '<ul class="porte-publics"><li>Exposants</li><li>Partenaires</li><li>Équipe</li><li>Presse</li><li>Club</li></ul></div>' +
+        '<p class="porte-date">Samedi 17 avril 2027 · Ainterexpo, Bourg-en-Bresse</p>';
+      cadre.insertBefore(s, cadre.firstChild);
+    }
+    document.body.classList.toggle('mode-porte', !!oui);
+  }
   // « ?demande » (lien du site public, ex. flore-festival.fr/presse/) ouvre directement l'écran « Demander l'accès »
   var DEMANDE_DIRECTE = !!(ESPACE_DEMANDE && window.FLORE_DEMANDE && /[?&]demande\b/.test(location.search));
 
@@ -53,6 +75,7 @@
   // Menu latéral : visible une fois connecté, rempli d'après les onglets de l'espace
   var lat, nav, menu;
   function modeConnecte(oui) {
+    porte(!oui);
     if (!lat) return;
     lat.classList.toggle('cache', !oui); menu.classList.toggle('cache', !oui);
     document.body.classList.toggle('avec-laterale', !!oui);
@@ -103,11 +126,22 @@
     if (dmd) dmd.addEventListener('click', function () { ecranDemande(); });
   }
   // Pas encore d'accès : la demande part dans le Dashboard, le code arrive après validation (assets/demande-acces.js)
-  function ecranDemande(note) {
+  function ecranDemande(note, espace) {
     var v = document.querySelector('#vip-f-email [name="email"]'); if (v) email = v.value.trim().toLowerCase();
     modeConnecte(false);
-    app.innerHTML = carteCx('<span class="surtitre">' + esc(opts.titre) + '</span><div id="vip-demande"></div>');
-    window.FLORE_DEMANDE.monter(document.getElementById('vip-demande'), { espace: ESPACE_DEMANDE, email: email, bouton: 'vip-btn', tu: !!opts.tu, note: typeof note === 'string' ? note : '', retour: function () { ecranEmail(); } });
+    // Espace partenaire : on dit d'abord si l'on vient pour le Pack Digital (annonceur) ou un partenariat déjà discuté avec FLORE
+    if (ESPACE_DEMANDE === 'partenaire' && !espace) {
+      app.innerHTML = carteCx('<span class="surtitre">' + esc(opts.titre) + '</span><div class="da-form"><h2>Demander l\'accès</h2>' +
+        (typeof note === 'string' && note ? '<p class="da-note" role="status">' + esc(note) + '</p>' : '') + '<p class="da-intro">Vous êtes :</p><div class="da-choix">' +
+        '<button type="button" data-esp="digital"><b>Annonceur · Pack Digital</b><span>Votre marque sur le site et l\'Instagram de FLORE, 1 000 € HT</span></button>' +
+        '<button type="button" data-esp="partenaire"><b>Partenaire</b><span>Un partenariat déjà discuté avec FLORE (stand, visibilité, activation)</span></button></div>' +
+        '<button type="button" class="da-lien" id="vip-retour">J\'ai déjà un accès : recevoir mon code</button></div>');
+      Array.prototype.forEach.call(app.querySelectorAll('[data-esp]'), function (b) { b.addEventListener('click', function () { ecranDemande(note, b.getAttribute('data-esp')); }); });
+      document.getElementById('vip-retour').addEventListener('click', function () { ecranEmail(); });
+      return;
+    }
+    app.innerHTML = carteCx('<span class="surtitre">' + esc(espace === 'digital' ? 'Pack Digital · Annonceur' : opts.titre) + '</span><div id="vip-demande"></div>');
+    window.FLORE_DEMANDE.monter(document.getElementById('vip-demande'), { espace: espace || ESPACE_DEMANDE, email: email, bouton: 'vip-btn', tu: !!opts.tu, note: typeof note === 'string' ? note : '', retour: function () { ecranEmail(); } });
   }
   function ecranCode() {
     app.innerHTML = carteCx(titreCx(T('Votre code', 'Ton code'), 'Un code à 6 chiffres vient d\'être envoyé à <b>' + esc(email) + '</b>. ' + T('Pensez aux indésirables.', 'Pense à regarder tes indésirables.')) +
@@ -182,10 +216,10 @@
     new MutationObserver(function () {
       app.querySelectorAll('.vip-hero .vip-logo:not([role])').forEach(function (l) { l.setAttribute('role', 'button'); l.setAttribute('tabindex', '0'); l.setAttribute('aria-label', 'Retour à l\'accueil'); l.title = 'Accueil'; });
     }).observe(app, { childList: true, subtree: true });
-    if (DEMO) { if (DEMANDE_DIRECTE) ecranDemande(); else await charger(); return; }
+    if (DEMO) { if (DEMANDE_DIRECTE) ecranDemande('', DEMANDE_DIGITAL ? 'digital' : undefined); else await charger(); return; }
     client = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: o.session } });
     var s = (await client.auth.getSession()).data.session;
-    if (s) { email = (s.user && s.user.email) || ''; await charger(); } else if (DEMANDE_DIRECTE) ecranDemande(); else ecranEmail();
+    if (s) { email = (s.user && s.user.email) || ''; await charger(); } else if (DEMANDE_DIRECTE) ecranDemande('', DEMANDE_DIGITAL ? 'digital' : undefined); else ecranEmail();
   }
 
   window.VIP = { demo: DEMO, esc: esc, jour: jour, court: court, heure: heure, aujourdhui: aujourdhui, jMoins: jMoins, nombre: nombre, erreurTexte: erreurTexte,

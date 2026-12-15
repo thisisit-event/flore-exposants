@@ -13,3 +13,11 @@
 .da-entre { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid rgba(20, 24, 29, .14); font-size: 14px; text-align: center; }
 @media (max-width: 480px) { .da-2 { grid-template-columns: 1fr; } }
 .da-note { margin: 0 0 4px; padding: 10px 12px; border-left: 3px solid #D9ED4D; border-radius: 6px; background: rgba(217, 237, 77, .14); font-size: 14px; line-height: 1.45; font-weight: 600; }
+.da-form select { box-sizing: border-box; width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid rgba(20, 24, 29, .28); border-radius: 8px; background: #fff; color: #14181D; font: inherit; font-size: 16px; font-weight: 400; }
+.da-case { grid-template-columns: auto 1fr; align-items: start; gap: 10px !important; font-weight: 400 !important; font-size: 13px !important; line-height: 1.45; }
+.da-case input { width: 18px; height: 18px; min-height: 0; margin: 2px 0 0; }
+.da-choix { display: grid; gap: 10px; }
+.da-choix button { display: grid; gap: 2px; width: 100%; padding: 12px 16px; border: 1px solid rgba(20, 24, 29, .2); border-radius: 6px; background: #fff; color: #14181D; font: inherit; text-align: left; cursor: pointer; }
+.da-choix button:hover { border-color: #1B2A4A; }
+.da-choix b { font-size: 15px; }
+.da-choix span { font-size: 13px; opacity: .75; }

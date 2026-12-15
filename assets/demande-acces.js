@@ -10,13 +10,28 @@
     exposant: { struct: 'Nom de votre structure', aide: 'Boulangerie, marque, restaurant…', msg: 'Ce que vous proposez (facultatif)' },
     partenaire: { struct: 'Votre entreprise', aide: '', msg: 'Votre rôle dans le partenariat (facultatif)' },
     equipe: { struct: '', aide: '', msg: 'Ce qui vous donne envie de rejoindre l\'équipe (facultatif)', msgTu: 'Ce qui te donne envie de rejoindre l\'équipe (facultatif)' },
-    presse: { struct: 'Votre média', aide: 'Journal, radio, télévision, site, podcast…', msg: 'Votre sujet ou votre besoin (facultatif)' }
+    presse: { struct: 'Votre média', aide: 'Journal, radio, télévision, site, podcast…', msg: 'Votre sujet ou votre besoin (facultatif)' },
+    // Club Influence et Pack Digital : même fenêtre courte, le reste se complète dans l'espace une fois la demande acceptée
+    club: { struct: 'Ton compte Instagram', aide: '@toncompte', msg: 'Ton contenu en une phrase', msgRequis: true, accord: true },
+    digital: { struct: 'Votre marque', aide: '', categorie: true, msg: 'Un mot sur votre marque (facultatif)', accord: true }
   };
+  var CATEGORIES = [['alimentaire_sg', 'Aliments sans gluten sous votre marque'], ['alimentaire', 'Autres produits alimentaires'], ['boisson', 'Boissons'],
+    ['sante', 'Santé, bien-être'], ['cosmetique', 'Cosmétique, hygiène'], ['service', 'Service, application, média'], ['autre', 'Autre']];
 
   async function envoyer(espace, d) {
     if (DEMO) return { ok: true };
     if (!client) client = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'flore-demande-acces' } });
-    var r = await client.rpc('espace_acces_demander', { p_espace: espace, p_email: d.email, p_prenom: d.prenom || null, p_nom: d.nom || null, p_structure: d.structure || null, p_message: d.message || null });
+    var r;
+    if (espace === 'club') {
+      var pseudo = d.structure.replace(/^@+/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/[\/?#].*$/, '');
+      r = await client.rpc('club_candidater', { p_prenom: d.prenom, p_nom: d.nom, p_pseudo: pseudo, p_email: d.email, p_telephone: null, p_ville: null,
+        p_reseaux: [{ reseau: 'instagram', lien: 'https://www.instagram.com/' + pseudo + '/' }], p_reseau_principal: 'instagram', p_audience_france: null,
+        p_liens: [], p_contenu: d.message, p_envies: [], p_message: null, p_consentement: true, p_piege: null });
+    } else if (espace === 'digital') {
+      r = await client.rpc('partenaire_digital_demander', { p_marque: d.structure, p_site: null, p_instagram: null, p_categorie: d.categorie, p_raison_sociale: null,
+        p_siret: null, p_tva_intra: null, p_adresse: null, p_prenom: d.prenom, p_nom: d.nom, p_fonction: null, p_email: d.email, p_telephone: null,
+        p_message: d.message || null, p_consentement: true, p_piege: null });
+    } else r = await client.rpc('espace_acces_demander', { p_espace: espace, p_email: d.email, p_prenom: d.prenom || null, p_nom: d.nom || null, p_structure: d.structure || null, p_message: d.message || null });
     if (r.error) throw r.error;
     return r.data;
   }
@@ -30,8 +45,10 @@
       '<p class="da-intro">' + V('FLORE valide votre demande et vous envoie votre code de connexion par e-mail.', 'FLORE valide ta demande et t\'envoie ton code de connexion par e-mail.') + '</p>' +
       '<label>Adresse e-mail<input type="email" name="email" autocomplete="email" required maxlength="200" value="' + esc(o.email || '') + '"></label>' +
       '<div class="da-2"><label>Prénom<input name="prenom" autocomplete="given-name" required maxlength="80"></label><label>Nom<input name="nom" autocomplete="family-name" required maxlength="80"></label></div>' +
-      (T.struct ? '<label>' + T.struct + '<input name="structure" autocomplete="organization" required maxlength="160"' + (T.aide ? ' placeholder="' + esc(T.aide) + '"' : '') + '></label>' : '') +
-      '<label>' + (o.tu && T.msgTu ? T.msgTu : T.msg) + '<textarea name="message" rows="3" maxlength="1000"></textarea></label>' +
+      (T.struct ? '<label>' + T.struct + '<input name="structure"' + (o.espace === 'club' ? ' autocapitalize="none" autocorrect="off" spellcheck="false"' : ' autocomplete="organization"') + ' required maxlength="160"' + (T.aide ? ' placeholder="' + esc(T.aide) + '"' : '') + '></label>' : '') +
+      (T.categorie ? '<label>Vos produits<select name="categorie" required><option value="">Choisir</option>' + CATEGORIES.map(function (c) { return '<option value="' + c[0] + '">' + esc(c[1]) + '</option>'; }).join('') + '</select></label>' : '') +
+      '<label>' + (o.tu && T.msgTu ? T.msgTu : T.msg) + '<textarea name="message" rows="3" maxlength="1000"' + (T.msgRequis ? ' required' : '') + '></textarea></label>' +
+      (T.accord ? '<label class="da-case"><input type="checkbox" name="accord" required><span>J\'accepte que mes informations servent seulement à traiter ma demande (MG Entertainment, organisateur de FLORE).</span></label>' : '') +
       '<button type="submit" class="' + esc(o.bouton || '') + '">Envoyer ma demande</button>' +
       '<p class="da-msg" role="status"></p>' +
       (o.retour ? '<button type="button" class="da-lien" data-da-retour>J\'ai déjà un accès : recevoir mon code</button>' : '') + '</form>';
@@ -39,10 +56,11 @@
     var r = f.querySelector('[data-da-retour]'); if (r) r.addEventListener('click', o.retour);
     f.addEventListener('submit', async function (ev) {
       ev.preventDefault();
-      var d = { email: f.email.value.trim().toLowerCase(), prenom: f.prenom.value.trim(), nom: f.nom.value.trim(), structure: f.structure ? f.structure.value.trim() : '', message: f.message.value.trim() };
+      var d = { email: f.email.value.trim().toLowerCase(), prenom: f.prenom.value.trim(), nom: f.nom.value.trim(), structure: f.structure ? f.structure.value.trim() : '', categorie: f.categorie ? f.categorie.value : '', message: f.message.value.trim() };
       m.className = 'da-msg da-err';
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) { m.textContent = V('Saisissez une adresse e-mail valide.', 'Saisis une adresse e-mail valide.'); return; }
-      if (!d.prenom || !d.nom || (f.structure && !d.structure)) { m.textContent = 'Merci de remplir les champs obligatoires.'; return; }
+      if (!d.prenom || !d.nom || (f.structure && !d.structure) || (f.categorie && !d.categorie) || (T.msgRequis && !d.message)) { m.textContent = 'Merci de remplir les champs obligatoires.'; return; }
+      if (f.accord && !f.accord.checked) { m.textContent = V('Cochez la case d\'accord pour envoyer votre demande.', 'Coche la case d\'accord pour envoyer ta demande.'); return; }
       if (/[<>]/.test(d.prenom + d.nom + d.structure + d.message)) { m.textContent = 'Les signes < et > ne sont pas acceptés.'; return; }
       var b = f.querySelector('button[type="submit"]'); b.disabled = true; m.className = 'da-msg'; m.textContent = 'Envoi…';
       try {
@@ -54,7 +72,7 @@
         b.disabled = false; m.className = 'da-msg da-err';
         var t = (e && e.message) || '';
         m.textContent = /pas encore ouvertes|42501|permission/i.test(t) ? V('Les demandes en ligne ne sont pas encore ouvertes. Écrivez-nous à ', 'Les demandes en ligne ne sont pas encore ouvertes. Écris-nous à ') + C.contact + '.'
-          : /Beaucoup de demandes/.test(t) ? t : /fetch|network/i.test(t) ? V('Connexion impossible. Vérifiez votre réseau et réessayez.', 'Connexion impossible. Vérifie ton réseau et réessaie.') : V('La demande n\'est pas partie. Écrivez-nous à ', 'La demande n\'est pas partie. Écris-nous à ') + C.contact + '.';
+          : /Beaucoup de demandes|ouvriront bientôt|ouvrira bientôt|Schär/.test(t) || (e && e.code === '22023') ? t : /fetch|network/i.test(t) ? V('Connexion impossible. Vérifiez votre réseau et réessayez.', 'Connexion impossible. Vérifie ton réseau et réessaie.') : V('La demande n\'est pas partie. Écrivez-nous à ', 'La demande n\'est pas partie. Écris-nous à ') + C.contact + '.';
       }
     });
     setTimeout(function () { var x = f.querySelector(o.email ? '[name="prenom"]' : '[name="email"]'); if (x) x.focus(); }, 50);
