@@ -161,9 +161,13 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
   m = await erreur('eq-ecrit@test.fr', () => q(`update public.personnes set statut = 'refuse' where id = $1`, [max.id]));
   vrai(m && m.includes('« Accepter »'), 'le statut ne se change pas en direct');
   // Changer de type vers bénévole : la majorité doit être confirmée en même temps
-  const [ines] = await comme('eq-ecrit@test.fr', () => q(`insert into public.personnes (prenom, nom, type) values ('Inès', 'Essai', 'comite') returning id, statut`));
-  m = await erreur('eq-ecrit@test.fr', () => q(`update public.personnes set type = 'benevole' where id = $1`, [ines.id]));
-  vrai(ines.statut === 'accepte' && m && m.startsWith('Majorité non confirmée'), 'comité accepté passé bénévole sans majorité confirmée : refusé');
+  // Comité : majorité confirmée exigée comme pour un bénévole (20261215240000) ; sans elle, ajouté « en_attente »
+  const [sansMaj] = await comme('eq-ecrit@test.fr', () => q(`insert into public.personnes (prenom, nom, type) values ('Ilan', 'Essai', 'comite') returning id, statut`));
+  vrai(sansMaj.statut === 'en_attente', 'comité ajouté sans majorité confirmée : en attente, pas accepté');
+  await comme('eq-ecrit@test.fr', () => q(`delete from public.personnes where id = $1`, [sansMaj.id]));
+  const [ines] = await comme('eq-ecrit@test.fr', () => q(`insert into public.personnes (prenom, nom, type, majeur) values ('Inès', 'Essai', 'comite', true) returning id, statut`));
+  m = await erreur('eq-ecrit@test.fr', () => q(`update public.personnes set majeur = false where id = $1`, [ines.id]));
+  vrai(ines.statut === 'accepte' && m && m.startsWith('Majorité non confirmée'), 'comité accepté déclaré mineur : refusé');
   vrai((await erreur('eq-ecrit@test.fr', () => q(`update public.personnes set type = 'benevole', majeur = true where id = $1`, [ines.id]))) === null, 'passé bénévole avec la majorité confirmée : accepté');
   m = await erreur('eq-ecrit@test.fr', () => q(`update public.personnes set majeur = false where id = $1`, [ines.id]));
   vrai(m && m.startsWith('Majorité non confirmée'), 'bénévole accepté déclaré mineur : refusé tant qu\'il n\'est pas remis en attente');
@@ -367,7 +371,7 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
   }
   // Comité, bureau, pro : seuls les acceptés comptent. En attente, candidat, refusé ou retiré : postes libérés, plus de badge,
   // et un changement de type ne rend rien
-  const [cora] = await comme('eq-ecrit@test.fr', () => q(`insert into public.personnes (prenom, nom, type) values ('Cora', 'Essai', 'comite') returning id, statut`));
+  const [cora] = await comme('eq-ecrit@test.fr', () => q(`insert into public.personnes (prenom, nom, type, majeur) values ('Cora', 'Essai', 'comite', true) returning id, statut`));
   for (const statut of ['en_attente', 'candidat', 'refuse', 'retire']) {
     await comme('eq-ecrit@test.fr', () => q(`select public.equipes_affecter($1, $2)`, [PT.id, cora.id]));
     const avantDecision = !!(await accDe(cora.id)) && (await affDe(cora.id)) === 1;

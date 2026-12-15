@@ -9,7 +9,7 @@ export default async function ({ q, comme, erreur, vrai }) {
   const ids = {};
   for (const [pr, type, st, mail, tel] of [['Gaspard', 'benevole', 'accepte', 'gaspard@ebe.test', null], ['Hélène', 'comite', 'accepte', 'helene@ebe.test', '06 11 11 11 11'],
                                            ['Iris', 'benevole', 'candidat', 'iris@ebe.test', null], ['Jules', 'benevole', 'accepte', 'jules@ebe.test', '06 22 22 22 22']]) {
-    const [p] = await q(`insert into public.personnes (prenom, nom, type, statut, source) values ($1, 'Essai', $2, $3, 'candidature') returning id`, [pr, type, st]);
+    const [p] = await q(`insert into public.personnes (prenom, nom, type, statut, source, majeur) values ($1, 'Essai', $2, $3, 'candidature', true) returning id`, [pr, type, st]);
     await q(`insert into public.personnes_coordonnees (personne_id, email, telephone) values ($1, $2, $3)`, [p.id, mail, tel]);
     ids[pr] = p.id;
   }

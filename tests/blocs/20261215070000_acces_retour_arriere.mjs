@@ -15,23 +15,24 @@ export default async function ({ q, comme, erreur, vrai }) {
     await q(`update public.parametres set equipes_natives_le = now(), ouverture_exposants = true, presse_espace_ouvert = true, benevole_espace_ouvert = true`);
 
     // ---------------------------------------------------------------- 3 et 4. Exposant : retirer, réexaminer, rouvrir
-    const r = (await comme('ra-expo@test.fr', () => q(`select public.espace_acces_donner('exposant', 'x1@ra.test', 'Xa', 'Essai', 'Stand RA') r`)))[0].r;
+    const r = (await comme('admin@test.fr', () => q(`select public.espace_acces_donner('exposant', 'x1@ra.test', 'Xa', 'Essai', 'Stand RA') r`)))[0].r;
     fiches.push(r.cible);
     vrai((await q(`select acces_ouvert_le from public.exposants where id = $1`, [r.cible]))[0].acces_ouvert_le !== null, 'première vraie ouverture : date posée par la base');
     vrai(!!(await erreur('ra-lect@test.fr', () => q(`select public.espace_acces_retirer($1)`, [r.demande]))), 'retirer : lecture seule refusée');
     vrai(!!(await erreur(null, () => q(`select public.espace_acces_retirer($1)`, [r.demande]))), 'retirer : anon refusé');
-    const rt = (await comme('ra-expo@test.fr', () => q(`select public.espace_acces_retirer($1) r`, [r.demande])))[0].r;
+    vrai(!!(await erreur('ra-expo@test.fr', () => q(`select public.espace_acces_retirer($1)`, [r.demande]))), 'retirer : Exposants (écriture) refusé, administrateur complet seulement (20261215240000)');
+    const rt = (await comme('admin@test.fr', () => q(`select public.espace_acces_retirer($1) r`, [r.demande])))[0].r;
     const x = (await q(`select acces_ouvert, emails_acces, acces_ouvert_le from public.exposants where id = $1`, [r.cible]))[0];
     vrai(rt.coupes === 1 && x.acces_ouvert === false && x.emails_acces.length === 0 && x.acces_ouvert_le !== null, 'retirer : adresse ôtée, fiche fermée (dernière adresse), date gardée');
     vrai((await q(`select statut from public.demandes_acces where id = $1`, [r.demande]))[0].statut === 'retiree' && !(await hook('x1@ra.test')), 'demande « retiree », plus de création de compte');
-    vrai(!!(await erreur('ra-expo@test.fr', () => q(`select public.espace_acces_retirer($1)`, [r.demande]))), 'retirer deux fois : refusé');
+    vrai(!!(await erreur('admin@test.fr', () => q(`select public.espace_acces_retirer($1)`, [r.demande]))), 'retirer deux fois : refusé');
 
     await q(`update public.parametres set ouverture_exposants = false`);
-    await comme('ra-expo@test.fr', () => q(`select public.espace_acces_reexaminer($1)`, [r.demande]));
+    await comme('admin@test.fr', () => q(`select public.espace_acces_reexaminer($1)`, [r.demande]));
     const d1 = (await q(`select statut, cible, traite_le from public.demandes_acces where id = $1`, [r.demande]))[0];
     vrai(d1.statut === 'nouvelle' && d1.cible === r.cible && d1.traite_le === null, 'réexaminer : de nouveau à traiter, fiche gardée');
-    vrai(!!(await erreur('ra-expo@test.fr', () => q(`select public.espace_acces_reexaminer($1)`, [r.demande]))), 'réexaminer une demande à traiter : refusé');
-    vrai((await erreur('ra-expo@test.fr', () => q(`select public.espace_acces_valider($1, $2)`, [r.demande, r.cible]))) === null
+    vrai(!!(await erreur('admin@test.fr', () => q(`select public.espace_acces_reexaminer($1)`, [r.demande]))), 'réexaminer une demande à traiter : refusé');
+    vrai((await erreur('admin@test.fr', () => q(`select public.espace_acces_valider($1, $2)`, [r.demande, r.cible]))) === null
       && (await q(`select acces_ouvert from public.exposants where id = $1`, [r.cible]))[0].acces_ouvert && (await hook('x1@ra.test')),
       'fiche déjà ouverte une fois : se rouvre avant l\'ouverture générale, le code redevient possible');
 
@@ -49,9 +50,9 @@ export default async function ({ q, comme, erreur, vrai }) {
     await comme(null, () => q(`select public.espace_acces_demander('exposant', 'refus@ra.test', 'Re', null, 'Stand Refus')`));
     await q(`update public.parametres set demandes_acces_ouvertes = false`);
     const dr = (await q(`select id from public.demandes_acces where email = 'refus@ra.test'`))[0].id;
-    await comme('ra-expo@test.fr', () => q(`select public.espace_acces_refuser($1)`, [dr]));
+    await comme('admin@test.fr', () => q(`select public.espace_acces_refuser($1)`, [dr]));
     vrai(!!(await erreur('ra-lect@test.fr', () => q(`select public.espace_acces_reexaminer($1)`, [dr]))), 'réexaminer : lecture seule refusée');
-    await comme('ra-expo@test.fr', () => q(`select public.espace_acces_reexaminer($1)`, [dr]));
+    await comme('admin@test.fr', () => q(`select public.espace_acces_reexaminer($1)`, [dr]));
     vrai((await q(`select statut from public.demandes_acces where id = $1`, [dr]))[0].statut === 'nouvelle', 'demande refusée par erreur : de nouveau à traiter');
 
     // ---------------------------------------------------------------- 2. Presse : retirer et rendre
@@ -68,7 +69,7 @@ export default async function ({ q, comme, erreur, vrai }) {
     vrai(!!(await erreur('ra-presse@test.fr', () => q(`update public.presse_demandes set statut_avant_retrait = 'traitee' where id = $1`, [rp.cible]))), 'statut_avant_retrait : jamais écrit par un compte');
 
     // ---------------------------------------------------------------- 1. Équipe : retirer puis remettre
-    const re = (await comme('ra-eq@test.fr', () => q(`select public.espace_acces_donner('equipe', 'tom@ra.test', 'Tom', 'Essai', null, null, 'comite') r`)))[0].r;
+    const re = (await comme('ra-eq@test.fr', () => q(`select public.espace_acces_donner('equipe', 'tom@ra.test', 'Tom', 'Essai', null, null, 'bureau') r`)))[0].r;
     await comme('ra-eq@test.fr', () => q(`select public.espace_acces_retirer($1)`, [re.demande]));
     vrai((await q(`select statut from public.personnes where id = $1`, [re.cible]))[0].statut === 'retire' && !(await hook('tom@ra.test')), 'équipe : personne retirée, plus de création de compte');
     await comme('ra-eq@test.fr', () => q(`select public.espace_acces_reexaminer($1)`, [re.demande]));
@@ -80,7 +81,7 @@ export default async function ({ q, comme, erreur, vrai }) {
 
     // ---------------------------------------------------------------- 5. Membre désactivé : ses espaces publics
     await q(`update public.parametres set ouverture_exposants = true`);
-    const rm = (await comme('ra-expo@test.fr', () => q(`select public.espace_acces_donner('exposant', 'multi@ra.test', 'Mu', 'Essai', 'Stand Multi') r`)))[0].r;
+    const rm = (await comme('admin@test.fr', () => q(`select public.espace_acces_donner('exposant', 'multi@ra.test', 'Mu', 'Essai', 'Stand Multi') r`)))[0].r;
     fiches.push(rm.cible);
     await comme('ra-presse@test.fr', () => q(`select public.espace_acces_donner('presse', 'multi@ra.test', 'Mu', 'Essai', 'Journal Multi')`));
     vrai(!!(await erreur('ra-expo@test.fr', () => q(`select public.acces_espaces_de('multi@ra.test')`))), 'acces_espaces_de : réservée à l\'administrateur complet');

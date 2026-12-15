@@ -26,32 +26,36 @@ export default async function ({ q, comme, erreur, vrai }) {
   await anon(() => demander('equipe', 'louise@membre.test', { prenom: 'Louise', nom: 'Essai' }));
 
   // Lecture par rubrique
-  vrai((await comme('da-lecteur@test.fr', () => q(`select espace from public.demandes_acces`))).every(x => x.espace === 'exposant'), 'Exposants (lecture) ne voit que les demandes exposant');
+  vrai((await comme('da-lecteur@test.fr', () => q(`select espace from public.demandes_acces`))).length === 0, 'Exposants (lecture) ne voit aucune demande (exposant : administrateur complet seulement, 20261215240000)');
+  vrai((await comme('da-expo@test.fr', () => q(`select espace from public.demandes_acces`))).length === 0, 'Exposants (écriture) non plus');
+  vrai((await comme('admin@test.fr', () => q(`select espace from public.demandes_acces where espace = 'exposant'`))).length >= 1, 'l\'administrateur complet voit les demandes exposant');
   vrai((await comme('da-equipes@test.fr', () => q(`select espace from public.demandes_acces`))).map(x => x.espace).join() === 'equipe', 'Équipes ne voit que les demandes équipe');
 
   // Validation exposant : nouvelle structure
   const idJ = dj[0].id;
   vrai(!!(await erreur('da-lecteur@test.fr', () => q(`select public.espace_acces_valider($1)`, [idJ]))), 'lecture seule : pas de validation');
   vrai(!!(await erreur('da-equipes@test.fr', () => q(`select public.espace_acces_valider($1)`, [idJ]))), 'autre rubrique : pas de validation');
-  const v = (await comme('da-expo@test.fr', () => q(`select public.espace_acces_valider($1) r`, [idJ])))[0].r;
+  vrai(!!(await erreur('da-expo@test.fr', () => q(`select public.espace_acces_valider($1)`, [idJ]))), 'Exposants (écriture) : pas de validation d\'une demande exposant');
+  const v = (await comme('admin@test.fr', () => q(`select public.espace_acces_valider($1) r`, [idJ])))[0].r;
   const ex = (await q(`select slug, nom_affiche, emails_acces, acces_ouvert, etape, responsable from public.exposants where id = $1`, [v.cible]))[0];
   vrai(ex.slug === 'la-boulange-essai' && ex.acces_ouvert && ex.emails_acces.join() === 'jeanne@boulange.test' && ex.etape === 'prospect' && ex.responsable === 'Jeanne Essai',
     'validée : structure créée en prospect, accès ouvert à son adresse');
-  vrai(!!(await erreur('da-expo@test.fr', () => q(`select public.espace_acces_valider($1)`, [idJ]))), 'une demande ne se valide qu\'une fois');
+  vrai(!!(await erreur('admin@test.fr', () => q(`select public.espace_acces_valider($1)`, [idJ]))), 'une demande ne se valide qu\'une fois');
   await anon(() => demander('exposant', 'paul@boulange.test', { structure: 'La Boulange Essai' }));
   const idP = (await q(`select id from public.demandes_acces where email = 'paul@boulange.test'`))[0].id;
-  await comme('da-expo@test.fr', () => q(`select public.espace_acces_valider($1, $2)`, [idP, v.cible]));
+  await comme('admin@test.fr', () => q(`select public.espace_acces_valider($1, $2)`, [idP, v.cible]));
   vrai((await q(`select emails_acces from public.exposants where id = $1`, [v.cible]))[0].emails_acces.join() === 'jeanne@boulange.test,paul@boulange.test',
     'deuxième adresse ajoutée à la structure existante');
   await anon(() => demander('exposant', 'autre@boulange.test', { structure: 'La Boulange Essai' }));
   const idA = (await q(`select id from public.demandes_acces where email = 'autre@boulange.test'`))[0].id;
-  const v2 = (await comme('da-expo@test.fr', () => q(`select public.espace_acces_valider($1) r`, [idA])))[0].r;
+  const v2 = (await comme('admin@test.fr', () => q(`select public.espace_acces_valider($1) r`, [idA])))[0].r;
   vrai((await q(`select slug from public.exposants where id = $1`, [v2.cible]))[0].slug === 'la-boulange-essai-2', 'nom court déjà pris : suffixe -2');
 
   // Refus
   await anon(() => demander('exposant', 'refus@essai.test'));
   const idR = (await q(`select id from public.demandes_acces where email = 'refus@essai.test'`))[0].id;
-  await comme('da-expo@test.fr', () => q(`select public.espace_acces_refuser($1)`, [idR]));
+  vrai(!!(await erreur('da-expo@test.fr', () => q(`select public.espace_acces_refuser($1)`, [idR]))), 'Exposants (écriture) : pas de refus d\'une demande exposant');
+  await comme('admin@test.fr', () => q(`select public.espace_acces_refuser($1)`, [idR]));
   vrai((await q(`select statut from public.demandes_acces where id = $1`, [idR]))[0].statut === 'refusee', 'refus classé, rien créé');
   vrai(!(await q(`select 1 from public.exposants where 'refus@essai.test' = any (emails_acces)`)).length, 'aucun accès après refus');
 
@@ -74,7 +78,7 @@ export default async function ({ q, comme, erreur, vrai }) {
   vrai(!!(await erreur('da-equipes@test.fr', () => q(`select public.espace_acces_valider($1, null, 'roi')`, [idL]))), 'profil inconnu refusé');
   const vl = (await comme('da-equipes@test.fr', () => q(`select public.espace_acces_valider($1, null, 'comite') r`, [idL])))[0].r;
   const pl = (await q(`select p.type, p.statut, c.email from public.personnes p join public.personnes_coordonnees c on c.personne_id = p.id where p.id = $1`, [vl.cible]))[0];
-  vrai(pl.type === 'comite' && pl.statut === 'accepte' && pl.email === 'louise@membre.test' && vl.espace_ouvert === false, 'équipe : membre accepté créé, espace encore fermé signalé');
+  vrai(pl.type === 'comite' && pl.statut === 'en_attente' && pl.email === 'louise@membre.test' && vl.espace_ouvert === false, 'équipe : membre du comité créé en attente (majorité à confirmer), espace encore fermé signalé');
 
   await q(`update public.parametres set equipes_natives_le = $1`, [natives]);
 

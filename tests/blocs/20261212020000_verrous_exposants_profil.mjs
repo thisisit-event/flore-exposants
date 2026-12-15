@@ -8,6 +8,8 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
   const FEU = 'Les espaces exposants ne sont pas encore ouverts. Un administrateur complet les ouvre dans Demandes d\'accès.';
   const FEU_ADRESSE = 'Les espaces exposants ne sont pas encore ouverts. Sur une fiche de test, seul l\'admin complet ajoute une adresse de connexion (une adresse fictive ou @flore-festival.fr reste possible).';
   const MARQUE = 'Seul l\'admin complet marque ou démarque une fiche de test.';
+  // Depuis 20261215240000 : adresses de connexion et ouverture changées en direct par l'administrateur complet seulement
+  const VERROU = 'Seul l\'administrateur complet change les adresses de connexion ou ouvre et ferme l\'espace d\'un exposant.';
   const reglageAvant = (await q(`select ouverture_exposants o from public.parametres where id`))[0].o;
   const journalAvant = Number((await q(`select coalesce(max(id), 0) n from public.journal`))[0].n);
   const slugs = ['verrou-v', 'test-verrou-v', 'test-verrou', 'verrou-renomme', 'verrou-cree', 'test-co-ab12c', 'verrou-cle', 'test-expo', 'pub-p', 'pub-sans-nom'];
@@ -77,8 +79,10 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
     vrai((await erreur('admin@test.fr', () => q(`insert into public.exposants (slug, emails_acces, nom_affiche, acces_ouvert, fiche_test) values ('test-verrou', array['tv@test.fr'], 'Stand Test', true, true)`))) === null,
       'fiche de test marquée par l\'admin complet : créée ouverte sans feu vert');
     await q(`update public.exposants set acces_ouvert = false where slug = 'test-verrou'`);
-    vrai((await erreur('equipe@test.fr', () => q(`update public.exposants set acces_ouvert = true where slug = 'test-verrou'`))) === null && (await ouvert('test-verrou')),
-      'fiche de test : le comité la rouvre sans feu vert');
+    vrai((await erreur('equipe@test.fr', () => q(`update public.exposants set acces_ouvert = true where slug = 'test-verrou'`))) === VERROU && !(await ouvert('test-verrou')),
+      'fiche de test : le comité ne la rouvre plus (administrateur complet seulement)');
+    vrai((await erreur('admin@test.fr', () => q(`update public.exposants set acces_ouvert = true where slug = 'test-verrou'`))) === null && (await ouvert('test-verrou')),
+      'fiche de test : l\'admin complet la rouvre sans feu vert');
     vrai((await erreur('equipe@test.fr', () => q(`update public.exposants set fiche_test = false where slug = 'test-verrou'`))) === MARQUE,
       'le comité ne démarque pas une fiche de test');
     vrai((await erreur('admin@test.fr', () => q(`update public.exposants set fiche_test = false where slug = 'test-verrou'`))) === FEU && (await ligne('test-verrou')).t === true,
@@ -97,10 +101,14 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
     vrai(!(await hook('vraie@test.fr')), 'cette adresse ne peut pas créer de compte');
     m = await erreur('equipe@test.fr', () => q(`update public.exposants set emails_acces = array['cle@test.fr', 'vraie@test.fr'] where slug = 'verrou-cle'`));
     vrai(m === FEU_ADRESSE, 'comité : même refus sur une fiche de test fermée (qu\'il pourrait ouvrir ensuite)');
-    vrai((await erreur('equipe@test.fr', () => q(`update public.exposants set emails_acces = array['tv@test.fr', 'Collegue@Exemple.invalid ', 'essai@flore-festival.fr'] where slug = 'test-verrou'`))) === null
-      && JSON.stringify((await ligne('test-verrou')).e) === '["collegue@exemple.invalid","essai@flore-festival.fr","tv@test.fr"]', 'comité : adresses fictive et @flore-festival.fr acceptées sur la fiche de test');
-    vrai((await erreur('equipe@test.fr', () => q(`update public.exposants set emails_acces = array['tv@test.fr'] where slug = 'test-verrou'`))) === null,
-      'comité : retirer des adresses reste possible');
+    vrai((await erreur('equipe@test.fr', () => q(`update public.exposants set emails_acces = array['tv@test.fr', 'Collegue@Exemple.invalid ', 'essai@flore-festival.fr'] where slug = 'test-verrou'`))) === VERROU,
+      'comité : plus aucune adresse ajoutée en direct, même fictive');
+    vrai((await erreur('admin@test.fr', () => q(`update public.exposants set emails_acces = array['tv@test.fr', 'Collegue@Exemple.invalid ', 'essai@flore-festival.fr'] where slug = 'test-verrou'`))) === null
+      && JSON.stringify((await ligne('test-verrou')).e) === '["collegue@exemple.invalid","essai@flore-festival.fr","tv@test.fr"]', 'admin complet : adresses fictive et @flore-festival.fr acceptées sur la fiche de test');
+    vrai((await erreur('equipe@test.fr', () => q(`update public.exposants set emails_acces = array['tv@test.fr'] where slug = 'test-verrou'`))) === VERROU,
+      'comité : retirer des adresses en direct est refusé aussi');
+    vrai((await erreur('admin@test.fr', () => q(`update public.exposants set emails_acces = array['tv@test.fr'] where slug = 'test-verrou'`))) === null,
+      'admin complet : retirer des adresses reste possible');
     m = await erreur('tv@test.fr', () => q(`select public.espace_ajouter_acces('vraie@test.fr')`));
     vrai(m === FEU_ADRESSE, 'côté exposant (« Ajouter un collègue ») sur la fiche de test : vraie adresse refusée');
     vrai((await erreur('tv@test.fr', () => q(`select public.espace_ajouter_acces('collegue@exemple.invalid')`))) === null, 'côté exposant : adresse fictive acceptée (pour tester l\'écran)');
@@ -126,10 +134,12 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
       .every(r => r.a === false && r.c === true), 'ouverture_exposants_regler : comptes connectés seulement');
 
     // Après le feu vert : ouverture normale ; puis retour à « en attente » : rien ne se ferme
-    vrai((await erreur('equipe@test.fr', () => q(`update public.exposants set acces_ouvert = true where slug = 'verrou-v'`))) === null && (await ouvert('verrou-v')),
-      'feu vert donné : le comité ouvre l\'accès');
-    vrai((await erreur('equipe@test.fr', () => q(`update public.exposants set emails_acces = array['cle@test.fr', 'autre@test.fr'] where slug = 'verrou-cle'`))) === null,
-      'feu vert donné : le comité ajoute une adresse à une fiche de test');
+    vrai((await erreur('equipe@test.fr', () => q(`update public.exposants set acces_ouvert = true where slug = 'verrou-v'`))) === VERROU && !(await ouvert('verrou-v')),
+      'feu vert donné : le comité n\'ouvre toujours pas l\'accès en direct');
+    vrai((await erreur('admin@test.fr', () => q(`update public.exposants set acces_ouvert = true where slug = 'verrou-v'`))) === null && (await ouvert('verrou-v')),
+      'feu vert donné : l\'admin complet ouvre l\'accès');
+    vrai((await erreur('admin@test.fr', () => q(`update public.exposants set emails_acces = array['cle@test.fr', 'autre@test.fr'] where slug = 'verrou-cle'`))) === null,
+      'feu vert donné : l\'admin complet ajoute une adresse à une fiche de test');
     vrai((await erreur('equipe@test.fr', () => q(`update public.exposants set fiche_test = true where slug = 'verrou-v'`))) === MARQUE, 'feu vert donné : marquer une fiche de test reste réservé à l\'admin complet');
     await comme('admin@test.fr', () => q(REGLER, [false]));
     vrai((await ouvert('verrou-v')) === true, 'feu vert retiré : l\'accès déjà ouvert reste ouvert');
@@ -139,10 +149,12 @@ export default async function ({ db, q, comme, erreur, vrai, fs }) {
       'accès déjà ouvert : la fiche se modifie normalement');
     vrai((await erreur('v@test.fr', () => q(`select public.espace_ajouter_acces('collegue-v@test.fr')`))) === null,
       'accès déjà ouvert d\'une vraie fiche : l\'exposant ajoute toujours un collègue');
-    vrai((await erreur('equipe@test.fr', () => q(`update public.exposants set acces_ouvert = false where slug = 'verrou-v'`))) === null && (await ouvert('verrou-v')) === false,
-      'fermer un accès reste toujours possible');
+    vrai((await erreur('equipe@test.fr', () => q(`update public.exposants set acces_ouvert = false where slug = 'verrou-v'`))) === VERROU && (await ouvert('verrou-v')) === true,
+      'le comité ne ferme pas un accès en direct');
+    vrai((await erreur('admin@test.fr', () => q(`update public.exposants set acces_ouvert = false where slug = 'verrou-v'`))) === null && (await ouvert('verrou-v')) === false,
+      'fermer un accès reste toujours possible (admin complet)');
     // Depuis 20261215070000 : une fiche déjà ouverte une fois (acces_ouvert_le) se rouvre avant le feu vert
-    vrai((await erreur('equipe@test.fr', () => q(`update public.exposants set acces_ouvert = true where slug = 'verrou-v'`))) === null && (await ouvert('verrou-v')) === true,
+    vrai((await erreur('admin@test.fr', () => q(`update public.exposants set acces_ouvert = true where slug = 'verrou-v'`))) === null && (await ouvert('verrou-v')) === true,
       'accès refermé après une vraie ouverture : se rouvre sans attendre le feu vert');
 
     // ------------------------------------------------------------------ 2. Mise en ligne : fiche prête seulement
