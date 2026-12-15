@@ -927,8 +927,7 @@
       ['pince', 'Une pince par produit', 'Jamais à la main, et jamais la même pince d\'un produit à l\'autre : elle transporterait les traces.', 'Par exemple : une pince inox'],
       ['boite-fermee', 'Fermé côté public', 'Le public regarde, vous servez. Un couvercle fermé et un petit mot « Merci de ne pas toucher ».', 'Par exemple : une boîte à viennoiseries à couvercle'],
       ['etiquette', 'Le nom, le prix et les allergènes devant chaque produit', 'Le public sait ce qu\'il regarde, combien il paie et ce que le produit contient. Vous l\'écrivez vous-même ; le QR code FLORE de votre stand vient en plus.', 'Par exemple : une mini-ardoise ou un chevalet'],
-      ['sur-pied', 'En hauteur, loin du bord', 'Sur un pied, hors de portée des mains, des sacs et des poussettes. Et bien plus beau en vitrine.', 'Par exemple : un présentoir sur pied avec cloche'],
-      ['cloche-verre', 'Couvert entre deux services', 'Vous servez une part, vous refermez. Le produit reste protégé toute la journée.', 'Par exemple : la même cloche, refermée après chaque part']
+      ['sur-pied', 'En hauteur, loin du bord', 'Sur un pied, hors de portée des mains, des sacs et des poussettes. Et bien plus beau en vitrine.', 'Par exemple : un présentoir sur pied avec cloche']
     ];
     return carte('Les bons gestes contre la contamination croisée', [
       h('p', { class: 'discret', text: cuisine
@@ -2215,6 +2214,18 @@
         PRIX_INDICATIFS ? h('p', { class: 'message message-info', text: 'Les prix affichés sont indicatifs : ils vous sont confirmés ici avant le 15 mars. Votre facture d\'options suivra les prix confirmés, et vous pouvez modifier vos options jusqu\'au ' + dOpt + '.' }) :
         aConfirmer ? h('p', { class: 'discret', text: 'Certains prix sont en cours de confirmation avec Ainterexpo : ils s\'afficheront ici dès qu\'ils seront fixés, jamais sans votre accord.' }) : null
       ].concat(groupes) : h('div', { class: 'message message-info', text: 'Les options (électricité, eau, froid, mobilier) arrivent ici bientôt : nous finalisons les prix avec le parc des expositions. Vous pourrez les choisir jusqu\'au ' + dOpt + '.' })),
+      carte('Les règles du lieu, en bref', [
+        h('p', { class: 'discret', text: 'Ce sont les règles de sécurité d\'Ainterexpo : elles valent pour tous les stands, et le chargé de sécurité les vérifie le matin du festival.' }),
+        h('ul', { class: 'liste-regles' }, [
+          'Aucun carton sur le stand : sortez les emballages vides avant 11 h.',
+          '3 m de haut maximum, kakémonos et arches compris.',
+          'Tentes, toiles et tissus classés M1 ; dépôt des PV dans votre espace avant le 31 mars.',
+          'Rien d\'accroché ni de collé aux murs, cloisons ou structures du lieu.',
+          'Allées, issues de secours et extincteurs toujours dégagés.',
+          'Un seul adaptateur multiple par prise, câbles avec prise de terre.',
+          'Vous êtes sur le stand pour la visite de sécurité, installation terminée.'
+        ].map(function (t) { return h('li', { text: t }); })),
+        lienGuide('votre-stand', 'Tout le détail dans le guide')]),
       carte('Vos souhaits', blocQuestions('stand', 'souhaits', m, s)),
       h('p', { class: 'aide-accueil' }, 'Le paiement de vos options et vos factures : ', h('a', { href: '#/paiements', text: 'Mes paiements' })));
 
@@ -3298,7 +3309,7 @@
       carteAtelier,
       carte('Chaîne du froid', [zoneFroid, blocQuestions('produits', 'froid', m, s, majFroid)]),
       carteGestes(cuisine),
-      carte(cuisine ? 'Vente et bénévoles' : 'Vente, dégustation et bénévoles', blocQuestions('produits', 'vente', m, s)),
+      carte(cuisine ? 'Votre vente sur le stand' : 'Votre vente et la dégustation', blocQuestions('produits', 'vente', m, s)),
       // Bonus, présenté comme tel : un encadré léger, pas une carte de plus à remplir
       h('section', { class: 'bonus', 'aria-label': 'Bonus : photo de votre installation' },
         h('p', null, h('span', { class: 'bonus-marque', text: 'Bonus' }), ' Vous avez déjà monté votre stand chez vous ? Une photo nous aide à imaginer l\'ensemble. Sinon, aucun souci.'),

@@ -1319,3 +1319,7 @@ body.mode-porte .pied { text-align: center; padding-top: 24px; }
   body.mode-porte .principal { display: flex; flex-direction: column; justify-content: center; min-height: 100vh; }
   body.mode-porte .connexion { margin: 0 auto; width: 100%; max-width: 440px; }
 }
+/* Règles du lieu, en bref : une ligne par règle, lisible d'un coup d'œil */
+.liste-regles { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.liste-regles li { position: relative; padding-left: 22px; font-size: 15px; line-height: 1.45; }
+.liste-regles li::before { content: '✓'; position: absolute; left: 0; top: 0; width: 16px; text-align: center; font-weight: 700; color: var(--marine, #0b1832); }
