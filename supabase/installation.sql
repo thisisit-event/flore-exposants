@@ -18862,3 +18862,1178 @@ grant execute on function public.presse_acces_retirer(text), public.presse_acces
   public.espace_acces_reexaminer(uuid), public.espace_acces_retirer(uuid),
   public.acces_espaces_de(text), public.acces_couper_espaces(text) to authenticated;
 
+-- ======================================================================
+-- 20261215120000_journal_liste_blanche.sql
+-- ======================================================================
+-- Journal : un membre du comité (admin non complet) ne lit que l'historique des dossiers exposants.
+-- Avant, la lecture reposait sur une liste noire de sections : tout ce qui n'y figurait pas (profils des
+-- bénévoles, actions avec montants, raccourcis réservés, presse, paramètres) restait lisible. Audit du 15/12.
+create policy journal_comite_exposants_seul on public.journal as restrictive for select to authenticated
+  using (
+    (select public.est_admin_complet())
+    or exposant_id is not null
+    or coalesce(section, '') in ('exposants', 'emplacements', 'documents', 'produits', 'demandes', 'identite',
+                                 'communication', 'options', 'dossier', 'relances', 'document_ajouter',
+                                 'paiements', 'echanges', 'logistique')
+  );
+
+-- ======================================================================
+-- 20261215130000_partenaire_espace.sql
+-- ======================================================================
+-- FLORE 2027 · Espace partenaire, relecture du 15/12/2026.
+--   1. Pack Partenaire Digital : la marque coche « J'accepte les conditions du Pack Partenaire Digital » avant de payer en ligne.
+--      Colonne partenaires_digital.conditions_acceptees_le (date de la première acceptation, jamais effacée par l'espace) et
+--      fonction partenaire_digital_conditions() : SECURITY DEFINER, seulement pour l'adresse connectée d'un partenaire à l'accès
+--      ouvert (droits.mon_partenaire_id(), comme les autres partenaire_*), sur sa dernière demande acceptée.
+--   2. partenaire_digital_agir : à l'action « payee », invitations_quota passe à 2 s'il est vide (le jeu concours du pack fait
+--      gagner 2 invitations). Le reste de la fonction est recopié à l'identique de 20261214200000_pack_digital_enrichi.
+--   3. partenaire_espace_lire : recopiée à l'identique de 20261215050000_pack_digital_court, plus conditions_acceptees_le
+--      dans « paiement ». montant_ht reste renvoyé (son propre montant, contrôlé par le bloc de tests 20261214160000) :
+--      l'espace ne l'affiche pas.
+-- Aucun e-mail n'est envoyé. Aucune donnée ici (dépôt public).
+
+alter table public.partenaires_digital add column conditions_acceptees_le timestamptz;
+comment on column public.partenaires_digital.conditions_acceptees_le is
+  'Date à laquelle la marque a coché « J''accepte les conditions du Pack Partenaire Digital » dans son espace (partenaire_digital_conditions).';
+
+-- Le trigger partenaires_digital_controler ne protège que l'avancement de la demande : la date d'acceptation n'est écrite que
+-- par la fonction ci-dessous (aucun GRANT update sur cette colonne pour authenticated).
+create or replace function public.partenaire_digital_conditions()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id uuid := droits.mon_partenaire_id();
+  v_d  public.partenaires_digital;
+begin
+  if v_id is null then raise exception 'Accès refusé.' using errcode = '42501'; end if;
+  select * into v_d from public.partenaires_digital where partenaire_id = v_id order by cree_le desc limit 1 for update;
+  if not found then raise exception 'Aucune demande de Pack Digital liée à votre espace.' using errcode = '22023'; end if;
+  if v_d.statut not in ('acceptee', 'payee') then raise exception 'Votre demande n''est pas encore acceptée.' using errcode = '22023'; end if;
+  if v_d.conditions_acceptees_le is null then
+    perform set_config('flore.qui', coalesce(public.email_connecte(), 'partenaire'), true);
+    update public.partenaires_digital set conditions_acceptees_le = now() where id = v_d.id returning * into v_d;
+  end if;
+  return jsonb_build_object('ok', true, 'conditions_acceptees_le', v_d.conditions_acceptees_le);
+end;
+$$;
+
+revoke execute on function public.partenaire_digital_conditions() from public, anon;
+grant execute on function public.partenaire_digital_conditions() to authenticated;
+
+create or replace function public.partenaire_digital_agir(p_id uuid, p_action text, p_lien text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_qui  text;
+  v_d    public.partenaires_digital;
+  v_p    uuid;
+  v_slug text;
+  v_base text;
+  v_n    int := 0;
+  v_m    date;
+  v_liv  int := 0;
+begin
+  if not (public.peut('partenaires', 'ecriture') or public.est_admin_complet()) then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  select * into v_d from public.partenaires_digital where id = p_id for update;
+  if not found then raise exception 'Demande introuvable.'; end if;
+  v_qui := coalesce(public.email_connecte(), 'claude');
+  perform set_config('flore.qui', v_qui, true);
+  perform set_config('flore.digital_agir', 'oui', true);
+  v_p := v_d.partenaire_id;
+
+  if p_action = 'schar' then
+    update public.partenaires_digital set schar_prevenu_le = current_date where id = p_id;
+
+  elsif p_action = 'accepter' then
+    if v_d.statut not in ('nouvelle', 'refusee') then raise exception 'Demande déjà acceptée.' using errcode = '22023'; end if;
+    if v_d.categorie = 'alimentaire_sg' and (v_d.schar_prevenu_le is null or v_d.schar_prevenu_le > current_date - 14) then
+      raise exception 'Marque d''aliments sans gluten : prévenez Schär par écrit et attendez 10 jours ouvrés avant d''accepter (contrat Schär).' using errcode = '23514';
+    end if;
+    if v_p is null then
+      v_base := left(trim(both '-' from regexp_replace(lower(translate(v_d.marque, 'àâäáãåçéèêëíìîïñóòôöõúùûüýÿœæÀÂÄÁÃÅÇÉÈÊËÍÌÎÏÑÓÒÔÖÕÚÙÛÜÝŒÆ',
+                                                                         'aaaaaaceeeeiiiinooooouuuuyyoaAAAAAACEEEEIIIINOOOOOUUUUYOA')), '[^a-z0-9]+', '-', 'g')), 50);
+      if v_base = '' then v_base := 'partenaire'; end if;
+      v_slug := v_base;
+      while exists (select 1 from public.partenaires where slug = v_slug) loop v_n := v_n + 1; v_slug := v_base || '-' || v_n; end loop;
+      insert into public.partenaires (slug, nom, palier, formule, statut, contact_nom, contact_email, annonce_publique, note, donnees)
+      values (v_slug, left(v_d.marque, 160), 'digital', 'Partenaire Digital', 'proposition', left(v_d.prenom || ' ' || v_d.nom, 160), v_d.email, false,
+              'Demande du site (offre Partenaire Digital).',
+              jsonb_build_object('demande_digital', v_d.id, 'site', v_d.site, 'instagram', v_d.instagram, 'categorie', v_d.categorie))
+      returning id into v_p;
+    else
+      update public.partenaires set statut = 'proposition' where id = v_p and statut in ('decline', 'annule');
+    end if;
+    update public.partenaires_digital set statut = 'acceptee', statut_le = now(), statut_par = v_qui, partenaire_id = v_p where id = p_id;
+
+  elsif p_action = 'lien' then
+    if v_d.statut <> 'acceptee' then raise exception 'Acceptez la demande avant d''ajouter le lien de paiement.' using errcode = '22023'; end if;
+    if p_lien is null or btrim(p_lien) !~ '^https://[^\s<>"]+$' or char_length(btrim(p_lien)) > 500 then
+      raise exception 'Collez le lien de paiement de la facture Pennylane (il commence par https://).' using errcode = '22023';
+    end if;
+    update public.partenaires_digital set lien_paiement = btrim(p_lien) where id = p_id;
+
+  elsif p_action = 'payee' then
+    if v_d.statut <> 'acceptee' or v_p is null then raise exception 'Acceptez la demande d''abord.' using errcode = '22023'; end if;
+    update public.partenaires set statut = 'signe', signe_le = current_date, montant_ht = 1000, palier = 'digital', formule = 'Partenaire Digital',
+                                   invitations_quota = coalesce(invitations_quota, 2)  -- les 2 invitations du jeu concours du pack (15/12/2026)
+     where id = v_p;
+    -- Les livrables du pack, datés jusqu'au festival (17 avril 2027)
+    if not exists (select 1 from public.livrables where partenaire_id = v_p and code like 'digital-%') then
+      insert into public.livrables (partenaire_id, code, libelle, categorie, echeance, ordre) values
+        (v_p, 'digital-page', 'Logo et lien sur la page Partenaires du site', 'Site', current_date + 7, 1),
+        (v_p, 'digital-post', 'Post d''annonce dédié sur Instagram', 'Instagram', current_date + 14, 2),
+        (v_p, 'digital-une', 'Ajout à la story à la une des partenaires', 'Instagram', current_date + 14, 3),
+        (v_p, 'digital-jeu', 'Jeu concours : 2 invitations à faire gagner', 'Instagram', least(date '2027-03-31', current_date + 60), 4);
+      -- Bilan chiffré après le festival et mention « Partenaire Digital FLORE 2027 » (offre enrichie le 13/12/2026)
+      insert into public.livrables (partenaire_id, code, libelle, categorie, echeance, ordre) values
+        (v_p, 'digital-mention', 'Envoyer le visuel « Partenaire Digital FLORE 2027 » à utiliser dans sa communication', 'Marque', current_date + 7, 5),
+        (v_p, 'digital-bilan', 'Bilan chiffré après le festival : vues et portée des publications', 'Bilan', date '2027-05-15', 30);
+      v_liv := 6;
+      -- 3 stories dédiées, réparties entre le paiement et le festival (quelle que soit la date de signature)
+      for v_n in 1..3 loop
+        v_m := least(date '2027-04-15', current_date + greatest(9, (date '2027-04-10' - current_date)) * v_n / 3);
+        insert into public.livrables (partenaire_id, code, libelle, categorie, mois, echeance, ordre)
+        values (v_p, 'digital-story-' || v_n, 'Story dédiée avec lien (' || v_n || ' sur 3)', 'Instagram', to_char(v_m, 'YYYY-MM'), v_m, 10 + v_n);
+      end loop;
+      v_liv := 9;
+    end if;
+    -- Sa ligne de recette au BP (Recette · Partenaires), une par marque ; le montant suit ensuite partenaires_vers_budget
+    select slug into v_slug from public.partenaires where id = v_p;
+    if not exists (select 1 from public.budget_lignes where source = 'partenaires' and donnees ->> 'partenaire' = v_slug) then
+      v_n := 1;
+      while exists (select 1 from public.budget_lignes where code = 'PD' || v_n) loop v_n := v_n + 1; end loop;
+      insert into public.budget_lignes (code, bloc, categorie, poste, pu_ht, tva, q_objectif, source, donnees, ordre)
+      values ('PD' || v_n, 'Recette', 'Partenaires',
+              left(v_d.marque || ', Partenaire Digital (payé le ' || to_char(current_date, 'DD/MM/YYYY') || ')', 400), 1000, 0.2, 1, 'partenaires',
+              jsonb_build_object('partenaire', v_slug, 'nom', left(v_d.marque, 160) || ' · Partenaire Digital (payé)', 'formule', '', 'adulte', 0, 'tva_2026', 0),
+              coalesce((select max(ordre) from public.budget_lignes where bloc = 'Recette' and categorie = 'Partenaires'), 20) + 1);
+    end if;
+    update public.partenaires_digital set statut = 'payee', statut_le = now(), statut_par = v_qui, paye_le = current_date where id = p_id;
+
+  elsif p_action = 'refuser' then
+    if v_d.statut = 'payee' then raise exception 'Une demande payée ne se refuse pas ici.' using errcode = '22023'; end if;
+    if v_p is not null then update public.partenaires set statut = 'decline' where id = v_p and statut <> 'signe'; end if;
+    update public.partenaires_digital set statut = 'refusee', statut_le = now(), statut_par = v_qui where id = p_id;
+
+  elsif p_action = 'rouvrir' then
+    if v_d.statut <> 'refusee' then raise exception 'Seule une demande refusée se rouvre.' using errcode = '22023'; end if;
+    update public.partenaires_digital set statut = 'nouvelle', statut_le = now(), statut_par = v_qui where id = p_id;
+  else
+    raise exception 'Action inconnue.' using errcode = '22023';
+  end if;
+  perform set_config('flore.digital_agir', '', true);
+  select * into v_d from public.partenaires_digital where id = p_id;
+  return jsonb_build_object('id', v_d.id, 'statut', v_d.statut, 'partenaire_id', v_d.partenaire_id, 'schar_prevenu_le', v_d.schar_prevenu_le,
+                            'lien_paiement', v_d.lien_paiement, 'paye_le', v_d.paye_le, 'livrables_crees', v_liv);
+end;
+$$;
+
+revoke execute on function public.partenaire_digital_agir(uuid, text, text) from public, anon;
+grant execute on function public.partenaire_digital_agir(uuid, text, text) to authenticated;
+
+create or replace function public.partenaire_espace_lire()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id uuid := droits.mon_partenaire_id();
+  v_p  public.partenaires;
+begin
+  if v_id is null then return null; end if;
+  select * into v_p from public.partenaires where id = v_id;
+  update public.partenaires_messages set lu_partenaire_le = now() where partenaire_id = v_id and auteur = 'flore' and lu_partenaire_le is null;
+  return jsonb_build_object(
+    'partenaire', jsonb_build_object('nom', v_p.nom, 'palier', v_p.palier, 'formule', v_p.formule, 'statut', v_p.statut, 'signe_le', v_p.signe_le,
+                                     'montant_ht', v_p.montant_ht, 'annonce_publique', v_p.annonce_publique, 'annonce_le', v_p.annonce_le,
+                                     'invitations_quota', v_p.invitations_quota, 'couleur', v_p.couleur,
+                                     'logo', case when v_p.donnees ->> 'logo' ~ '^(https://|data:image/(png|webp|jpeg|svg\+xml);base64,)' then v_p.donnees ->> 'logo' end,
+                                     'infos', coalesce(v_p.donnees -> 'espace', '{}'::jsonb)),
+    'moi', public.email_connecte(),
+    'livrables', coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'libelle', l.libelle, 'categorie', l.categorie, 'mois', l.mois,
+                                                               'echeance', l.echeance, 'statut', l.statut) order by l.echeance nulls last, l.ordre)
+                             from public.livrables l where l.partenaire_id = v_id and l.statut <> 'sans_objet'), '[]'::jsonb),
+    'documents', coalesce((select jsonb_agg(x order by x ->> 'date' desc) from (
+        select jsonb_build_object('id', d.id, 'source', 'apercu', 'type', d.type, 'titre', d.titre, 'statut', d.statut, 'version', d.version, 'date', d.maj_le) x
+          from public.partenaires_docs d where d.partenaire_id = v_id and d.partage
+        union all
+        select jsonb_build_object('id', a.id, 'source', 'fichier', 'type', a.categorie, 'titre', a.titre, 'statut', a.statut, 'chemin', a.chemin,
+                                  'type_mime', a.type_mime, 'date', coalesce(a.date_doc::timestamptz, a.maj_le))
+          from public.association_docs a where a.partenaire_id = v_id and a.partage and a.chemin is not null) t), '[]'::jsonb),
+    'messages', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'auteur', m.auteur, 'texte', m.texte, 'le', m.cree_le,
+                                                              'lu', m.lu_flore_le is not null) order by m.cree_le)
+                            from public.partenaires_messages m where m.partenaire_id = v_id), '[]'::jsonb),
+    'invites', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'nom', i.nom, 'places', i.places, 'confirme', i.confirme, 'note', i.note) order by i.cree_le)
+                           from public.invites i where i.partenaire_id = v_id), '[]'::jsonb),
+    'paiement', (select jsonb_build_object('statut', g.statut, 'lien', g.lien_paiement, 'paye_le', g.paye_le,
+                                         'raison_sociale', g.raison_sociale, 'siret', g.siret, 'tva_intra', g.tva_intra, 'adresse', g.adresse,
+                                         'facturation_complete', g.raison_sociale is not null and g.adresse is not null,
+                                         'conditions_acceptees_le', g.conditions_acceptees_le)
+                   from public.partenaires_digital g where g.partenaire_id = v_id order by g.cree_le desc limit 1)
+  );
+end;
+$$;
+
+revoke execute on function public.partenaire_espace_lire() from public, anon;
+grant execute on function public.partenaire_espace_lire() to authenticated;
+
+-- ======================================================================
+-- 20261215180000_espace_presse_profil.sql
+-- ======================================================================
+-- FLORE 2027 · Espace presse, refonte (demande de Morgan du 15/12/2026 : « l'espace est trop vide »).
+--
+--   1. presse_profils : le profil du journaliste (identité, fonction, média, téléphone, photo ou logo du média,
+--      réseaux, sujets couverts, portée). Une ligne par adresse, créée à la première lecture de l'espace d'après sa
+--      dernière demande. Écrit seulement par presse_profil_enregistrer() ; lu par la rubrique presse du Dashboard.
+--   2. Photo ou logo : bucket privé « presse », chemin profils/<profil_id>/<fichier> ; le journaliste ne lit et n'écrit
+--      que son dossier, la rubrique presse lit tout.
+--   3. Communiqués synchronisés : presse_communiques reçoit resume (texte court lu par les journalistes),
+--      espace_visible (vrai par défaut : décocher pour le garder hors des espaces) et publie_le (posé par la base au
+--      passage à « envoyé »). Un communiqué « envoyé » et visible apparaît tout seul dans chaque espace presse.
+--      presse_communiques_vus() note la dernière visite : l'espace marque « Nouveau » ce qui est paru depuis.
+--   4. presse_espace_lire() rend en plus : profil, communiqués, artistes et partenaires annoncés publiquement
+--      (annonce_publique, rien d'autre : ni montant, ni contrat, ni note).
+--   5. presse_espace_demander() reprend l'identité du profil quand il existe.
+--
+-- Fonctions appelables : security definer, search_path vide, droit vérifié en tête, rien pour anon.
+-- Aucune donnée ici (dépôt public). Aucun e-mail n'est envoyé.
+
+-- ===========================================================================
+-- 1. Le profil
+-- ===========================================================================
+create or replace function droits.presse_sujets_liste()
+returns text[] language sql immutable set search_path = ''
+as $$ select array['gastronomie', 'sante', 'sans_gluten', 'nutrition', 'musique', 'culture', 'lifestyle', 'famille',
+                   'economie', 'entrepreneuriat', 'tourisme', 'local', 'environnement', 'evenementiel']::text[] $$;
+
+create table public.presse_profils (
+  id                 uuid primary key default gen_random_uuid(),
+  email              text not null unique check (char_length(email) <= 300),
+  prenom             text check (char_length(prenom) <= 80 and prenom !~ '[<>]'),
+  nom                text check (char_length(nom) <= 80 and nom !~ '[<>]'),
+  fonction           text check (fonction = any (droits.presse_fonctions_liste())),
+  media              text check (char_length(media) <= 120 and media !~ '[<>]'),
+  type_media         text check (type_media in ('tele', 'radio', 'presse_ecrite', 'magazine', 'web', 'agence', 'createur')),
+  portee             text check (portee in ('local', 'regional', 'national', 'specialise', 'international')),
+  telephone          text check (char_length(telephone) <= 30 and telephone ~ '^[0-9+(). -]*$'),
+  photo_chemin       text check (char_length(photo_chemin) <= 300 and photo_chemin ~ '^profils/[0-9a-f-]{36}/[A-Za-z0-9._-]{1,80}$'),
+  photo_type         text check (photo_type in ('photo', 'logo')),
+  site               text check (char_length(site) <= 200 and site ~ '^https://[^[:space:]<>"]{4,}$'),
+  instagram          text check (char_length(instagram) <= 200 and instagram ~ '^https://[^[:space:]<>"]{4,}$'),
+  linkedin           text check (char_length(linkedin) <= 200 and linkedin ~ '^https://[^[:space:]<>"]{4,}$'),
+  autre_reseau       text check (char_length(autre_reseau) <= 200 and autre_reseau ~ '^https://[^[:space:]<>"]{4,}$'),
+  sujets             text[] not null default '{}' check (cardinality(sujets) <= 8 and sujets <@ droits.presse_sujets_liste()),
+  communiques_vus_le timestamptz,
+  cree_le            timestamptz not null default now(),
+  maj_le             timestamptz not null default now()
+);
+comment on table public.presse_profils is
+  'Profil d''un journaliste de l''espace presse. Écrit par presse_profil_enregistrer() seulement ; lu par la rubrique presse.';
+
+create or replace function droits.presse_profils_maj()
+returns trigger language plpgsql set search_path = ''
+as $$ begin new.email := lower(btrim(new.email)); new.maj_le := now(); return new; end; $$;
+create trigger presse_profils_maj before insert or update on public.presse_profils
+  for each row execute function droits.presse_profils_maj();
+
+alter table public.presse_profils enable row level security;
+create policy presse_profils_lecture on public.presse_profils for select to authenticated
+  using ((select public.peut('presse', 'lecture')));
+revoke all on table public.presse_profils from public, anon, authenticated;
+grant select on public.presse_profils to authenticated;
+grant all on public.presse_profils to service_role;
+
+-- Le profil du journaliste connecté (espace ouvert et accès validé), pour les règles du stockage
+create or replace function droits.mon_presse_profil_id()
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p.id from public.presse_profils p where droits.mon_email_presse() is not null and p.email = droits.mon_email_presse()
+$$;
+
+-- ===========================================================================
+-- 2. Photo ou logo : bucket privé « presse »
+-- ===========================================================================
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('presse', 'presse', false, 2097152, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update
+  set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+create policy "flore_presse_lecture" on storage.objects for select to authenticated
+  using (bucket_id = 'presse'
+         and ((select public.peut('presse', 'lecture'))
+              or ((storage.foldername(name))[1] = 'profils' and (storage.foldername(name))[2] = (select droits.mon_presse_profil_id())::text)));
+create policy "flore_presse_envoi" on storage.objects for insert to authenticated
+  with check (bucket_id = 'presse' and (storage.foldername(name))[1] = 'profils'
+              and (storage.foldername(name))[2] = (select droits.mon_presse_profil_id())::text);
+create policy "flore_presse_modif" on storage.objects for update to authenticated
+  using (bucket_id = 'presse' and (storage.foldername(name))[1] = 'profils'
+         and (storage.foldername(name))[2] = (select droits.mon_presse_profil_id())::text)
+  with check (bucket_id = 'presse' and (storage.foldername(name))[1] = 'profils'
+              and (storage.foldername(name))[2] = (select droits.mon_presse_profil_id())::text);
+create policy "flore_presse_suppr" on storage.objects for delete to authenticated
+  using (bucket_id = 'presse'
+         and ((select public.peut('presse', 'ecriture'))
+              or ((storage.foldername(name))[1] = 'profils' and (storage.foldername(name))[2] = (select droits.mon_presse_profil_id())::text)));
+
+-- ===========================================================================
+-- 3. Enregistrer son profil
+-- ===========================================================================
+create or replace function droits.presse_lien(p_t text, p_libelle text)
+returns text language plpgsql immutable set search_path = ''
+as $$
+declare v text := nullif(btrim(coalesce(p_t, '')), '');
+begin
+  if v is not null and (char_length(v) > 200 or v !~ '^https://[^[:space:]<>"]{4,}$') then
+    raise exception '% : une adresse qui commence par https://, 200 caractères au plus.', p_libelle using errcode = '22023';
+  end if;
+  return v;
+end;
+$$;
+
+create or replace function public.presse_profil_enregistrer(p jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_e      text := droits.mon_email_presse();
+  v_id     uuid;
+  v_prenom text; v_nom text; v_media text; v_tel text; v_photo text;
+  v_sujets text[];
+begin
+  if v_e is null then raise exception 'Accès refusé.' using errcode = '42501'; end if;
+  if p is null or jsonb_typeof(p) <> 'object' then raise exception 'Données illisibles.' using errcode = '22023'; end if;
+  select id into v_id from public.presse_profils where email = v_e;
+  if v_id is null then insert into public.presse_profils (email) values (v_e) returning id into v_id; end if;
+
+  v_prenom := droits.texte_court(p ->> 'prenom', 80, 'Prénom');
+  v_nom    := droits.texte_court(p ->> 'nom', 80, 'Nom');
+  v_media  := droits.texte_court(p ->> 'media', 120, 'Média');
+  if v_prenom is null or v_nom is null or v_media is null then
+    raise exception 'Prénom, nom et média sont nécessaires.' using errcode = '22023';
+  end if;
+  v_tel := droits.texte_court(p ->> 'telephone', 30, 'Téléphone');
+  if v_tel is not null and v_tel !~ '^[0-9+(). -]+$' then raise exception 'Téléphone : des chiffres seulement.' using errcode = '22023'; end if;
+  if nullif(p ->> 'fonction', '') is not null and not ((p ->> 'fonction') = any (droits.presse_fonctions_liste())) then
+    raise exception 'Fonction inconnue.' using errcode = '22023';
+  end if;
+  if nullif(p ->> 'type_media', '') is not null and (p ->> 'type_media') not in ('tele', 'radio', 'presse_ecrite', 'magazine', 'web', 'agence', 'createur') then
+    raise exception 'Type de média inconnu.' using errcode = '22023';
+  end if;
+  if nullif(p ->> 'portee', '') is not null and (p ->> 'portee') not in ('local', 'regional', 'national', 'specialise', 'international') then
+    raise exception 'Portée inconnue.' using errcode = '22023';
+  end if;
+  if p ? 'sujets' and jsonb_typeof(p -> 'sujets') <> 'array' then raise exception 'Sujets illisibles.' using errcode = '22023'; end if;
+  v_sujets := array(select distinct s from jsonb_array_elements_text(coalesce(p -> 'sujets', '[]'::jsonb)) s);
+  if cardinality(v_sujets) > 8 or not (v_sujets <@ droits.presse_sujets_liste()) then
+    raise exception 'Sujets : 8 au plus, dans la liste.' using errcode = '22023';
+  end if;
+  -- Photo : seulement un fichier déjà déposé dans son propre dossier
+  v_photo := nullif(btrim(coalesce(p ->> 'photo_chemin', '')), '');
+  if v_photo is not null and (v_photo !~ ('^profils/' || v_id::text || '/[A-Za-z0-9._-]{1,80}$')
+                              or not exists (select 1 from storage.objects o where o.bucket_id = 'presse' and o.name = v_photo)) then
+    raise exception 'Photo introuvable : déposez-la à nouveau.' using errcode = '22023';
+  end if;
+  if nullif(p ->> 'photo_type', '') is not null and (p ->> 'photo_type') not in ('photo', 'logo') then
+    raise exception 'Image : photo ou logo.' using errcode = '22023';
+  end if;
+
+  update public.presse_profils
+     set prenom = v_prenom, nom = v_nom, media = v_media, telephone = v_tel,
+         fonction = nullif(p ->> 'fonction', ''), type_media = nullif(p ->> 'type_media', ''), portee = nullif(p ->> 'portee', ''),
+         photo_chemin = v_photo, photo_type = case when v_photo is null then null else coalesce(nullif(p ->> 'photo_type', ''), 'photo') end,
+         site = droits.presse_lien(p ->> 'site', 'Site'), instagram = droits.presse_lien(p ->> 'instagram', 'Instagram'),
+         linkedin = droits.presse_lien(p ->> 'linkedin', 'LinkedIn'), autre_reseau = droits.presse_lien(p ->> 'autre_reseau', 'Autre réseau'),
+         sujets = v_sujets
+   where id = v_id;
+  return jsonb_build_object('ok', true, 'id', v_id);
+end;
+$$;
+
+create or replace function public.presse_communiques_vus()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_e text := droits.mon_email_presse();
+begin
+  if v_e is null then raise exception 'Accès refusé.' using errcode = '42501'; end if;
+  update public.presse_profils set communiques_vus_le = now() where email = v_e;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- ===========================================================================
+-- 4. Communiqués : résumé, visibilité, date de publication
+-- ===========================================================================
+alter table public.presse_communiques
+  add column resume text check (char_length(resume) <= 600 and resume !~ '[<>]'),
+  add column espace_visible boolean not null default true,
+  add column publie_le timestamptz;
+comment on column public.presse_communiques.resume is 'Résumé lu par les journalistes dans leur espace (600 caractères, sans < ni >).';
+comment on column public.presse_communiques.espace_visible is 'Vrai : un communiqué « envoyé » apparaît dans chaque espace presse. Faux : il reste interne.';
+comment on column public.presse_communiques.publie_le is 'Posé par la base au passage à « envoyé » (retiré si le communiqué revient en brouillon ou prêt).';
+
+create or replace function droits.presse_communiques_publie()
+returns trigger language plpgsql set search_path = ''
+as $$
+begin
+  if new.statut = 'envoye' then
+    -- Déjà envoyé : la date de publication ne bouge plus (une correction du titre ne le refait pas passer « Nouveau »)
+    if tg_op = 'UPDATE' and old.statut = 'envoye' then new.publie_le := coalesce(old.publie_le, new.publie_le, now());
+    else new.publie_le := coalesce(new.publie_le, now()); end if;
+  else
+    new.publie_le := null;
+  end if;
+  return new;
+end;
+$$;
+create trigger presse_communiques_publie before insert or update on public.presse_communiques
+  for each row execute function droits.presse_communiques_publie();
+
+-- Reprise : les communiqués déjà envoyés gardent leur date d'envoi
+-- (déclencheurs coupés le temps de la reprise : ni journal, ni maj_le pour une colonne technique)
+alter table public.presse_communiques disable trigger user;
+update public.presse_communiques
+   set publie_le = coalesce((envoye_le::timestamp + interval '9 hours') at time zone 'Europe/Paris', cree_le)
+ where statut = 'envoye' and publie_le is null;
+alter table public.presse_communiques enable trigger user;
+
+-- ===========================================================================
+-- 5. L'espace presse lit tout
+-- ===========================================================================
+create or replace function public.presse_espace_lire()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_e text := droits.mon_email_presse();
+  v_d public.presse_demandes;
+  v_p public.presse_profils;
+begin
+  if v_e is null then return null; end if;
+  select * into v_d from public.presse_demandes where email = v_e order by cree_le desc limit 1;
+  -- Première visite : le profil part de la dernière demande
+  insert into public.presse_profils (email, prenom, nom, media, type_media, fonction, telephone)
+  values (v_e, left(v_d.prenom, 80), left(v_d.nom, 80), left(v_d.media, 120), v_d.type_media, v_d.fonction,
+          case when v_d.telephone ~ '^[0-9+(). -]*$' then v_d.telephone end)
+  on conflict (email) do nothing;
+  select * into v_p from public.presse_profils where email = v_e;
+  update public.espaces_messages set lu_membre_le = now()
+   where espace = 'presse' and cible = v_e and auteur = 'flore' and lu_membre_le is null;
+  return jsonb_build_object(
+    'moi', jsonb_build_object('prenom', coalesce(v_p.prenom, v_d.prenom), 'nom', coalesce(v_p.nom, v_d.nom), 'media', coalesce(v_p.media, v_d.media),
+                              'type_media', coalesce(v_p.type_media, v_d.type_media), 'fonction', coalesce(v_p.fonction, v_d.fonction),
+                              'depuis', (select min(x.cree_le) from public.presse_demandes x where x.email = v_e)),
+    'profil', jsonb_build_object('id', v_p.id, 'email', v_e, 'prenom', v_p.prenom, 'nom', v_p.nom, 'fonction', v_p.fonction, 'media', v_p.media,
+                                 'type_media', v_p.type_media, 'portee', v_p.portee, 'telephone', v_p.telephone,
+                                 'photo_chemin', v_p.photo_chemin, 'photo_type', v_p.photo_type, 'site', v_p.site, 'instagram', v_p.instagram,
+                                 'linkedin', v_p.linkedin, 'autre_reseau', v_p.autre_reseau, 'sujets', to_jsonb(v_p.sujets),
+                                 'communiques_vus_le', v_p.communiques_vus_le, 'maj_le', v_p.maj_le),
+    'demandes', coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'objets', d.objets, 'sujet', d.sujet, 'interview_avec', d.interview_avec,
+                                                              'echeance', d.echeance, 'accompagnants', d.accompagnants, 'statut', d.statut,
+                                                              'statut_le', d.statut_le, 'cree_le', d.cree_le,
+                                                              'places', (select i.places from public.invites i where i.id = d.invite_id))
+                                           order by d.cree_le desc)
+                            from public.presse_demandes d where d.email = v_e), '[]'::jsonb),
+    'kit', coalesce((select jsonb_agg(jsonb_build_object('categorie', k.categorie, 'titre', k.titre, 'description', k.description, 'url', k.url, 'format', k.format)
+                                      order by k.ordre, k.cree_le) from public.presse_kit k where k.visible), '[]'::jsonb),
+    'communiques', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'titre', c.titre, 'resume', c.resume, 'lien', c.lien,
+                                                                 'date', coalesce(c.envoye_le, (c.publie_le at time zone 'Europe/Paris')::date), 'publie_le', c.publie_le)
+                                              order by coalesce(c.envoye_le, (c.publie_le at time zone 'Europe/Paris')::date) desc, c.publie_le desc)
+                               from (select * from public.presse_communiques x where x.statut = 'envoye' and x.espace_visible
+                                      order by x.publie_le desc nulls last limit 40) c), '[]'::jsonb),
+    'artistes', coalesce((select jsonb_agg(jsonb_build_object('nom', a.nom, 'slug', a.slug, 'annonce_le', a.annonce_le) order by a.annonce_le nulls last, a.ordre)
+                            from public.artistes a where a.annonce_publique and a.statut <> 'annule'), '[]'::jsonb),
+    'partenaires', coalesce((select jsonb_agg(jsonb_build_object('nom', p.nom,
+                                                                 'logo', case when p.donnees ->> 'logo' ~ '^https://[^[:space:]<>"]{4,}$' and char_length(p.donnees ->> 'logo') <= 500
+                                                                              then p.donnees ->> 'logo' end) order by p.ordre, p.nom)
+                               from public.partenaires p where p.annonce_publique and p.statut not in ('decline', 'annule')), '[]'::jsonb),
+    'messages', droits.espace_fil('presse', v_e));
+end;
+$$;
+
+-- ===========================================================================
+-- 6. Une nouvelle demande reprend l'identité du profil
+-- ===========================================================================
+create or replace function public.presse_espace_demander(p_objets text[], p_sujet text, p_interview_avec text default null,
+                                                         p_echeance date default null, p_accompagnants integer default 0)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_e  text := droits.mon_email_presse();
+  v_d  public.presse_demandes;
+  v_p  public.presse_profils;
+  v_s  text := btrim(coalesce(p_sujet, ''));
+begin
+  if v_e is null then raise exception 'Accès refusé.' using errcode = '42501'; end if;
+  if p_objets is null or cardinality(p_objets) not between 1 and 4 or not (p_objets <@ droits.presse_objets_liste()) then
+    raise exception 'Choisissez au moins une demande.' using errcode = '22023';
+  end if;
+  if char_length(v_s) not between 5 and 2000 or v_s ~ '[<>]' then raise exception 'Votre sujet : 5 à 2 000 caractères, sans < ni >.' using errcode = '22023'; end if;
+  if char_length(p_interview_avec) > 300 or p_interview_avec ~ '[<>]' then raise exception 'Interview : 300 caractères au plus.' using errcode = '22023'; end if;
+  if coalesce(p_accompagnants, 0) not between 0 and 3 then raise exception 'Accompagnants : 3 au plus.' using errcode = '22023'; end if;
+  if p_echeance is not null and (p_echeance < current_date or p_echeance > date '2027-12-31') then
+    raise exception 'Échéance : une date à venir.' using errcode = '22023';
+  end if;
+  if (select count(*) from public.presse_demandes d where d.email = v_e and d.statut = 'nouvelle') >= 5 then
+    raise exception 'Cinq demandes attendent déjà notre réponse : écrivez-nous dans les échanges.' using errcode = '22023';
+  end if;
+  select * into v_d from public.presse_demandes where email = v_e order by cree_le desc limit 1;
+  select * into v_p from public.presse_profils where email = v_e;
+  perform set_config('flore.presse_portail', 'oui', true);
+  perform set_config('flore.qui', v_e, true);
+  insert into public.presse_demandes (prenom, nom, email, telephone, media, type_media, fonction, objets, sujet, interview_avec,
+                                      echeance, accompagnants, consentement_le, source)
+  values (coalesce(nullif(v_p.prenom, ''), v_d.prenom), coalesce(nullif(v_p.nom, ''), v_d.nom), v_e, coalesce(v_p.telephone, v_d.telephone),
+          coalesce(nullif(v_p.media, ''), v_d.media), coalesce(v_p.type_media, v_d.type_media), coalesce(v_p.fonction, v_d.fonction),
+          array(select distinct o from unnest(p_objets) o), v_s, nullif(btrim(coalesce(p_interview_avec, '')), ''),
+          p_echeance, case when 'accreditation' = any (p_objets) then coalesce(p_accompagnants, 0) else 0 end, now(), 'site');
+  perform set_config('flore.presse_portail', '', true);
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- ===========================================================================
+-- 7. Droits
+-- ===========================================================================
+revoke execute on function droits.presse_sujets_liste(), droits.presse_profils_maj(), droits.presse_lien(text, text),
+  droits.presse_communiques_publie(), droits.mon_presse_profil_id(),
+  public.presse_profil_enregistrer(jsonb), public.presse_communiques_vus(),
+  public.presse_espace_lire(), public.presse_espace_demander(text[], text, text, date, integer)
+  from public, anon;
+revoke execute on function droits.presse_profils_maj(), droits.presse_communiques_publie() from authenticated;
+grant execute on function droits.presse_sujets_liste(), droits.mon_presse_profil_id(), droits.presse_lien(text, text),
+  public.presse_profil_enregistrer(jsonb), public.presse_communiques_vus(),
+  public.presse_espace_lire(), public.presse_espace_demander(text[], text, text, date, integer)
+  to authenticated;
+
+-- ======================================================================
+-- 20261215190000_club_espace_v2.sql
+-- ======================================================================
+-- FLORE 2027 · Espace Club Influence, refonte (demande de Morgan du 15/12/2026 : « même principe que l'espace exposant »).
+-- Rien n'est envoyé par la base : FLORE envoie les invitations depuis le Dashboard.
+--
+--   Profil du membre    photo (image intégrée, réduite par le navigateur), pseudo, ville, réseaux, présentation, formats
+--                       (ce qu'elle ou il crée, liste fermée), choix d'apparaître sur le site. Enregistré par
+--                       club_profil_enregistrer(données) ; identité (prénom, nom, e-mail) réservée à FLORE.
+--   Fiche publique      instantané `fiche_publique` pris quand les deux accords sont réunis (membre + FLORE) ou par
+--                       club_fiche_publier(id) ; un changement du membre après coup reste en attente (« à revalider »)
+--                       et le site garde la version validée. club_fiches_publiques() : lecture club, rien pour anon.
+--   Mot de FLORE        `mot_flore` (message personnel affiché dans l'espace) et `code_promo_note` (ce que donne le code),
+--                       écrits par la rubrique club.
+--   Infos jour J        `parametres.club_infos` (accueil des créateurs, horaire, contact sur place, message), clés fermées,
+--                       écrites par club_infos_enregistrer (rubrique club en écriture).
+--   Jeu concours        FLORE valide en fixant le nombre de gagnants (1 à 10) et les places par gagnant (1 ou 2) ; le membre
+--                       saisit ses gagnants (table `club_gagnants`, plafond = nombre de gagnants prévu, e-mail contrôlé,
+--                       jamais le sien, pas de doublon) et peut en retirer un tant que FLORE n'a pas envoyé son invitation.
+--                       Chaque gagnant crée une invitation « à envoyer par FLORE » ; club_gagnant_envoye() la marque envoyée.
+--
+-- Aucune donnée ici (dépôt public). Rien pour anon.
+
+-- ===========================================================================
+-- 1. Listes fermées et contrôles
+-- ===========================================================================
+create or replace function droits.club_formats_liste()
+returns text[] language sql immutable set search_path = ''
+as $$ select array['recettes', 'restos', 'produits', 'voyage', 'bien_etre', 'sante', 'famille', 'sport', 'mode', 'humour', 'lifestyle']::text[] $$;
+
+-- Infos du jour J : objet à clés fermées, textes courts sans < ni >
+create or replace function droits.club_infos_ok(p jsonb)
+returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  k text;
+begin
+  if p is null or jsonb_typeof(p) <> 'object' then return false; end if;
+  for k in select jsonb_object_keys(p) loop
+    if k not in ('accueil_lieu', 'accueil_heure', 'contact_nom', 'contact_tel', 'message') then return false; end if;
+    if jsonb_typeof(p -> k) = 'null' then continue; end if;
+    if jsonb_typeof(p -> k) <> 'string' or char_length(p ->> k) > 400 or (p ->> k) ~ '[<>]' then return false; end if;
+  end loop;
+  return true;
+end;
+$$;
+
+-- ===========================================================================
+-- 2. Profil et fiche publique
+-- ===========================================================================
+alter table public.club_membres
+  add column photo           text check (photo is null or (char_length(photo) <= 400000 and photo ~ '^data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$')),
+  add column formats         text[] not null default '{}' check (formats <@ droits.club_formats_liste() and cardinality(formats) <= 6),
+  add column mot_flore       text check (char_length(mot_flore) <= 600 and mot_flore !~ '[<>]'),
+  add column code_promo_note text check (char_length(code_promo_note) <= 140 and code_promo_note !~ '[<>]'),
+  add column fiche_publique  jsonb,
+  add column fiche_publiee_le timestamptz,
+  add column profil_maj_le   timestamptz;
+comment on column public.club_membres.fiche_publique is 'Instantané validé par FLORE (pseudo, prénom, ville, photo, présentation, formats, liens). Le site ne lit que lui.';
+comment on column public.club_membres.mot_flore is 'Message personnel de FLORE, affiché en tête de l''espace du membre.';
+
+-- Ce que montre la fiche publique : jamais le nom de famille, l'e-mail, le téléphone ni les notes
+create or replace function droits.club_fiche_de(m public.club_membres)
+returns jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'pseudo', m.pseudo, 'prenom', m.prenom, 'ville', m.ville, 'photo', m.photo, 'bio', m.bio, 'formats', to_jsonb(m.formats),
+    'reseaux', coalesce((select jsonb_agg(jsonb_build_object('reseau', e ->> 'reseau', 'lien', e ->> 'lien')) from jsonb_array_elements(m.reseaux) e), '[]'::jsonb))
+$$;
+
+-- Instantané : pris quand les deux accords se rejoignent, ou à la demande de FLORE (club_fiche_publier) ; un accord retiré
+-- retire la fiche. L'instantané ne s'écrit jamais à la main.
+create or replace function droits.club_membres_fiche()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if not (new.fiche_membre and new.fiche_flore) then
+    new.fiche_publique := null; new.fiche_publiee_le := null;
+  elsif tg_op = 'INSERT' then
+    new.fiche_publique := null; new.fiche_publiee_le := null;
+  elsif not (old.fiche_membre and old.fiche_flore) or coalesce(current_setting('flore.club_publier', true), '') = 'oui' then
+    new.fiche_publique := droits.club_fiche_de(new); new.fiche_publiee_le := now();
+  else
+    new.fiche_publique := old.fiche_publique; new.fiche_publiee_le := old.fiche_publiee_le;
+  end if;
+  return new;
+end;
+$$;
+create trigger club_membres_c_fiche before insert or update on public.club_membres
+  for each row execute function droits.club_membres_fiche();
+
+grant select (photo, formats, mot_flore, code_promo_note, fiche_publique, fiche_publiee_le, profil_maj_le) on public.club_membres to authenticated;
+grant update (photo, formats, mot_flore, code_promo_note) on public.club_membres to authenticated;
+
+-- Le membre enregistre son profil. Clés admises : pseudo, ville, reseaux, bio, formats, fiche (booléen), photo
+-- (absente = inchangée, chaîne vide = supprimée).
+create or replace function public.club_profil_enregistrer(p jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id uuid := droits.mon_club_id();
+  v_m  public.club_membres;
+  v_pseudo text; v_ville text; v_bio text; v_photo text; v_formats text[]; v_reseaux jsonb;
+begin
+  if v_id is null then raise exception 'Accès refusé.' using errcode = '42501'; end if;
+  if p is null or jsonb_typeof(p) <> 'object' then raise exception 'Données illisibles.' using errcode = '22023'; end if;
+  if exists (select 1 from jsonb_object_keys(p) k where k not in ('pseudo', 'ville', 'reseaux', 'bio', 'formats', 'fiche', 'photo')) then
+    raise exception 'Champ inconnu.' using errcode = '22023';
+  end if;
+  select * into v_m from public.club_membres where id = v_id;
+
+  v_pseudo := case when p ? 'pseudo' then regexp_replace(btrim(coalesce(p ->> 'pseudo', '')), '^@+', '') else v_m.pseudo end;
+  if char_length(v_pseudo) not between 1 and 80 or v_pseudo ~ '[<>\s]' then raise exception 'Ton pseudo : 80 caractères au plus, sans espace.' using errcode = '22023'; end if;
+  v_ville := case when p ? 'ville' then nullif(btrim(coalesce(p ->> 'ville', '')), '') else v_m.ville end;
+  if char_length(v_ville) > 80 or v_ville ~ '[<>]' then raise exception 'Ta ville : 80 caractères au plus.' using errcode = '22023'; end if;
+  v_bio := case when p ? 'bio' then nullif(btrim(coalesce(p ->> 'bio', '')), '') else v_m.bio end;
+  if char_length(v_bio) > 600 or v_bio ~ '[<>]' then raise exception 'Ta présentation : 600 caractères au plus, sans < ni >.' using errcode = '22023'; end if;
+  v_reseaux := case when p ? 'reseaux' then p -> 'reseaux' else v_m.reseaux end;
+  if not droits.club_reseaux_ok(v_reseaux) then raise exception 'Tes réseaux : de 1 à 8, chacun avec un lien en https://.' using errcode = '22023'; end if;
+  if p ? 'formats' then
+    if jsonb_typeof(p -> 'formats') <> 'array' then raise exception 'Formats illisibles.' using errcode = '22023'; end if;
+    select coalesce(array_agg(distinct x), '{}') into v_formats from jsonb_array_elements_text(p -> 'formats') x;
+    if not (v_formats <@ droits.club_formats_liste()) or cardinality(v_formats) > 6 then raise exception 'Choisis 6 formats au plus dans la liste.' using errcode = '22023'; end if;
+  else
+    v_formats := v_m.formats;
+  end if;
+  if p ? 'photo' then
+    v_photo := nullif(p ->> 'photo', '');
+    if v_photo is not null and (char_length(v_photo) > 400000 or v_photo !~ '^data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$') then
+      raise exception 'Photo trop lourde ou dans un format non pris en charge.' using errcode = '22023';
+    end if;
+  else
+    v_photo := v_m.photo;
+  end if;
+
+  perform set_config('flore.qui', coalesce(public.email_connecte(), 'membre'), true);
+  if p ? 'fiche' then perform set_config('flore.club_membre', 'oui', true); end if;
+  update public.club_membres
+     set pseudo = v_pseudo, ville = v_ville, bio = v_bio, reseaux = v_reseaux, formats = v_formats, photo = v_photo,
+         fiche_membre = case when p ? 'fiche' then coalesce((p ->> 'fiche')::boolean, false) else fiche_membre end,
+         profil_maj_le = now()
+   where id = v_id;
+  perform set_config('flore.club_membre', '', true);
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- FLORE valide la fiche (ou la version modifiée) : instantané repris. Le membre doit l'avoir demandée.
+create or replace function public.club_fiche_publier(p_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (public.peut('club', 'ecriture') or public.est_admin_complet()) then raise exception 'Accès refusé.' using errcode = '42501'; end if;
+  if not exists (select 1 from public.club_membres m where m.id = p_id and m.fiche_membre and m.statut = 'accepte') then
+    raise exception 'Le membre n''a pas demandé sa fiche sur le site.' using errcode = '22023';
+  end if;
+  perform set_config('flore.qui', coalesce(public.email_connecte(), 'claude'), true);
+  perform set_config('flore.club_publier', 'oui', true);
+  update public.club_membres set fiche_flore = true where id = p_id;
+  perform set_config('flore.club_publier', '', true);
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- Fiches validées, pour la vitrine du site (script de publication ou Dashboard)
+create or replace function public.club_fiches_publiques()
+returns setof jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select m.fiche_publique || jsonb_build_object('publiee_le', m.fiche_publiee_le)
+    from public.club_membres m
+   where m.statut = 'accepte' and m.fiche_membre and m.fiche_flore and m.fiche_publique is not null
+     and (public.peut('club', 'lecture') or public.est_admin_complet())
+   order by m.fiche_publiee_le
+$$;
+
+-- ===========================================================================
+-- 3. Infos pratiques du jour J, réglées par FLORE
+-- ===========================================================================
+alter table public.parametres add column club_infos jsonb not null default '{}'::jsonb check (droits.club_infos_ok(club_infos));
+comment on column public.parametres.club_infos is 'Club Influence, jour J : accueil_lieu, accueil_heure, contact_nom, contact_tel, message (lus par les membres).';
+
+create or replace function public.club_infos_enregistrer(p jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (public.peut('club', 'ecriture') or public.est_admin_complet()) then raise exception 'Accès refusé.' using errcode = '42501'; end if;
+  if not droits.club_infos_ok(coalesce(p, '{}'::jsonb)) then raise exception 'Infos : textes courts (400 caractères), sans < ni >.' using errcode = '22023'; end if;
+  update public.parametres set club_infos = (select coalesce(jsonb_object_agg(k, v), '{}'::jsonb) from jsonb_each(coalesce(p, '{}'::jsonb)) x(k, v)
+                                              where jsonb_typeof(v) = 'string' and btrim(v #>> '{}') <> '')
+   where id = true;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- ===========================================================================
+-- 4. Jeu concours : gagnants multiples, plafonnés
+-- ===========================================================================
+alter table public.club_demandes
+  add column gagnants_max       smallint not null default 1 check (gagnants_max between 1 and 10),
+  add column places_par_gagnant smallint not null default 2 check (places_par_gagnant between 1 and 2);
+comment on column public.club_demandes.gagnants_max is 'Jeu concours : nombre de gagnants prévu par FLORE (plafond de la saisie du membre).';
+
+create table public.club_gagnants (
+  id          uuid primary key default gen_random_uuid(),
+  demande_id  uuid not null references public.club_demandes (id) on delete cascade,
+  membre_id   uuid not null references public.club_membres (id) on delete cascade,
+  prenom      text not null check (char_length(btrim(prenom)) between 1 and 80 and prenom !~ '[<>0-9@]'),
+  nom         text not null check (char_length(btrim(nom)) between 1 and 80 and nom !~ '[<>0-9@]'),
+  email       text not null check (char_length(email) <= 200 and email ~ '^[a-z0-9._%+''-]+@[a-z0-9.-]+\.[a-z]{2,}$'),
+  invite_id   uuid references public.invites (id) on delete set null,
+  envoyee_le  timestamptz,
+  envoyee_par text check (char_length(envoyee_par) <= 200),
+  cree_le     timestamptz not null default now(),
+  unique (demande_id, email)
+);
+create index club_gagnants_demande on public.club_gagnants (demande_id, cree_le);
+alter table public.club_gagnants enable row level security;
+-- E-mails de tiers : seule l'équipe qui envoie les invitations les lit
+create policy club_gagnants_lecture on public.club_gagnants for select to authenticated
+  using ((select public.peut('club', 'ecriture')) or (select public.est_admin_complet()));
+revoke all on public.club_gagnants from public, anon, authenticated;
+grant select on public.club_gagnants to authenticated;
+grant all on public.club_gagnants to service_role;
+
+-- Gagnants déjà saisis avec l'ancienne version (un seul par jeu)
+insert into public.club_gagnants (demande_id, membre_id, prenom, nom, email, invite_id)
+select d.id, d.membre_id, d.gagnant_prenom, d.gagnant_nom, d.gagnant_email, d.gagnant_invite_id
+  from public.club_demandes d
+ where d.type = 'jeu_concours' and d.gagnant_email is not null and d.gagnant_prenom is not null and d.gagnant_nom is not null
+on conflict do nothing;
+
+create or replace function public.club_gagnant_ajouter(p_demande uuid, p_prenom text, p_nom text, p_email text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id uuid := droits.mon_club_id();
+  v_d  public.club_demandes;
+  v_m  public.club_membres;
+  v_e  text := prive.email_normalise(left(coalesce(p_email, ''), 300));
+  v_p  text := btrim(coalesce(p_prenom, ''));
+  v_n  text := btrim(coalesce(p_nom, ''));
+  v_i  uuid;
+begin
+  if v_id is null then raise exception 'Accès refusé.' using errcode = '42501'; end if;
+  select * into v_d from public.club_demandes where id = p_demande and membre_id = v_id for update;
+  if not found or v_d.type <> 'jeu_concours' or v_d.statut <> 'acceptee' then raise exception 'Ce jeu concours n''est pas encore validé par FLORE.' using errcode = '22023'; end if;
+  if (select count(*) from public.club_gagnants g where g.demande_id = p_demande) >= v_d.gagnants_max then
+    raise exception 'Tous les gagnants prévus sont déjà saisis (%).', v_d.gagnants_max using errcode = '22023';
+  end if;
+  if char_length(v_p) not between 1 and 80 or v_p ~ '[<>0-9@]' then raise exception 'Vérifie le prénom.' using errcode = '22023'; end if;
+  if char_length(v_n) not between 1 and 80 or v_n ~ '[<>0-9@]' then raise exception 'Vérifie le nom.' using errcode = '22023'; end if;
+  if v_e is null then raise exception 'Indique une adresse e-mail valide.' using errcode = '22023'; end if;
+  select * into v_m from public.club_membres where id = v_id;
+  if v_e = v_m.email then raise exception 'Le gagnant ne peut pas être toi : tes invitations sont déjà prêtes.' using errcode = '22023'; end if;
+  if exists (select 1 from public.club_gagnants g where g.demande_id = p_demande and g.email = v_e) then
+    raise exception 'Cette adresse est déjà dans tes gagnants.' using errcode = '22023';
+  end if;
+  insert into public.invites (nom, structure, type, places, confirme, note)
+  values (left(v_p || ' ' || v_n, 160), 'Club Influence', 'grand_public', v_d.places_par_gagnant, false,
+          left('Gagnant du jeu concours de @' || v_m.pseudo || ' · ' || v_e || ' · invitation à envoyer par FLORE', 2000))
+  returning id into v_i;
+  insert into public.club_gagnants (demande_id, membre_id, prenom, nom, email, invite_id) values (p_demande, v_id, v_p, v_n, v_e, v_i);
+  -- Compatibilité : le premier gagnant reste aussi sur la demande (ancien écran du Dashboard)
+  update public.club_demandes set gagnant_prenom = v_p, gagnant_nom = v_n, gagnant_email = v_e, gagnant_invite_id = v_i
+   where id = p_demande and gagnant_invite_id is null;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- Ancien nom, même règle
+create or replace function public.club_gagnant(p_demande uuid, p_prenom text, p_nom text, p_email text)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $$ select public.club_gagnant_ajouter(p_demande, p_prenom, p_nom, p_email) $$;
+
+-- Corriger une erreur de saisie : possible tant que FLORE n'a pas envoyé l'invitation
+create or replace function public.club_gagnant_retirer(p_gagnant uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id uuid := droits.mon_club_id();
+  v_g  public.club_gagnants;
+begin
+  if v_id is null then raise exception 'Accès refusé.' using errcode = '42501'; end if;
+  select * into v_g from public.club_gagnants where id = p_gagnant and membre_id = v_id for update;
+  if not found then raise exception 'Gagnant introuvable.' using errcode = '22023'; end if;
+  if v_g.envoyee_le is not null then raise exception 'L''invitation est déjà envoyée : écris-nous pour la changer.' using errcode = '22023'; end if;
+  delete from public.club_gagnants where id = p_gagnant;
+  if v_g.invite_id is not null then
+    delete from public.invites i where i.id = v_g.invite_id and i.present_le is null and coalesce(i.arrives, 0) = 0;
+  end if;
+  update public.club_demandes d
+     set gagnant_prenom = g.prenom, gagnant_nom = g.nom, gagnant_email = g.email, gagnant_invite_id = g.invite_id
+    from (select null::int) z
+    left join lateral (select x.prenom, x.nom, x.email, x.invite_id from public.club_gagnants x where x.demande_id = v_g.demande_id order by x.cree_le limit 1) g on true
+   where d.id = v_g.demande_id;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- Côté QG : invitation d'un gagnant envoyée (ou annulée)
+create or replace function public.club_gagnant_envoye(p_gagnant uuid, p_envoye boolean default true)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_i uuid;
+begin
+  if not (public.peut('club', 'ecriture') or public.est_admin_complet()) then raise exception 'Accès refusé.' using errcode = '42501'; end if;
+  update public.club_gagnants
+     set envoyee_le = case when p_envoye then coalesce(envoyee_le, now()) end,
+         envoyee_par = case when p_envoye then coalesce(envoyee_par, public.email_connecte(), 'claude') end
+   where id = p_gagnant
+  returning invite_id into v_i;
+  if not found then raise exception 'Gagnant introuvable.' using errcode = '22023'; end if;
+  if v_i is not null then update public.invites set confirme = coalesce(p_envoye, false) where id = v_i; end if;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- Décision de FLORE : statut, réponse et, pour un jeu concours, nombre de gagnants et places par gagnant
+drop function public.club_demande_decider(uuid, text, text);
+create or replace function public.club_demande_decider(p_id uuid, p_statut text, p_reponse text default null,
+                                                        p_gagnants_max integer default null, p_places integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_d public.club_demandes;
+  v_n integer;
+begin
+  if not (public.peut('club', 'ecriture') or public.est_admin_complet()) then raise exception 'Accès refusé.' using errcode = '42501'; end if;
+  if p_statut not in ('nouvelle', 'acceptee', 'refusee') then raise exception 'Statut inconnu.' using errcode = '22023'; end if;
+  if char_length(p_reponse) > 1000 then raise exception 'Réponse : 1 000 caractères au plus.' using errcode = '22023'; end if;
+  if p_gagnants_max is not null and p_gagnants_max not between 1 and 10 then raise exception 'De 1 à 10 gagnants.' using errcode = '22023'; end if;
+  if p_places is not null and p_places not between 1 and 2 then raise exception '1 ou 2 places par gagnant.' using errcode = '22023'; end if;
+  select * into v_d from public.club_demandes where id = p_id for update;
+  if not found then raise exception 'Demande introuvable.' using errcode = '22023'; end if;
+  select count(*) into v_n from public.club_gagnants g where g.demande_id = p_id;
+  if v_n > 0 and p_statut <> 'acceptee' then raise exception 'Des gagnants sont déjà saisis : la décision ne change plus.' using errcode = '22023'; end if;
+  if v_n > 0 and p_places is not null and p_places <> v_d.places_par_gagnant then raise exception 'Des gagnants sont déjà saisis : les places ne changent plus.' using errcode = '22023'; end if;
+  if p_gagnants_max is not null and p_gagnants_max < v_n then raise exception 'Déjà % gagnants saisis.', v_n using errcode = '22023'; end if;
+  update public.club_demandes
+     set statut = p_statut, reponse = coalesce(nullif(btrim(coalesce(p_reponse, '')), ''), reponse),
+         traite_le = case when p_statut = 'nouvelle' then null else now() end, traite_par = coalesce(public.email_connecte(), 'claude'),
+         gagnants_max = coalesce(p_gagnants_max, gagnants_max), places_par_gagnant = coalesce(p_places, places_par_gagnant)
+   where id = p_id;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- ===========================================================================
+-- 5. Lecture de l'espace
+-- ===========================================================================
+create or replace function public.club_espace_lire()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_id uuid := droits.mon_club_id();
+  v_m  public.club_membres;
+begin
+  if v_id is null then return null; end if;
+  select * into v_m from public.club_membres where id = v_id;
+  return jsonb_build_object(
+    'membre', jsonb_build_object('prenom', v_m.prenom, 'nom', v_m.nom, 'pseudo', v_m.pseudo, 'ville', v_m.ville, 'reseaux', v_m.reseaux,
+                                 'reseau_principal', v_m.reseau_principal, 'abonnes_max', v_m.abonnes_max, 'membre_depuis', v_m.statut_le,
+                                 'code_promo', v_m.code_promo, 'code_promo_note', v_m.code_promo_note, 'bio', v_m.bio, 'photo', v_m.photo,
+                                 'formats', to_jsonb(v_m.formats), 'mot_flore', v_m.mot_flore,
+                                 'fiche_membre', v_m.fiche_membre, 'fiche_flore', v_m.fiche_flore, 'fiche_publiee_le', v_m.fiche_publiee_le,
+                                 'fiche_etat', case when not v_m.fiche_membre then 'a_faire'
+                                                    when v_m.fiche_publique is null then 'en_attente'
+                                                    when v_m.fiche_publique = droits.club_fiche_de(v_m) then 'en_ligne'
+                                                    else 'a_revalider' end),
+    'invitation', (select jsonb_build_object('places', i.places, 'confirme', i.confirme) from public.invites i where i.id = v_m.invite_id),
+    'infos', coalesce((select p.club_infos from public.parametres p limit 1), '{}'::jsonb),
+    'demandes', coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'type', d.type, 'description', d.description, 'reseau', d.reseau, 'date_prevue', d.date_prevue,
+                                                              'statut', d.statut, 'reponse', d.reponse, 'traite_le', d.traite_le, 'cree_le', d.cree_le,
+                                                              'gagnants_max', d.gagnants_max, 'places_par_gagnant', d.places_par_gagnant,
+                                                              'gagnants', coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'prenom', g.prenom, 'nom', g.nom, 'email', g.email,
+                                                                                                                         'envoyee_le', g.envoyee_le) order by g.cree_le)
+                                                                                      from public.club_gagnants g where g.demande_id = d.id), '[]'::jsonb),
+                                                              'gagnant', case when d.gagnant_nom is null then null else d.gagnant_prenom || ' ' || d.gagnant_nom end) order by d.cree_le desc)
+                            from public.club_demandes d where d.membre_id = v_id), '[]'::jsonb)
+  );
+end;
+$$;
+
+-- ===========================================================================
+-- 6. Droits
+-- ===========================================================================
+revoke execute on function droits.club_formats_liste(), droits.club_infos_ok(jsonb), droits.club_fiche_de(public.club_membres),
+  droits.club_membres_fiche(),
+  public.club_profil_enregistrer(jsonb), public.club_fiche_publier(uuid), public.club_fiches_publiques(),
+  public.club_infos_enregistrer(jsonb), public.club_gagnant_ajouter(uuid, text, text, text), public.club_gagnant(uuid, text, text, text),
+  public.club_gagnant_retirer(uuid), public.club_gagnant_envoye(uuid, boolean),
+  public.club_demande_decider(uuid, text, text, integer, integer), public.club_espace_lire()
+  from public, anon;
+-- Contrôles des colonnes (formats, infos) et déclencheur : évalués avec les droits de l'appelant
+grant execute on function droits.club_formats_liste(), droits.club_infos_ok(jsonb), droits.club_fiche_de(public.club_membres), droits.club_membres_fiche(),
+  public.club_profil_enregistrer(jsonb), public.club_fiche_publier(uuid), public.club_fiches_publiques(),
+  public.club_infos_enregistrer(jsonb), public.club_gagnant_ajouter(uuid, text, text, text), public.club_gagnant(uuid, text, text, text),
+  public.club_gagnant_retirer(uuid), public.club_gagnant_envoye(uuid, boolean),
+  public.club_demande_decider(uuid, text, text, integer, integer), public.club_espace_lire()
+  to authenticated;
+
+-- ======================================================================
+-- 20261215200000_espace_benevole_envies.sql
+-- ======================================================================
+-- FLORE 2027 · Espace équipe, refonte (demande de Morgan du 15/12/2026) : « même principe que l'espace exposant,
+-- pas une plateforme de salariés ». Ce qui s'ajoute en base :
+--
+--   1. Envies de missions : la liste fermée des missions souhaitées s'élargit (billetterie et contrôle, Jardin des
+--      Saveurs, scène et technique, démontage du samedi soir, presse et photo). Les anciennes valeurs restent.
+--      Le bénévole choisit ses envies dans son espace (membre_envies), avec un mot facultatif ; le QG les lit dans
+--      personnes.missions (déjà lu par l'Organigramme) et personnes_profils.envies_note (écriture équipes, comme
+--      le reste de la fiche).
+--   2. Infos de l'espace équipe réglées depuis le QG (parametres.benevole_infos) : accueil des bénévoles, repas,
+--      contreparties. Vides tant que Morgan ne les a pas écrites : l'espace affiche « À venir », rien n'est inventé.
+--      Écriture par benevole_infos_regler (écriture de la rubrique equipes ou admin complet).
+--   3. benevole_espace_lire rend en plus : envies_note, les infos de l'espace, le prénom, l'initiale et le
+--      téléphone du responsable de SON équipe (pour le joindre le jour J) et le nombre de membres de l'équipe.
+--
+-- Aucun nouveau droit pour le comité ni pour personne : un membre ne lit et n'écrit que sa fiche, par des fonctions.
+-- Rien pour anon. Aucun e-mail. Aucune donnée ici (dépôt public).
+
+-- ===========================================================================
+-- 1. Envies de missions
+-- ===========================================================================
+create or replace function droits.equipes_missions_liste()
+returns text[]
+language sql
+immutable
+set search_path = ''
+as $$
+  select array['installation', 'accueil', 'billetterie', 'information', 'bars', 'jardin', 'technique', 'coulisses',
+               'logistique', 'proprete', 'photo', 'demontage', 'indifferent']::text[]
+$$;
+
+alter table public.personnes_profils
+  add column if not exists envies_note text check (char_length(envies_note) <= 300);
+
+create or replace function public.membre_envies(p_missions text[], p_note text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id uuid := droits.mon_benevole_id();
+  v_m  text[] := coalesce(p_missions, '{}');
+begin
+  if v_id is null then raise exception 'Accès refusé.' using errcode = '42501'; end if;
+  if cardinality(v_m) > 13 or not (v_m <@ droits.equipes_missions_liste()) then
+    raise exception 'Mission inconnue.' using errcode = '22023';
+  end if;
+  perform set_config('flore.qui', coalesce(public.email_connecte(), 'membre'), true);
+  update public.personnes set missions = v_m where id = v_id;
+  insert into public.personnes_profils (personne_id) values (v_id) on conflict (personne_id) do nothing;
+  update public.personnes_profils set envies_note = droits.texte_court(p_note, 300, 'Ton mot') where personne_id = v_id;
+  return jsonb_build_object('ok', true, 'missions', (select p.missions from public.personnes p where p.id = v_id));
+end;
+$$;
+
+-- ===========================================================================
+-- 2. Infos de l'espace équipe (réglées par le QG)
+-- ===========================================================================
+alter table public.parametres
+  add column if not exists benevole_infos jsonb not null default '{}'::jsonb
+    check (jsonb_typeof(benevole_infos) = 'object' and octet_length(benevole_infos::text) <= 8000);
+comment on column public.parametres.benevole_infos is
+  'Espace équipe : { accueil, repas, contreparties: [..] } écrits par le QG (benevole_infos_regler). Vide : « À venir » dans l''espace.';
+
+create or replace function public.benevole_infos_regler(p jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_c  jsonb := coalesce(p -> 'contreparties', '[]'::jsonb);
+  v_l  text[] := '{}';
+  v_x  text;
+  v_i  jsonb;
+begin
+  if not (public.peut('equipes', 'ecriture') or public.est_admin_complet()) then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  if jsonb_typeof(p) is distinct from 'object' then raise exception 'Infos illisibles.' using errcode = '22023'; end if;
+  if jsonb_typeof(v_c) is distinct from 'array' or jsonb_array_length(v_c) > 8 then
+    raise exception 'Contreparties : 8 au plus.' using errcode = '22023';
+  end if;
+  for v_x in select jsonb_array_elements_text(v_c) loop
+    v_x := droits.texte_court(v_x, 160, 'Contrepartie');
+    if v_x is not null then v_l := v_l || v_x; end if;
+  end loop;
+  v_i := jsonb_strip_nulls(jsonb_build_object(
+    'accueil', droits.texte_court(p ->> 'accueil', 600, 'Accueil des bénévoles'),
+    'repas', droits.texte_court(p ->> 'repas', 400, 'Repas'),
+    'contreparties', case when cardinality(v_l) > 0 then to_jsonb(v_l) end,
+    'maj_le', now(),
+    'maj_par', coalesce(public.email_connecte(), 'claude')));
+  update public.parametres set benevole_infos = v_i where id;
+  return v_i;
+end;
+$$;
+
+-- ===========================================================================
+-- 3. L'espace : lire sa fiche, ses envies, les infos et le contact de son responsable
+-- ===========================================================================
+create or replace function public.benevole_espace_lire()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id uuid := droits.mon_benevole_id();
+  v_p  public.personnes;
+  v_c  public.personnes_coordonnees;
+  v_f  public.personnes_profils;
+  v_e  public.equipes;
+  v_r  public.personnes;
+begin
+  if v_id is null then return null; end if;
+  select * into v_p from public.personnes where id = v_id;
+  select * into v_c from public.personnes_coordonnees where personne_id = v_id;
+  select * into v_f from public.personnes_profils where personne_id = v_id;
+  select * into v_e from public.equipes where id = v_p.equipe_id;
+  if v_e.id is not null then
+    select * into v_r from public.personnes where id = v_e.responsable_id and statut = 'accepte';
+  end if;
+  update public.espaces_messages set lu_membre_le = now()
+   where espace = 'benevole' and cible = v_id::text and auteur = 'flore' and lu_membre_le is null;
+  return jsonb_build_object(
+    'moi', jsonb_build_object('id', v_p.id, 'prenom', v_p.prenom, 'nom', v_p.nom, 'type', v_p.type, 'statut', v_p.statut, 'statut_le', v_p.statut_le,
+                              'depuis', v_p.cree_le, 'creneaux', v_p.creneaux, 'missions', v_p.missions, 'taille', v_p.taille,
+                              'competences', v_p.competences, 'majeur', v_p.majeur, 'telephone', v_c.telephone, 'ville', v_c.ville,
+                              'fonction', v_f.fonction_affichee),
+    'fiche', jsonb_build_object('photo', v_f.photo_path, 'date_naissance', v_f.date_naissance, 'urgence_nom', v_f.urgence_nom,
+                                'urgence_tel', v_f.urgence_tel, 'regime', v_f.regime, 'allergies', v_f.allergies, 'instagram', v_f.instagram,
+                                'image_nom', v_f.image_nom, 'image_photo', v_f.image_photo, 'image_metier', v_f.image_metier,
+                                'image_instagram', v_f.image_instagram, 'image_signee_le', v_f.image_signee_le, 'envies_note', v_f.envies_note),
+    'convention', jsonb_build_object('version', (select x.convention_benevole_version from public.parametres x limit 1),
+                                     'signee_version', v_f.convention_version, 'signee_le', v_f.convention_signee_le,
+                                     'nom', v_f.convention_nom, 'parent', v_f.convention_parent),
+    'dispos', coalesce((select jsonb_agg(jsonb_build_object('jour', d.jour, 'debut', to_char(d.debut, 'HH24:MI'), 'fin', to_char(d.fin, 'HH24:MI'), 'note', d.note)
+                                         order by d.jour, d.debut)
+                          from public.personnes_dispos d where d.personne_id = v_id), '[]'::jsonb),
+    'equipe', case when v_e.id is null then null else jsonb_build_object('nom', v_e.nom, 'mission', v_e.mission, 'canal', v_e.canal,
+              'responsable', v_r.prenom,
+              'responsable_initiale', case when v_r.id is not null then left(coalesce(v_r.nom, ''), 1) end,
+              'responsable_tel', case when v_r.id is not null and v_r.id <> v_id then (select k.telephone from public.personnes_coordonnees k where k.personne_id = v_r.id) end,
+              'moi_responsable', v_r.id = v_id,
+              'membres', (select count(*) from public.personnes m where m.equipe_id = v_e.id and m.statut = 'accepte')) end,
+    'postes', coalesce((
+      select jsonb_agg(jsonb_build_object('nom', po.nom, 'jour', po.jour, 'debut', to_char(po.debut, 'HH24:MI'), 'fin', to_char(po.fin, 'HH24:MI'),
+                                          'espace', po.espace, 'lieu', po.lieu, 'mission', po.mission, 'materiel', po.materiel, 'cle', po.cle,
+                                          'equipe', (select e.nom from public.equipes e where e.id = po.equipe_id),
+                                          'hors', droits.hors_dispos(v_id, po.jour, po.debut, po.fin))
+                       order by case po.jour when 'vendredi' then 1 when 'samedi' then 2 else 3 end, po.debut)
+        from public.affectations a join public.postes po on po.id = a.poste_id where a.personne_id = v_id), '[]'::jsonb),
+    'infos', coalesce((select x.benevole_infos - 'maj_par' from public.parametres x limit 1), '{}'::jsonb),
+    'messages', droits.espace_fil('benevole', v_id::text));
+end;
+$$;
+
+-- ===========================================================================
+-- 4. Droits d'exécution
+-- ===========================================================================
+revoke execute on function public.membre_envies(text[], text), public.benevole_infos_regler(jsonb), public.benevole_espace_lire() from public, anon;
+grant execute on function public.membre_envies(text[], text), public.benevole_infos_regler(jsonb), public.benevole_espace_lire() to authenticated;
+
