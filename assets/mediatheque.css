@@ -1,0 +1,32 @@
+/* FLORE 2027 · Médiathèque dans les espaces (assets/mediatheque.js) : registre « régie », fond blanc, trait de 1 px,
+   coins de 4 à 6 px, marine pour la structure, lime seulement pour l'action (bouton Télécharger). */
+.md { display: flex; flex-direction: column; gap: 14px; }
+.md-cat { background: var(--blanc); border: 1px solid var(--ligne); border-radius: var(--rayon); padding: 14px 16px; }
+.md .md-cat-t { margin: 0 0 12px; font: 700 12px var(--police); text-transform: uppercase; letter-spacing: .06em; color: var(--marine); }
+.md-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.md-el { display: grid; grid-template-rows: auto 1fr auto; gap: 10px; border: 1px solid var(--ligne); border-radius: var(--rayon); padding: 10px; background: var(--zone); min-width: 0; }
+.md-vignette { display: grid; place-items: center; height: 112px; border-radius: var(--rayon-petit); background: var(--blanc); border: 1px solid var(--ligne); overflow: hidden; padding: 14px; }
+.md-vignette img { max-width: 100%; max-height: 82px; width: auto; height: auto; object-fit: contain; }
+.md-vignette.md-photo { padding: 0; }
+.md-vignette.md-photo img { width: 100%; height: 112px; max-height: none; object-fit: cover; }
+.md-vignette.md-sombre { background: var(--marine-fonce); border-color: var(--marine-fonce); }
+.md-format { font: 700 15px var(--police); letter-spacing: .08em; color: var(--marine); background: var(--marine-voile); }
+.md-format.md-sombre { color: #fff; }
+.md-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.md-txt b { font-size: 15px; color: var(--encre); overflow-wrap: anywhere; }
+.md-txt small { color: var(--encre-douce); font-size: 13px; line-height: 1.4; }
+.md-info { color: var(--pale); font-size: 12px; font-variant-numeric: tabular-nums; }
+.md-act { display: flex; gap: 8px; }
+.md-act .md-btn { flex: 1; justify-content: center; text-align: center; text-decoration: none; min-height: 40px; }
+.md-avenir { background: var(--zone); border-style: dashed; border-color: var(--ligne-forte); }
+.md-liste { display: grid; gap: 8px; }
+.md-av { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--blanc); border: 1px solid var(--ligne); border-radius: var(--rayon-petit); }
+.md-av b { display: block; font-size: 15px; color: var(--encre); }
+.md-av small { display: block; color: var(--encre-douce); font-size: 13px; }
+.md-bientot { flex: none; border-radius: 3px; padding: 0 8px; line-height: 22px; font: 600 12px var(--police); background: var(--marine); color: #fff; }
+.md-vide { margin: 0; color: var(--encre-douce); }
+@media (max-width: 640px) {
+  .md-cat { padding: 12px; }
+  .md-grille { grid-template-columns: 1fr; }
+  .md-act .md-btn { min-height: 44px; }
+}

@@ -141,7 +141,9 @@
     if (avecMoments()) L.push(['dispos', 'Mes moments']);
     if (t === 'benevole' || t === 'pro' || (D.postes || []).length) L.push(['postes', 'Mes missions']);
     if (t === 'benevole' || D.equipe) L.push(['equipe', 'Mon équipe']);
-    L.push(['infos', 'Infos pratiques'], ['papiers', 'Mes papiers'], ['echanges', 'Échanges']);
+    L.push(['infos', 'Infos pratiques']);
+    if (MEDIA) L.push(['kit', 'Kit FLORE']);
+    L.push(['papiers', 'Mes papiers'], ['echanges', 'Échanges']);
     return L;
   }
   function avatar(grand) {
@@ -149,7 +151,14 @@
     return u ? '<div class="vip-logo vip-avatar mb-photo' + (grand ? ' mb-photo-grand' : '') + '"><img src="' + esc(u) + '" alt=""></div>'
       : '<div class="vip-logo vip-avatar' + (grand ? ' mb-photo-grand' : '') + '"><b>' + esc(String(D.moi.prenom || '?').charAt(0).toUpperCase()) + '</b></div>';
   }
+  // Kit FLORE : la médiathèque rangée dans le Dashboard (onglet visible dès qu'elle répond, rien sinon)
+  var MEDIA = null;
+  if (window.FLORE_MEDIA) FLORE_MEDIA.brancher(app, V.client);
+  function vKit() {
+    return '<div class="vip-pile"><p class="vip-intro" style="margin:0">Logos et visuels de FLORE, toujours à jour : pour annoncer le festival autour de toi.</p>' + FLORE_MEDIA.html(MEDIA, { tu: true, vide: 'Les premiers fichiers arrivent ici très vite.' }) + '</div>';
+  }
   function rendre(d) {
+    MEDIA = window.FLORE_MEDIA ? FLORE_MEDIA.suivre('equipe', V, function () { if (D) rendre(D); }) : null;
     D = d; D.infos = D.infos || {}; D.dispos = D.dispos || []; var M = D.moi, L = aFaire(), faits = L.filter(function (x) { return x[3]; }).length;
     var O = onglets(); if (!O.some(function (o) { return o[0] === vue; })) vue = 'accueil';
     chargerPhoto();
@@ -169,7 +178,7 @@
     h += '<nav class="vip-onglets" aria-label="Sections">' + O.map(function (o) {
       var pastille = o[0] === 'echanges' && nonLus && vue !== 'echanges' ? '<i>1</i>' : o[0] === 'papiers' && ((avecConvention() && !convOk()) || !imageOk()) ? '<i>!</i>' : o[0] === 'envies' && !envies().length && !sansEnvies ? '<i>!</i>' : '';
       return '<button type="button" data-vue="' + o[0] + '"' + (vue === o[0] ? ' aria-current="page"' : '') + '>' + o[1] + pastille + '</button>';
-    }).join('') + '</nav>' + ({ accueil: vAccueil, role: vRole, fiche: vFiche, envies: vEnvies, dispos: vDispos, postes: vPostes, equipe: vEquipe, infos: vInfos, papiers: vPapiers, echanges: vEchanges }[vue] || vAccueil)() + '</div>';
+    }).join('') + '</nav>' + ({ accueil: vAccueil, role: vRole, fiche: vFiche, envies: vEnvies, dispos: vDispos, postes: vPostes, equipe: vEquipe, infos: vInfos, kit: vKit, papiers: vPapiers, echanges: vEchanges }[vue] || vAccueil)() + '</div>';
     app.innerHTML = h;
     if (vue === 'echanges') { var f = app.querySelector('.vip-fil'); if (f) f.scrollTop = f.scrollHeight; }
   }

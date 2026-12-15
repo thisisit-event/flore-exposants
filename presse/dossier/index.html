@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- Suivi des erreurs (Sentry, UE) : réglages puis Loader Script, en premier -->
+<script src="/assets/sentry-init.js?v=20261215a"></script>
+<script src="https://js-de.sentry-cdn.com/04258039bfd85d1fbddc8acfee76ac42.min.js" crossorigin="anonymous"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#FFFFFF">
+<title>Dossier de presse · FLORE Festival 2027</title>
+<meta name="description" content="Dossier de presse de FLORE Festival 2027, réservé à l'espace presse.">
+<link rel="icon" type="image/png" href="/assets/favicon-32x32.png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="preload" href="/assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/telegraf-ultrabold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/presse-dossier.css?v=20261215a">
+</head>
+<body class="dp">
+<!-- Barre d'outils : écran seulement, jamais dans le PDF -->
+<header class="dp-barre" id="dp-barre">
+  <div class="dp-barre-in">
+    <a class="dp-marque" href="/presse/"><span class="dp-logo dp-logo-barre" role="img" aria-label="FLORE"></span><span>Dossier de presse</span></a>
+    <div class="dp-actions">
+      <a class="dp-btn dp-btn-clair" href="/presse/">Espace presse</a>
+      <button type="button" class="dp-btn dp-btn-action cache" id="dp-pdf">Télécharger en PDF</button>
+    </div>
+  </div>
+</header>
+<main id="dp-app" class="dp-app" tabindex="-1">
+  <p class="dp-chargement" role="status">Chargement du dossier…</p>
+</main>
+<script src="/assets/config.js?v=20261210"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.min.js"></script>
+<script src="/assets/presse-dossier.js?v=20261215a"></script>
+</body>
+</html>

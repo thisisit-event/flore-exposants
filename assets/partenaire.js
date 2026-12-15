@@ -73,8 +73,16 @@
 
   // ------------------------------------------------------------------ Écran
   var ONGLETS = [['accueil', 'Mon partenariat'], ['contreparties', 'Contreparties'], ['documents', 'Contrat et documents'], ['echanges', 'Échanges'], ['invitations', 'Invitations'], ['marque', 'Ma marque']];
+  // Kit FLORE : la médiathèque rangée dans le Dashboard (onglet visible dès qu'elle répond, rien sinon)
+  var MEDIA = null;
+  if (window.FLORE_MEDIA) FLORE_MEDIA.brancher(app, V.client);
+  function vKit() {
+    return '<div class="vip-pile"><p class="vip-intro" style="margin:0">Logos, visuels et dossiers de FLORE, toujours à jour : pour vos publications et vos supports.</p>' + FLORE_MEDIA.html(MEDIA) + '</div>';
+  }
   function rendre(d) {
-    D = d; var P = D.partenaire, L = D.livrables || [], fait = L.filter(function (l) { return l.statut === 'fait'; }).length, q = P.invitations_quota;
+    D = d; MEDIA = window.FLORE_MEDIA ? FLORE_MEDIA.suivre('partenaire', V, function () { if (D) rendre(D); }) : null;
+    var O = ONGLETS.concat(MEDIA ? [['kit', 'Kit FLORE']] : []); if (!O.some(function (o) { return o[0] === vue; })) vue = 'accueil';
+    var P = D.partenaire, L = D.livrables || [], fait = L.filter(function (l) { return l.statut === 'fait'; }).length, q = P.invitations_quota;
     document.title = P.nom + ' · Espace partenaire FLORE';
     var initiale = esc(String(P.nom || '?').trim().charAt(0).toUpperCase());
     var h = '<section class="vip-hero"><div class="vip-hero-in">' +
@@ -87,10 +95,10 @@
       '<div class="vip-stat"><b>' + (P.statut === 'signe' ? 'Signé' : 'En cours') + '</b><span>' + (P.signe_le ? 'depuis le ' + V.court(P.signe_le) : 'votre partenariat') + '</span></div>' +
       '<div class="vip-stat"><b>' + (q ? places(D) + ' / ' + q : 'À venir') + '</b><span>invitations attribuées</span></div>' +
       '<div class="vip-stat"><b>' + (P.annonce_publique ? 'En ligne' : 'Bientôt') + '</b><span>annonce publique</span></div></div>';
-    h += '<nav class="vip-onglets" aria-label="Sections">' + ONGLETS.map(function (o) {
+    h += '<nav class="vip-onglets" aria-label="Sections">' + O.map(function (o) {
       var n = o[0] === 'contreparties' ? L.length - fait : 0;
       return '<button type="button" data-vue="' + o[0] + '"' + (vue === o[0] ? ' aria-current="page"' : '') + '>' + o[1] + (n ? '<i>' + n + '</i>' : '') + '</button>';
-    }).join('') + '</nav>' + ({ accueil: vAccueil, contreparties: vContreparties, documents: vDocuments, echanges: vEchanges, invitations: vInvitations, marque: vMarque }[vue])() + '</div>';
+    }).join('') + '</nav>' + ({ accueil: vAccueil, contreparties: vContreparties, documents: vDocuments, echanges: vEchanges, invitations: vInvitations, marque: vMarque, kit: vKit }[vue])() + '</div>';
     app.innerHTML = h;
     if (vue === 'echanges') { var fil = app.querySelector('.vip-fil'); if (fil) fil.scrollTop = fil.scrollHeight; }
   }

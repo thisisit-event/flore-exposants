@@ -1215,18 +1215,32 @@
     }, function () { /* affiche pas encore livrée : « Bientôt » reste */ });
     return ligne;
   }
+  // Médiathèque FLORE (rangée dans le Dashboard) : remplace le dossier et les logos ci-dessous dès que la base répond.
+  // Migration absente ou lecture impossible : les deux lignes d'avant restent, sans erreur.
+  function zoneMediatheque(repli) {
+    var zone = h('div', { class: 'pile kit-mediatheque' }, repli);
+    var M = window.FLORE_MEDIA;
+    if (!M) return zone;
+    var lire = api.demo ? Promise.resolve(M.demo('exposant')) : M.charger('exposant', api.rpc);
+    lire.then(function (L) {
+      if (!L || !L.some(function (x) { return x.statut === 'pret'; })) return;
+      zone.innerHTML = M.html(L, { vide: 'Les premiers fichiers arrivent ici très bientôt.' });
+      M.brancher(zone, api.demo ? null : api.client);
+    });
+    return zone;
+  }
   function pageKit() {
     var pdf = SITE_FLORE + '/dossier/FLORE_2027_Presentation.pdf';
     return h('div', { class: 'pile kit' },
       heroFlore('Kit de communication', 'Tout pour annoncer votre venue à FLORE : à télécharger, imprimer et partager.'),
-      ligneKit(null, 'Dossier de présentation', 'Le festival en quelques pages, toujours à jour. À montrer à vos clients et partenaires.',
+      zoneMediatheque([ligneKit(null, 'Dossier de présentation', 'Le festival en quelques pages, toujours à jour. À montrer à vos clients et partenaires.',
         [h('a', { class: 'bouton bouton-principal', href: pdf, download: 'FLORE-2027-dossier-de-presentation.pdf', target: '_blank', rel: 'noopener', text: 'Télécharger le PDF' }),
          h('a', { class: 'bouton bouton-secondaire', href: SITE_FLORE + '/dossier/', target: '_blank', rel: 'noopener', text: 'Voir en ligne' })],
         h('img', { class: 'kit-apercu', src: SITE_FLORE + '/dossier/pages/page-01.jpg', alt: '', loading: 'lazy' })),
       ligneKit(null, 'Logo FLORE', 'Noir sur fond clair, blanc sur fond foncé. Format PNG transparent.',
         [h('a', { class: 'bouton bouton-principal', href: 'assets/logo-flore-noir.png', download: 'FLORE-logo-noir.png', text: 'Logo noir' }),
          h('a', { class: 'bouton bouton-secondaire', href: 'assets/logo-flore-blanc.png', download: 'FLORE-logo-blanc.png', text: 'Logo blanc' })],
-        h('div', { class: 'kit-apercu kit-apercu-logos' }, h('span', { class: 'clair' }, h('img', { src: 'assets/logo-flore-noir.png', alt: '' })), h('span', { class: 'fonce' }, h('img', { src: 'assets/logo-flore-blanc.png', alt: '' })))),
+        h('div', { class: 'kit-apercu kit-apercu-logos' }, h('span', { class: 'clair' }, h('img', { src: 'assets/logo-flore-noir.png', alt: '' })), h('span', { class: 'fonce' }, h('img', { src: 'assets/logo-flore-blanc.png', alt: '' }))))]),
       h('section', { class: 'carte kit-regles' },
         h('h2', { text: 'Le logo FLORE : ce qui est permis, ce qui ne l\'est pas' }),
         h('div', { class: 'kit-regles-grille' },

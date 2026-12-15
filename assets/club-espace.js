@@ -104,7 +104,15 @@
 
   // ------------------------------------------------------------------ Écran
   var ONGLETS = [['accueil', 'Mon club'], ['profil', 'Mon profil'], ['jeu', 'Jeu concours'], ['collab', 'Collabs'], ['infos', 'Infos pratiques']];
+  // Kit FLORE : la médiathèque rangée dans le Dashboard (onglet visible dès qu'elle répond, rien sinon)
+  var MEDIA = null;
+  if (window.FLORE_MEDIA) FLORE_MEDIA.brancher(app, V.client);
+  function vKit() {
+    return '<div class="vip-pile"><p class="vip-intro" style="margin:0">Logos, visuels et gabarits de FLORE, toujours à jour : pour tes contenus et tes stories.</p>' + FLORE_MEDIA.html(MEDIA, { tu: true, vide: 'Les premiers fichiers arrivent ici très vite.' }) + '</div>';
+  }
   function rendre(d) {
+    MEDIA = window.FLORE_MEDIA ? FLORE_MEDIA.suivre('club', V, function () { if (D) rendre(D); }) : null;
+    var O = ONGLETS.concat(MEDIA ? [['kit', 'Kit FLORE']] : []); if (!O.some(function (o) { return o[0] === vue; })) vue = 'accueil';
     D = norm(d); var M = D.membre, ej = etatJeu(jeu()), pts = profilPoints(M), faits = pts.filter(function (x) { return x[2]; }).length;
     document.title = '@' + M.pseudo + ' · Club Influence FLORE';
     var ph = photoDe(M);
@@ -118,10 +126,10 @@
       '<div class="vip-stat"><b>' + (D.invitation ? D.invitation.places : 2) + ' places</b><span>tes invitations</span></div>' +
       '<div class="vip-stat"><b>' + (M.code_promo ? 'Prêt' : 'Bientôt') + '</b><span>code promo</span></div>' +
       '<div class="vip-stat"><b>' + esc(ej.mot) + '</b><span>jeu concours</span></div></div>';
-    h += '<nav class="vip-onglets" aria-label="Sections">' + ONGLETS.map(function (o) {
+    h += '<nav class="vip-onglets" aria-label="Sections">' + O.map(function (o) {
       var n = o[0] === 'jeu' && ej.reste ? ej.reste : 0;
       return '<button type="button" data-vue="' + o[0] + '"' + (vue === o[0] ? ' aria-current="page"' : '') + '>' + o[1] + (n ? '<i>' + n + '</i>' : '') + '</button>';
-    }).join('') + '</nav>' + ({ accueil: vAccueil, profil: vProfil, jeu: vJeu, collab: vCollab, infos: vInfos }[vue])() + '</div>';
+    }).join('') + '</nav>' + ({ accueil: vAccueil, profil: vProfil, jeu: vJeu, collab: vCollab, infos: vInfos, kit: vKit }[vue])() + '</div>';
     app.innerHTML = h;
   }
 

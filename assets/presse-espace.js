@@ -120,8 +120,12 @@
     profil: ['Mon profil', 'Ce que l\'équipe presse sait de vous et de votre média.'] };
   var CAT = [['communique', 'Communiqués', 'C'], ['photos', 'Photos HD', 'P'], ['logos', 'Logos', 'L'], ['dossier', 'Dossier de présentation', 'D'], ['chiffres', 'Chiffres clés', '#'], ['autre', 'Autres documents', '+']];
 
+  // Médiathèque FLORE (rangée dans le Dashboard) : dès qu'elle répond, elle remplace le kit d'avant
+  var MEDIA = null;
+  if (window.FLORE_MEDIA) FLORE_MEDIA.brancher(app, V.client);
   function rendre(d) {
-    D = d; if (vusAffiches === null) vusAffiches = (P() && P().communiques_vus_le) || '';
+    D = d; MEDIA = window.FLORE_MEDIA ? FLORE_MEDIA.suivre('presse', V, function () { if (D) rendre(D); }) : null;
+    if (vusAffiches === null) vusAffiches = (P() && P().communiques_vus_le) || '';
     var m = moi(), nonLu = (D.messages || []).length && D.messages[D.messages.length - 1].auteur === 'flore', n = nbNouveaux();
     document.title = (m.media || 'Espace presse') + ' · Espace presse FLORE';
     var nomComplet = (m.prenom + ' ' + m.nom).trim() || m.media;
@@ -258,6 +262,10 @@
     return '<div class="vip-ligne px-avenir"><span class="vip-ico vip-ico-soleil">…</span><div><b>' + esc(x[1]) + '</b><small>' + esc(x[2]) + '</small></div><span class="vip-pill vip-p-avenir">À venir</span></div>';
   }
   function vRessources() {
+    var nC0 = communiques().length;
+    if (MEDIA) return '<div class="vip-pile">' + FLORE_MEDIA.html(MEDIA) + '<div class="vip-deux">' +
+      (nC0 ? '<section class="vip-carte"><span class="vip-sur">Communiqués</span><p class="vip-intro" style="margin:8px 0 12px">' + nC0 + ' communiqué' + (nC0 > 1 ? 's' : '') + ' en ligne, le plus récent en tête.</p><button type="button" class="vip-btn vip-btn-blanc" data-vue="communiques">Voir les communiqués</button></section>' : '') +
+      '<section class="vip-carte vip-carte-nuit"><span class="vip-sur">Besoin d\'autre chose ?</span><h3 style="margin:6px 0 12px">Un visuel précis, une photo de l\'équipe</h3><button type="button" class="vip-btn" data-vue="nouvelle">Demander des visuels</button></section></div></div>';
     var K = kit().filter(function (k) { return k.categorie !== 'communique'; });
     var blocs = CAT.map(function (c) {
       var L = K.filter(function (k) { return k.categorie === c[0]; }); if (!L.length) return '';
