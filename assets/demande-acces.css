@@ -27,3 +27,4 @@
 .da-envies label { display: inline-flex !important; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid rgba(20, 24, 29, .22); border-radius: 6px; background: #fff; font-size: 14px !important; font-weight: 500 !important; cursor: pointer; }
 .da-envies input { width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: #1B2A4A; }
 .da-envies label:has(input:checked) { border-color: #1B2A4A; background: rgba(217, 237, 77, .3); }
+.da-role-aide { width: 100%; font-size: 12.5px; opacity: .75; line-height: 1.4; }

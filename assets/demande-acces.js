@@ -19,6 +19,8 @@
   };
   // Envies du bénévole à la demande (missions générales, le détail viendra dans l'espace) : jointes au message de la demande
   var ENVIES = ['Accueil du public', 'Billetterie et contrôle', 'Bar', 'Jardin des Saveurs', 'Scène et technique', 'Propreté et tri', 'Montage', 'Démontage (samedi soir)', 'Photo et vidéo', 'Là où il y a besoin'];
+  // Rôle demandé : FLORE le confirme dans le Dashboard (le profil y est présélectionné)
+  var ROLES = ['Bénévole', 'Membre du comité', 'Membre du bureau'];
   var CATEGORIES = [['alimentaire_sg', 'Aliments sans gluten sous votre marque'], ['alimentaire', 'Autres produits alimentaires'], ['boisson', 'Boissons'],
     ['sante', 'Santé, bien-être'], ['cosmetique', 'Cosmétique, hygiène'], ['service', 'Service, application, média'], ['autre', 'Autre']];
 
@@ -51,6 +53,8 @@
       '<div class="da-2"><label>Prénom<input name="prenom" autocomplete="given-name" required maxlength="80"></label><label>Nom<input name="nom" autocomplete="family-name" required maxlength="80"></label></div>' +
       (T.struct ? '<label>' + T.struct + '<input name="structure"' + (o.espace === 'club' ? ' autocapitalize="none" autocorrect="off" spellcheck="false"' : ' autocomplete="organization"') + ' required maxlength="160"' + (T.aide ? ' placeholder="' + esc(T.aide) + '"' : '') + '></label>' : '') +
       (T.categorie ? '<label>Vos produits<select name="categorie" required><option value="">Choisir</option>' + CATEGORIES.map(function (c) { return '<option value="' + c[0] + '">' + esc(c[1]) + '</option>'; }).join('') + '</select></label>' : '') +
+      (T.envies ? '<fieldset class="da-envies da-role"><legend>' + V('Vous rejoignez FLORE comme', 'Tu rejoins FLORE comme') + '</legend>' + ROLES.map(function (r, i) { return '<label><input type="radio" name="role" value="' + esc(r) + '"' + (i ? '' : ' checked') + '><span>' + esc(r) + '</span></label>'; }).join('') +
+        '<small class="da-role-aide">' + V('Comité et bureau : FLORE confirme votre rôle avant d\'ouvrir votre accès.', 'Comité et bureau : FLORE confirme ton rôle avant d\'ouvrir ton accès.') + '</small></fieldset>' : '') +
       (T.envies ? '<fieldset class="da-envies"><legend>' + V('Ce que vous aimeriez faire', 'Ce que tu aimerais faire') + ' <small>(plusieurs choix)</small></legend>' + ENVIES.map(function (e) { return '<label><input type="checkbox" name="envie" value="' + esc(e) + '"><span>' + esc(e) + '</span></label>'; }).join('') + '</fieldset>' : '') +
       '<label>' + (o.tu && T.msgTu ? T.msgTu : T.msg) + '<textarea name="message" rows="3" maxlength="1000"' + (T.msgRequis ? ' required' : '') + '></textarea></label>' +
       (T.accord ? '<label class="da-case"><input type="checkbox" name="accord" required><span>J\'accepte que mes informations servent seulement à traiter ma demande (MG Entertainment, organisateur de FLORE).</span></label>' : '') +
@@ -64,6 +68,8 @@
       var d = { email: f.email.value.trim().toLowerCase(), prenom: f.prenom.value.trim(), nom: f.nom.value.trim(), structure: f.structure ? f.structure.value.trim() : '', categorie: f.categorie ? f.categorie.value : '', message: f.message.value.trim() };
       var env = Array.prototype.filter.call(f.querySelectorAll('[name="envie"]'), function (c) { return c.checked; }).map(function (c) { return c.value; });
       if (env.length) d.message = ('Envies : ' + env.join(', ') + (d.message ? '\n' + d.message : '')).slice(0, 1000);
+      var role = f.querySelector('[name="role"]:checked');
+      if (role && role.value !== 'Bénévole') d.message = ('Rôle demandé : ' + role.value + (d.message ? '\n' + d.message : '')).slice(0, 1000);
       m.className = 'da-msg da-err';
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) { m.textContent = V('Saisissez une adresse e-mail valide.', 'Saisis une adresse e-mail valide.'); return; }
       if (!d.prenom || !d.nom || (f.structure && !d.structure) || (f.categorie && !d.categorie) || (T.msgRequis && !d.message)) { m.textContent = 'Merci de remplir les champs obligatoires.'; return; }
