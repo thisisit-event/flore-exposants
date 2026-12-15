@@ -8,6 +8,9 @@
   var api = window.FLORE_API;
   var F = window.FLORE_FICHIERS;
   var app = document.getElementById('app');
+  // Images, polices et scripts de l'espace : lus à l'adresse de ce fichier, pour que la vue FLORE du Dashboard
+  // (admin.flore-festival.fr/apercu/, qui charge ce même code) les trouve aussi.
+  var RACINE = (function () { var m = ((document.currentScript || {}).src || '').match(/^(.*\/)assets\/app\.js/); return m ? m[1] : ''; })();
   var APERCU = (location.search.match(/[?&]apercu=([0-9a-f-]{36})/) || [])[1] || null;
   var etat = { fiche: null, email: '', moi: '', apercu: !!APERCU, equipe: false, rester: true, guide: [] };
   // Mes messages et questions de FLORE à côté du champ (assets/echanges.js)
@@ -935,7 +938,7 @@
         : 'Sur votre stand, chaque produit doit rester à l\'abri des traces de gluten et de lait jusqu\'à la main du client. Du matériel simple suffit. Si vous proposez une dégustation, il est obligatoire : pince, cloche ou support fermé, et vitrine réfrigérée pour le frais.' }),
       h('ul', { class: 'gestes' }, G.map(function (g) {
         return h('li', { class: 'geste' },
-          h('img', { src: 'assets/gestes/' + g[0] + '.jpg?v=1', alt: g[1], loading: 'lazy', width: 800, height: 600 }),
+          h('img', { src: RACINE + 'assets/gestes/' + g[0] + '.jpg?v=1', alt: g[1], loading: 'lazy', width: 800, height: 600 }),
           h('div', { class: 'geste-corps' }, h('b', { text: g[1] }), h('span', { text: g[2] }), h('span', { class: 'geste-prix', text: g[3] })));
       })),
       h('p', { class: 'discret', text: 'Ce ne sont que des exemples : à vous de trouver ce qui va le mieux avec votre stand. Rien à commander auprès de FLORE.' })]);
@@ -1089,12 +1092,12 @@
   function icoSpan(cls, d, t) { var sp = h('span', { class: cls, 'aria-hidden': 'true' }); sp.innerHTML = svgIco(d, t); return sp; }
   function regleLogo(ok, cls, legende, contenu) {
     return h('figure', { class: 'kit-regle ' + (ok ? 'oui' : 'non') },
-      h('div', { class: 'kit-regle-fond ' + cls }, contenu || h('img', { src: 'assets/logo-flore-noir.png', alt: '' })),
+      h('div', { class: 'kit-regle-fond ' + cls }, contenu || h('img', { src: RACINE + 'assets/logo-flore-noir.png', alt: '' })),
       h('figcaption', null, icoSpan('kit-regle-marque', ok ? 'M5 12l5 5 9-10' : 'M6 6l12 12M18 6L6 18', 14), legende));
   }
   // Affiche personnalisée : l'affiche FLORE (assets/affiche/affiche-flore.png, A4) + un bandeau en bas avec le logo de
   // l'exposant, son nom, son emplacement, son code promo et le QR code de la billetterie. Tout se compose dans le navigateur.
-  var AFFICHE = 'assets/affiche/affiche-flore.png', AFF_W = 2480, AFF_H = 3508, AFF_BANDEAU = 0.8675;
+  var AFFICHE = RACINE + 'assets/affiche/affiche-flore.png', AFF_W = 2480, AFF_H = 3508, AFF_BANDEAU = 0.8675;
   // Partenaires déjà annoncés sur le site, en petit, en ligne, dans le vide à droite au-dessus du bandeau (Schär est déjà en haut).
   // Logos complets du CDN (accès croisé autorisé), jamais une marque de certification.
   var CDN_LOGOS = 'https://enjoylife.b-cdn.net/Flore/web/logo-';
@@ -1109,7 +1112,7 @@
   var ROUGH = null;
   function chargerRough() {
     if (window.rough) return Promise.resolve(window.rough);
-    if (!ROUGH) ROUGH = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'assets/vendor/rough-4.6.6.js'; sc.onload = function () { ok(window.rough); }; sc.onerror = ko; document.head.appendChild(sc); });
+    if (!ROUGH) ROUGH = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = RACINE + 'assets/vendor/rough-4.6.6.js'; sc.onload = function () { ok(window.rough); }; sc.onerror = ko; document.head.appendChild(sc); });
     return ROUGH;
   }
   function graine(t) { var g = 7; String(t).split('').forEach(function (c) { g = (g * 31 + c.charCodeAt(0)) % 2147483647; }); return g || 1; }
@@ -1238,14 +1241,14 @@
          h('a', { class: 'bouton bouton-secondaire', href: '/presentation/', target: '_blank', rel: 'noopener', text: 'Voir en ligne' })],
         h('img', { class: 'kit-apercu', src: '/presentation/pages/page-01.jpg', alt: '', loading: 'lazy' })),
       ligneKit(null, 'Logo FLORE', 'Noir sur fond clair, blanc sur fond foncé. Format PNG transparent.',
-        [h('a', { class: 'bouton bouton-principal', href: 'assets/logo-flore-noir.png', download: 'FLORE-logo-noir.png', text: 'Logo noir' }),
-         h('a', { class: 'bouton bouton-secondaire', href: 'assets/logo-flore-blanc.png', download: 'FLORE-logo-blanc.png', text: 'Logo blanc' })],
-        h('div', { class: 'kit-apercu kit-apercu-logos' }, h('span', { class: 'clair' }, h('img', { src: 'assets/logo-flore-noir.png', alt: '' })), h('span', { class: 'fonce' }, h('img', { src: 'assets/logo-flore-blanc.png', alt: '' }))))]),
+        [h('a', { class: 'bouton bouton-principal', href: RACINE + 'assets/logo-flore-noir.png', download: 'FLORE-logo-noir.png', text: 'Logo noir' }),
+         h('a', { class: 'bouton bouton-secondaire', href: RACINE + 'assets/logo-flore-blanc.png', download: 'FLORE-logo-blanc.png', text: 'Logo blanc' })],
+        h('div', { class: 'kit-apercu kit-apercu-logos' }, h('span', { class: 'clair' }, h('img', { src: RACINE + 'assets/logo-flore-noir.png', alt: '' })), h('span', { class: 'fonce' }, h('img', { src: RACINE + 'assets/logo-flore-blanc.png', alt: '' }))))]),
       h('section', { class: 'carte kit-regles' },
         h('h2', { text: 'Le logo FLORE : ce qui est permis, ce qui ne l\'est pas' }),
         h('div', { class: 'kit-regles-grille' },
           regleLogo(true, 'clair', 'Tel quel, sur un fond clair et calme'),
-          regleLogo(true, 'fonce', 'En blanc sur un fond foncé', h('img', { src: 'assets/logo-flore-blanc.png', alt: '' })),
+          regleLogo(true, 'fonce', 'En blanc sur un fond foncé', h('img', { src: RACINE + 'assets/logo-flore-blanc.png', alt: '' })),
           regleLogo(false, 'clair', 'Réécrit dans une autre police', h('span', { class: 'kit-faux-texte', text: 'FLORE' })),
           regleLogo(false, 'clair etire', 'Étiré ou écrasé'),
           regleLogo(false, 'clair penche', 'Penché ou tourné'),
@@ -1647,7 +1650,7 @@
   function chargerPolicesKit() {
     if (!POLICES_KIT) {
       POLICES_KIT = Promise.all([['800', 'telegraf-ultrabold'], ['400', 'telegraf-regular']].map(function (p) {
-        var f = new FontFace('Telegraf', 'url(assets/fonts/' + p[1] + '.woff2)', { weight: p[0] });
+        var f = new FontFace('Telegraf', 'url(' + RACINE + 'assets/fonts/' + p[1] + '.woff2)', { weight: p[0] });
         return f.load().then(function (ff) { document.fonts.add(ff); }).catch(function () {});
       }));
     }
@@ -1679,7 +1682,7 @@
     var esp = ESPACES[e.espace];
     pilule(x, (esp ? esp.nom.replace(/^(Le|La) /, '') : 'Exposant').toUpperCase(), marge, y, 'rgba(255,255,255,.62)', '#0B1832', 28);
     try {
-      var lf = await chargerImage('assets/logo-flore-blanc.png'), lw = 190, lh = lw * lf.height / lf.width;
+      var lf = await chargerImage(RACINE + 'assets/logo-flore-blanc.png'), lw = 190, lh = lw * lf.height / lf.width;
       x.drawImage(lf, W - marge - lw, y + 26 - lh / 2, lw, lh);
     } catch (err) { /* logo FLORE indisponible */ }
     y += story ? 130 : 110;

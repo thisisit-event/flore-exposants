@@ -53,6 +53,9 @@ Source complète (privée) : iCloud/FLORE/COHERENCE-EXPOSANTS.md (D1 à D26), CG
 - Toujours en français, vouvoiement côté exposant, aucun emoji, aucun tiret long ou moyen dans les textes.
 - Jamais « 100 % » : « entièrement sans gluten et sans lactose » seulement pour le Jardin des Saveurs (pas de food truck en 2027). « Sans lactose », jamais « sans lait ». « Demande d'inscription », jamais « candidature ».
 - Jamais de clé `service_role`, de mot de passe ou de donnée d'exposant dans le dépôt (public). Le hook `.githooks/pre-commit` bloque les clés secrètes ; activer avec `git config core.hooksPath .githooks`.
+- Jamais de fenêtre du navigateur (`alert`, `confirm`) : dans les espaces bénévole, club, partenaire et presse, `V.dire(texte)` affiche un message bref et `V.confirmer(bouton)` demande un second clic (`assets/vip-commun.js`) ; dans l'espace exposant, `toast()`.
+- `assets/app.js` lit ses images, polices et scripts à sa propre adresse (`RACINE`), parce que la vue FLORE du Dashboard (`flore-qg/apercu/index.html`) charge ce même fichier depuis admin.flore-festival.fr : pas de chemin relatif `assets/...` dans ce fichier. Quand un fichier chargé par l'espace exposant change de version, changer la même version dans `flore-qg/apercu/index.html`, et pousser l'espace avant le Dashboard.
+- Couleurs, rayons et tailles : les jetons de `assets/style.css` (`--pale` et `--alerte` tiennent un contraste de 4,5 sur tous les fonds). Sur écran tactile, les petits liens gardent une zone de toucher de 44 px (bloc « Au doigt » en fin de `style.css`).
 - Avant de livrer un changement de base : `cd tests && npm install && npm test` (PGlite, 848 contrôles, sans droits automatiques comme le projet réel), puis `./scripts/assembler-installation.sh`. Le projet Supabase n'expose pas automatiquement les nouvelles tables : chaque migration donne ses GRANT à `authenticated`, rien à `anon`.
 
 ## Connexion à Supabase (depuis le 10/12/2026)

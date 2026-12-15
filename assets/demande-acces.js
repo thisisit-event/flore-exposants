@@ -46,7 +46,7 @@
   function monter(conteneur, o) {
     var T = TEXTES[o.espace]; if (!T || !conteneur) return;
     var V = function (vous, tu) { return o.tu ? tu : vous; };
-    conteneur.innerHTML = '<form class="da-form" novalidate><h2>Demander l\'accès</h2>' +
+    conteneur.innerHTML = '<form class="da-form" novalidate><h1>Demander l\'accès</h1>' +
       (o.note ? '<p class="da-note" role="status">' + esc(o.note) + '</p>' : '') +
       '<p class="da-intro">' + (T.intro ? esc(T.intro) : V('FLORE valide votre demande et vous envoie votre code de connexion par e-mail.', 'FLORE valide ta demande et t\'envoie ton code de connexion par e-mail.')) + '</p>' +
       '<label>Adresse e-mail<input type="email" name="email" autocomplete="email" required maxlength="200" value="' + esc(o.email || '') + '"></label>' +
@@ -84,7 +84,7 @@
       var b = f.querySelector('button[type="submit"]'); b.disabled = true; m.className = 'da-msg'; m.textContent = 'Envoi…';
       try {
         await envoyer(o.espace, d);
-        conteneur.innerHTML = '<div class="da-ok"><h2>Demande envoyée</h2><p>Merci ' + esc(d.prenom) + '. ' + V('FLORE vérifie votre demande et vous envoie votre code de connexion à ', 'FLORE vérifie ta demande et t\'envoie ton code de connexion à ') + '<b>' + esc(d.email) + '</b>. ' + V('Pensez aux indésirables.', 'Pense à regarder tes indésirables.') + '</p>' +
+        conteneur.innerHTML = '<div class="da-ok"><h1>Demande envoyée</h1><p>Merci ' + esc(d.prenom) + '. ' + V('FLORE vérifie votre demande et vous envoie votre code de connexion à ', 'FLORE vérifie ta demande et t\'envoie ton code de connexion à ') + '<b>' + esc(d.email) + '</b>. ' + V('Pensez aux indésirables.', 'Pense à regarder tes indésirables.') + '</p>' +
           (o.retour ? '<button type="button" class="da-lien" data-da-retour>Retour à la connexion</button>' : '') + '</div>';
         var r2 = conteneur.querySelector('[data-da-retour]'); if (r2) r2.addEventListener('click', o.retour);
       } catch (e) {

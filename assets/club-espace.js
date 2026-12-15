@@ -359,7 +359,7 @@
     if (ev.target.id === 'cl-photo-retirer') { photoNouvelle = ''; majPhoto(); return; }
     var r = ev.target.closest('[data-retirer]');
     if (r) {
-      if (!window.confirm('Retirer ce gagnant ? Son invitation ne partira pas.')) return;
+      if (!V.confirmer(r, 'Confirmer le retrait ?')) { V.dire('Son invitation ne partira pas.'); return; }
       r.disabled = true;
       try { await V.rpc('club_gagnant_retirer', { p_gagnant: r.getAttribute('data-retirer') }); await V.recharger(); }
       catch (e) { r.disabled = false; r.textContent = absente(e) ? 'Écris-nous pour le changer' : V.erreurTexte(e); }

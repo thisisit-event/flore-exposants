@@ -18,6 +18,11 @@
       if (ev.request) { ev.request.url = adresse(ev.request.url); delete ev.request.cookies; if (ev.request.query_string) ev.request.query_string = propre(String(ev.request.query_string)); }
       if (ev.user) ev.user = { id: ev.user.id };
       if (ev.transaction) ev.transaction = adresse(ev.transaction);
+      if (ev.spans) ev.spans.forEach(function (sp) {
+        if (!sp) return;
+        if (sp.description) sp.description = propre(sp.description);
+        if (sp.data) ['url', 'http.url', 'url.full', 'http.query'].forEach(function (k) { if (typeof sp.data[k] === 'string') sp.data[k] = propre(sp.data[k]); });
+      });
     } catch (e) { /* jamais bloquer l'envoi d'une erreur */ }
     return ev;
   }
@@ -26,6 +31,9 @@
     Sentry.init({
       environment: local ? 'local' : 'production',
       tracesSampleRate: local ? 1.0 : 0.1,
+      // Les performances partent en un seul envoi par page : c'est ce mode qui passe par beforeSendTransaction,
+      // donc par le masquage ci-dessus (en mode « stream », il serait ignoré).
+      traceLifecycle: 'static',
       enableLogs: true,
       sendDefaultPii: false,
       ignoreErrors: ['ResizeObserver loop limit exceeded', 'ResizeObserver loop completed with undelivered notifications'],

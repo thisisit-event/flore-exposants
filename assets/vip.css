@@ -118,7 +118,7 @@ body.vip { background: var(--fond); }
 .vip-btn-non:hover { background: var(--erreur-fond); }
 .vip-lien { padding: 4px 0; border: 0; background: none; font: 500 15px var(--police); color: var(--marine); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .vip label { display: grid; gap: 5px; font-size: var(--t3); font-weight: 500; color: var(--encre-douce); }
-.vip label small { font-weight: 400; color: var(--pale); }
+.vip label small, .vip legend small { font-size: 12px; font-weight: 400; color: var(--pale); }
 .vip input:not([type=checkbox]):not([type=radio]):not([type=file]), .vip textarea, .vip select { width: 100%; min-height: 44px; padding: 9px 11px; border: 1px solid var(--ligne-forte); border-radius: var(--rayon-petit); background: var(--blanc); font: 400 var(--t2) var(--police); color: var(--encre); }
 .vip textarea { resize: vertical; line-height: 1.5; }
 .vip input:focus, .vip textarea:focus, .vip select:focus { outline: none; border-color: var(--marine); box-shadow: 0 0 0 2px var(--marine-voile); }

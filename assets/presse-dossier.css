@@ -222,3 +222,6 @@ img { max-width: 100%; }
   .dp-contact { break-inside: avoid; margin-top: 8mm; }
   .dp-pied { background: none; border-top: .3mm solid #E3DDD0; margin-top: 10mm; padding: 6mm 0 0; break-inside: avoid; }
 }
+
+/* Au doigt : le retour par le logo garde une zone de toucher de 44 px */
+@media (pointer: coarse) { .dp-marque { min-height: 44px; } }

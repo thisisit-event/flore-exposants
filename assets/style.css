@@ -12,14 +12,14 @@
   color-scheme: light;
   /* Couleurs du site FLORE, les mêmes que le Dashboard : nuit, encre, crème, ciel, soleil */
   --fond: #F5F1E8; --blanc: #FFFFFF; --zone: #FAF7F1;
-  --encre: #12263D; --encre-douce: #4E5F72; --pale: #8A96A3;
+  --encre: #12263D; --encre-douce: #4E5F72; --pale: #5F6C79;
   --marine: #15395B; --marine-fonce: #0E1E3D; --marine-voile: #E3F1FA;
   --nuit: #0E1E3D; --nuit-trait: rgba(255, 255, 255, .12); --nuit-texte: #C9D6E4;
   --ligne: #E3DDD0; --ligne-forte: #C9C1B1;
   --soleil: #DAEF52; --soleil-fonce: #B9CE33; --soleil-voile: #F4F9D3;
   --ciel: #4DA9DF; --ciel-fonce: #2E7FB8; --ciel-pale: #E3F1FA;
   --ok: #23793F;      --ok-fond: #E8F3EB;     --ok-trait: #B4D8BF;
-  --alerte: #B4531C;  --alerte-fond: #FCEFE4; --alerte-trait: #EBC6A9;
+  --alerte: #A94E1A;  --alerte-fond: #FCEFE4; --alerte-trait: #EBC6A9;
   --erreur: #C0392E;  --erreur-fond: #FBEAE8; --erreur-trait: #EDBAB5;
   --rayon: 6px; --rayon-petit: 4px;
   --t1: 22px; --t2: 16px; --t3: 13px;
@@ -31,6 +31,8 @@
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
+/* Boutons et champs prennent la police de la page (sinon le navigateur met la sienne : choix de fichier, pastilles) */
+button, input, select, textarea { font-family: inherit; }
 body { margin: 0; background: var(--fond); color: var(--encre); font: 400 var(--t2)/1.5 var(--police); letter-spacing: -.006em; -webkit-font-smoothing: antialiased; }
 img { max-width: 100%; display: block; }
 a { color: var(--marine); text-underline-offset: 3px; }
@@ -918,7 +920,7 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .prod-pourquoi { flex-basis: 100%; margin: 2px 0 0; font-size: var(--t3); color: var(--encre-douce); line-height: 1.45; }
 .bonus { padding: 12px 14px; border: 1px dashed var(--ligne-forte); border-radius: var(--rayon); background: transparent; display: flex; flex-direction: column; gap: 8px; }
 .bonus > p { margin: 0; font-size: var(--t3); color: var(--encre-douce); }
-.bonus-marque { display: inline-block; margin-right: 4px; padding: 1px 7px; border-radius: 999px; background: var(--soleil-voile); color: var(--encre); font-weight: 700; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
+.bonus-marque { display: inline-block; margin-right: 4px; padding: 1px 7px; border-radius: 999px; background: var(--soleil-voile); color: var(--encre); font-weight: 700; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
 .bonus .aide { display: none; }
 /* Les bons gestes : photos d'exemple, une idée par vignette */
 .gestes { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
@@ -1173,8 +1175,8 @@ p.quiz-confirmer { font-size: 14px; color: var(--alerte); font-weight: 600; }
 .fac-objet { color: var(--soleil); font-weight: 600; }
 .fac-titre b { font-size: 19px; }
 .fac-tete .pastille { font-size: 13px; font-weight: 700; padding: 5px 12px; border-radius: 99px; border: 0; }
-.fac-cours .fac-tete .pastille { background: #F07A2E; color: #fff; }
-.fac-ok .fac-tete .pastille { background: #3BAA5C; color: #fff; }
+.fac-cours .fac-tete .pastille { background: #F07A2E; color: var(--nuit); }
+.fac-ok .fac-tete .pastille { background: #3BAA5C; color: var(--nuit); }
 .fac-avenir .fac-tete .pastille, .fac-rembourse .fac-tete .pastille { background: rgba(255, 255, 255, .16); color: #fff; }
 .fac-meta { background: var(--marine-fonce); color: #fff; padding: 12px 20px 14px; }
 .fac-meta dt { color: rgba(255, 255, 255, .65); }
@@ -1327,3 +1329,11 @@ body.mode-porte .pied { text-align: center; padding-top: 24px; }
 .liste-regles li::before { content: '✓'; position: absolute; left: 0; top: 0; width: 16px; text-align: center; font-weight: 700; color: var(--marine, #0b1832); }
 /* Bouton Payer tant que la case « J'ai lu le résumé des règles » n'est pas cochée */
 .bouton-inactif { opacity: .45; cursor: not-allowed; }
+
+/* ---------- Au doigt : zones de toucher d'au moins 44 px sur les écrans tactiles, sans déplacer la mise en page ---------- */
+@media (pointer: coarse) {
+  .marque, .regles-filtre { min-height: 44px; }
+  .bouton-lien, .lien-bouton, .vip-lien, .da-lien, .porte-logo, .vip .mb-plage button { position: relative; }
+  .bouton-lien::before, .lien-bouton::before, .vip-lien::before, .da-lien::before, .porte-logo::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+  .vip .mb-plage button::before { content: ''; position: absolute; inset: -9px; }
+}

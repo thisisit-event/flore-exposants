@@ -253,10 +253,10 @@
     var champ = function (n, lib, v, t, attrs) { return '<label>' + lib + '<input name="' + n + '" type="' + (t || 'text') + '" value="' + esc(v || '') + '"' + (attrs || '') + '></label>'; };
     return '<div class="vip-deux"><form class="vip-carte vip-form" id="mb-fiche"><span class="vip-sur">Tu peux changer à tout moment</span><h2>Ma fiche</h2>' +
       '<p class="mb-role"><span>Mon rôle</span><b>' + esc(role()) + '</b></p>' +
-      '<h3 class="mb-h">Pour te joindre</h3><div class="vip-champs">' + champ('telephone', 'Téléphone', M.telephone, 'tel', ' maxlength="30" autocomplete="tel"') + champ('ville', 'Ville', M.ville, 'text', ' maxlength="80"') + '</div>' +
+      '<h3 class="mb-h">Pour te joindre</h3><div class="vip-champs">' + champ('telephone', 'Téléphone', M.telephone, 'tel', ' maxlength="30" autocomplete="tel"') + champ('ville', 'Ville', M.ville, 'text', ' maxlength="80" autocomplete="address-level2"') + '</div>' +
       '<div class="vip-champs">' + champ('date_naissance', 'Date de naissance' + (a != null ? ' <small>(' + a + ' ans le 17 avril)</small>' : ''), F.date_naissance, 'date', ' min="1920-01-01" max="2015-12-31"') +
         '<label>Taille de t-shirt<select name="taille"><option value="">Je ne sais pas</option>' + ['XS', 'S', 'M', 'L', 'XL', 'XXL'].map(function (t) { return '<option' + (M.taille === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></label></div>' +
-      '<h3 class="mb-h">Personne à prévenir en cas de pépin</h3><div class="vip-champs">' + champ('urgence_nom', 'Prénom et nom', F.urgence_nom, 'text', ' maxlength="120"') + champ('urgence_tel', 'Téléphone', F.urgence_tel, 'tel', ' maxlength="30"') + '</div>' +
+      '<h3 class="mb-h">Personne à prévenir en cas de pépin</h3><div class="vip-champs">' + champ('urgence_nom', 'Prénom et nom', F.urgence_nom, 'text', ' maxlength="120" autocomplete="off"') + champ('urgence_tel', 'Téléphone', F.urgence_tel, 'tel', ' maxlength="30" autocomplete="off"') + '</div>' +
       '<h3 class="mb-h">Ce que tu manges</h3><div class="vip-champs">' + champ('regime', 'Régime <small>(sans gluten, végétarien...)</small>', F.regime, 'text', ' maxlength="200"') + champ('allergies', 'Allergies', F.allergies, 'text', ' maxlength="300"') + '</div>' +
       '<label><span>Compétences utiles <small>(secourisme, langues, permis...)</small></span><textarea name="competences" rows="2" maxlength="500">' + esc(M.competences || '') + '</textarea></label>' +
       champ('instagram', 'Instagram <small>(facultatif)</small>', F.instagram, 'text', ' maxlength="200" placeholder="@toncompte"') +
@@ -457,7 +457,7 @@
       if (i >= 0) L.splice(i, 1); else L.push({ jour: x[0], debut: x[1], fin: x[2] });
     } else L.splice(+s.getAttribute('data-suppr'), 1);
     (r || s).disabled = true;
-    try { await enregistrerDispos(L); } catch (e) { (r || s).disabled = false; alert(V.erreurTexte(e)); }
+    try { await enregistrerDispos(L); } catch (e) { (r || s).disabled = false; V.dire(V.erreurTexte(e)); }
   });
   app.addEventListener('change', function (ev) {
     if (ev.target.id === 'mb-photo') envoyerPhoto(ev.target.files && ev.target.files[0]);

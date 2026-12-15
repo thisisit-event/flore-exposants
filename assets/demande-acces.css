@@ -1,33 +1,32 @@
-/* Fenêtre « Demander l'accès » des pages de connexion : hérite des couleurs et des boutons de la page */
+/* Formulaire « Demander l'accès » des pages de connexion : mêmes champs, mêmes couleurs que le reste de l'espace (jetons de style.css) */
 .da-form, .da-ok { display: grid; gap: 12px; text-align: left; }
-.da-form h2, .da-ok h2 { margin: 0; font-size: 22px; line-height: 1.2; }
-.da-intro, .da-ok p { margin: 0; font-size: 15px; line-height: 1.5; opacity: .85; }
-.da-form label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
-.da-form input, .da-form textarea { box-sizing: border-box; width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid rgba(20, 24, 29, .28); border-radius: 8px; background: #fff; color: #14181D; font: inherit; font-size: 16px; font-weight: 400; }
-.da-form textarea { resize: vertical; min-height: 84px; }
+.da-form h1, .da-ok h1 { margin: 0; font-size: var(--t1); line-height: 1.2; }
+.da-intro, .da-ok p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--encre-douce); }
+.da-form label { display: grid; gap: 5px; font-size: var(--t3); font-weight: 500; color: var(--encre-douce); }
+.da-form input, .da-form textarea, .da-form select { box-sizing: border-box; width: 100%; min-height: 44px; padding: 9px 11px; border: 1px solid var(--ligne-forte); border-radius: var(--rayon-petit); background-color: var(--blanc); color: var(--encre); font: 400 var(--t2) var(--police); }
+.da-form textarea { resize: vertical; min-height: 84px; line-height: 1.5; }
 .da-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.da-msg { margin: 0; min-height: 1.2em; font-size: 14px; }
-.da-err { color: #B3261E; font-weight: 600; }
+.da-msg { margin: 0; min-height: 1.2em; font-size: 15px; font-weight: 500; }
+.da-err { color: var(--erreur); }
 .da-lien { justify-self: start; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .da-ouvrir { display: block; margin: 14px auto 0; }
-.da-entre { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid rgba(20, 24, 29, .14); font-size: 14px; text-align: center; }
+.da-entre { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid var(--ligne); font-size: 14px; text-align: center; }
 @media (max-width: 480px) { .da-2 { grid-template-columns: 1fr; } }
-.da-note { margin: 0 0 4px; padding: 10px 12px; border-left: 3px solid #D9ED4D; border-radius: 6px; background: rgba(217, 237, 77, .14); font-size: 14px; line-height: 1.45; font-weight: 600; }
-.da-form select { box-sizing: border-box; width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid rgba(20, 24, 29, .28); border-radius: 8px; background: #fff; color: #14181D; font: inherit; font-size: 16px; font-weight: 400; }
-.da-case { grid-template-columns: auto 1fr; align-items: start; gap: 10px !important; font-weight: 400 !important; font-size: 13px !important; line-height: 1.45; }
-.da-case input { width: 18px; height: 18px; min-height: 0; margin: 2px 0 0; }
+.da-note { margin: 0 0 4px; padding: 10px 12px; border-left: 3px solid var(--soleil-fonce); border-radius: var(--rayon-petit); background: var(--soleil-voile); color: var(--encre); font-size: 14px; line-height: 1.45; font-weight: 600; }
+.da-case { grid-template-columns: auto 1fr; align-items: start; gap: 10px !important; font-weight: 400 !important; font-size: var(--t3) !important; line-height: 1.45; color: var(--encre) !important; }
+.da-case input { width: 18px; height: 18px; min-height: 0; margin: 2px 0 0; padding: 0; accent-color: var(--marine); }
 .da-choix { display: grid; gap: 10px; }
-.da-choix button { display: grid; gap: 2px; width: 100%; padding: 12px 16px; border: 1px solid rgba(20, 24, 29, .2); border-radius: 6px; background: #fff; color: #14181D; font: inherit; text-align: left; cursor: pointer; }
-.da-choix button:hover { border-color: #1B2A4A; }
+.da-choix button { display: grid; gap: 2px; width: 100%; padding: 12px 16px; border: 1px solid var(--ligne-forte); border-radius: var(--rayon); background: var(--blanc); color: var(--encre); font: inherit; text-align: left; cursor: pointer; }
+.da-choix button:hover { border-color: var(--marine); background: var(--zone); }
 .da-choix b { font-size: 15px; }
-.da-choix span { font-size: 13px; opacity: .75; }
+.da-choix span { font-size: var(--t3); color: var(--encre-douce); }
 .da-envies { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
-.da-envies legend { width: 100%; margin-bottom: 8px; font-size: 14px; font-weight: 600; }
-.da-envies legend small { font-weight: 400; opacity: .7; }
-.da-envies label { display: inline-flex !important; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid rgba(20, 24, 29, .22); border-radius: 6px; background: #fff; font-size: 14px !important; font-weight: 500 !important; cursor: pointer; }
-.da-envies input { width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: #1B2A4A; }
-.da-envies label:has(input:checked) { border-color: #1B2A4A; background: rgba(217, 237, 77, .3); }
-.da-role-aide { width: 100%; font-size: 12.5px; opacity: .75; line-height: 1.4; }
+.da-envies legend { width: 100%; margin-bottom: 8px; padding: 0; font-size: var(--t3); font-weight: 500; color: var(--encre-douce); }
+.da-envies legend small { font-size: 12px; font-weight: 400; color: var(--pale); }
+.da-envies label { display: inline-flex !important; align-items: center; gap: 6px; min-height: 40px; padding: 7px 12px; border: 1px solid var(--ligne-forte); border-radius: var(--rayon); background: var(--blanc); color: var(--encre); font-size: 14px !important; font-weight: 500 !important; cursor: pointer; }
+.da-envies input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: var(--marine); }
+.da-envies label:has(input:checked) { border-color: var(--marine); background: var(--soleil-voile); }
+.da-role-aide { width: 100%; font-size: 12px; color: var(--encre-douce); line-height: 1.4; }
 
 /* Comité ou bureau : champs bénévole masqués */
 .da-form [hidden] { display: none !important; }

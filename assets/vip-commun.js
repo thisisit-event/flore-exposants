@@ -61,6 +61,21 @@
     if (/not allowed|reconnue|403|hook/i.test(m)) return T('Cette adresse n\'est pas reconnue. Écrivez-nous à contact@flore-festival.fr.', 'Cette adresse n\'est pas reconnue. Écris-nous à contact@flore-festival.fr.');
     return m || T('Une erreur est survenue. Réessayez.', 'Une erreur est survenue. Réessaie.');
   }
+  // Message bref en bas de l'écran (le .toast de l'espace) : erreurs et confirmations, sans fenêtre du navigateur.
+  function dire(texte) {
+    var el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = texte;
+    document.body.appendChild(el); setTimeout(function () { el.remove(); }, 4000);
+  }
+  // Retrait en deux temps, sans fenêtre du navigateur : le premier clic change le bouton en « Confirmer ? »,
+  // le second (dans les 4 secondes) valide. Renvoie true seulement au second clic.
+  function confirmer(bouton, texte) {
+    var avant = bouton.getAttribute('data-sur');
+    clearTimeout(bouton.vipMinuteur);
+    if (avant !== null) { bouton.removeAttribute('data-sur'); bouton.textContent = avant; return true; }
+    bouton.setAttribute('data-sur', bouton.textContent); bouton.textContent = texte || 'Confirmer ?';
+    bouton.vipMinuteur = setTimeout(function () { var a = bouton.getAttribute('data-sur'); if (a !== null) { bouton.removeAttribute('data-sur'); bouton.textContent = a; } }, 4000);
+    return false;
+  }
   function anneau(fait, total) {
     var r = 30, c = 2 * Math.PI * r, p = total ? fait / total : 0;
     return '<svg class="vip-anneau" viewBox="0 0 74 74" aria-hidden="true"><circle class="fond" cx="37" cy="37" r="' + r + '"/><circle class="plein" cx="37" cy="37" r="' + r + '" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + (c * (1 - p)).toFixed(1) + '"/>' +
@@ -188,7 +203,7 @@
       var moi = m.auteur !== 'flore';
       return '<div class="vip-m ' + (moi ? 'vip-m-moi' : 'vip-m-flore') + '"><div class="vip-bulle">' + esc(m.texte).replace(/\n/g, '<br>') + '</div><small>' + (moi ? o.moi : 'FLORE') + ' · ' + heure(m.cree_le || m.le) + (moi && m.lu ? ' · lu' : '') + '</small></div>';
     }).join('') : '<p class="vip-intro">' + esc(o.intro) + '</p>') + '</div>' +
-      '<form id="' + o.id + '" class="vip-saisie"><textarea name="texte" rows="2" maxlength="4000" placeholder="' + esc(o.placeholder) + '" required></textarea><button class="vip-btn" type="submit">Envoyer</button></form><p class="vip-msg" role="status"></p></section>';
+      '<form id="' + o.id + '" class="vip-saisie"><textarea name="texte" rows="2" maxlength="4000" placeholder="' + esc(o.placeholder) + '" aria-label="' + T('Votre message à FLORE', 'Ton message à FLORE') + '" required></textarea><button class="vip-btn" type="submit">Envoyer</button></form><p class="vip-msg" role="status"></p></section>';
   }
   async function demarrer(o) {
     opts = o; app = document.getElementById('vip-app'); sortie = document.getElementById('vip-sortie');
@@ -232,6 +247,6 @@
     if (s) { email = (s.user && s.user.email) || ''; await charger(); } else if (DEMANDE_DIRECTE) ecranDemande('', DEMANDE_DIGITAL ? 'digital' : DEMANDE_PROJET ? 'partenaire' : undefined); else ecranEmail();
   }
 
-  window.VIP = { demo: DEMO, esc: esc, jour: jour, court: court, heure: heure, aujourdhui: aujourdhui, jMoins: jMoins, nombre: nombre, erreurTexte: erreurTexte,
+  window.VIP = { demo: DEMO, esc: esc, jour: jour, court: court, heure: heure, aujourdhui: aujourdhui, jMoins: jMoins, nombre: nombre, erreurTexte: erreurTexte, dire: dire, confirmer: confirmer,
     anneau: anneau, frise: frise, fil: fil, rpc: rpc, recharger: recharger, demarrer: demarrer, client: function () { return client; } };
 })();

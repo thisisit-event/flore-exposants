@@ -205,7 +205,7 @@
       d.disabled = true;
       try {
         if (d.getAttribute('data-src') === 'fichier') {
-          if (V.demo) alert('Démonstration : le PDF se télécharge ici.');
+          if (V.demo) V.dire('Démonstration : le PDF se télécharge ici.');
           else { var s = await V.client().storage.from('association').createSignedUrl(d.getAttribute('data-chemin'), 300, { download: true }); if (s.error) throw s.error; location.href = s.data.signedUrl; }
         } else {
           var doc = await V.rpc('partenaire_doc_lire', { p_id: d.getAttribute('data-doc') }), z = document.getElementById('vip-apercu');
@@ -214,11 +214,11 @@
           z.querySelector('iframe').srcdoc = doc.html; z.scrollIntoView({ behavior: 'smooth', block: 'start' });
           document.getElementById('vip-fermer').addEventListener('click', function () { z.innerHTML = ''; });
         }
-      } catch (e) { alert(V.erreurTexte(e)); }
+      } catch (e) { V.dire(V.erreurTexte(e)); }
       d.disabled = false; return;
     }
     var r = ev.target.closest('[data-retirer]');
-    if (r) { if (!confirm('Retirer cet invité de la liste ?')) return; r.disabled = true; try { await V.rpc('partenaire_invite_retirer', { p_id: r.getAttribute('data-retirer') }); await V.recharger(); } catch (e) { alert(V.erreurTexte(e)); r.disabled = false; } }
+    if (r) { if (!V.confirmer(r, 'Confirmer ?')) return; r.disabled = true; try { await V.rpc('partenaire_invite_retirer', { p_id: r.getAttribute('data-retirer') }); await V.recharger(); } catch (e) { V.dire(V.erreurTexte(e)); r.disabled = false; } }
   });
   app.addEventListener('change', async function (ev) {
     if (ev.target.id !== 'pf-conditions') return;
