@@ -3979,7 +3979,11 @@
     api.surChangement(function (evt) { if (evt === 'SIGNED_OUT' && etat.fiche) ecranConnexion(); });
     var s = null;
     try { s = await api.session(); } catch (e) { /* pas de session */ }
-    if (s) await chargerFiche(); else ecranConnexion();
+    // Lien du site public : « ?demande=exposant » ouvre la demande d'accès exposant, « ?demande » le choix du profil
+    var dem = (location.search.match(/[?&]demande(?:=([a-z]+))?\b/) || [])[0] ? ((location.search.match(/[?&]demande=([a-z]+)/) || [])[1] || 'choix') : null;
+    if (s) await chargerFiche();
+    else if (dem && window.FLORE_DEMANDE) { if (dem === 'exposant') ecranDemandeAcces(); else ecranChoixDemande(false); }
+    else ecranConnexion();
   }
 
   demarrer();
