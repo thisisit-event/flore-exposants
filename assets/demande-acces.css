@@ -28,3 +28,6 @@
 .da-envies input { width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: #1B2A4A; }
 .da-envies label:has(input:checked) { border-color: #1B2A4A; background: rgba(217, 237, 77, .3); }
 .da-role-aide { width: 100%; font-size: 12.5px; opacity: .75; line-height: 1.4; }
+
+/* Comité ou bureau : champs bénévole masqués */
+.da-form [hidden] { display: none !important; }

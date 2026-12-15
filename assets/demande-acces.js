@@ -55,18 +55,24 @@
       (T.categorie ? '<label>Vos produits<select name="categorie" required><option value="">Choisir</option>' + CATEGORIES.map(function (c) { return '<option value="' + c[0] + '">' + esc(c[1]) + '</option>'; }).join('') + '</select></label>' : '') +
       (T.envies ? '<fieldset class="da-envies da-role"><legend>' + V('Vous rejoignez FLORE comme', 'Tu rejoins FLORE comme') + '</legend>' + ROLES.map(function (r, i) { return '<label><input type="radio" name="role" value="' + esc(r) + '"' + (i ? '' : ' checked') + '><span>' + esc(r) + '</span></label>'; }).join('') +
         '<small class="da-role-aide">' + V('Comité et bureau : FLORE confirme votre rôle avant d\'ouvrir votre accès.', 'Comité et bureau : FLORE confirme ton rôle avant d\'ouvrir ton accès.') + '</small></fieldset>' : '') +
-      (T.envies ? '<fieldset class="da-envies"><legend>' + V('Ce que vous aimeriez faire', 'Ce que tu aimerais faire') + ' <small>(plusieurs choix)</small></legend>' + ENVIES.map(function (e) { return '<label><input type="checkbox" name="envie" value="' + esc(e) + '"><span>' + esc(e) + '</span></label>'; }).join('') + '</fieldset>' : '') +
-      '<label>' + (o.tu && T.msgTu ? T.msgTu : T.msg) + '<textarea name="message" rows="3" maxlength="1000"' + (T.msgRequis ? ' required' : '') + '></textarea></label>' +
+      (T.envies ? '<fieldset class="da-envies" data-da-benevole><legend>' + V('Ce que vous aimeriez faire', 'Ce que tu aimerais faire') + ' <small>(plusieurs choix)</small></legend>' + ENVIES.map(function (e) { return '<label><input type="checkbox" name="envie" value="' + esc(e) + '"><span>' + esc(e) + '</span></label>'; }).join('') + '</fieldset>' : '') +
+      '<label' + (T.envies ? ' data-da-benevole' : '') + '>' + (o.tu && T.msgTu ? T.msgTu : T.msg) + '<textarea name="message" rows="3" maxlength="1000"' + (T.msgRequis ? ' required' : '') + '></textarea></label>' +
       (T.accord ? '<label class="da-case"><input type="checkbox" name="accord" required><span>J\'accepte que mes informations servent seulement à traiter ma demande (MG Entertainment, organisateur de FLORE).</span></label>' : '') +
       '<button type="submit" class="' + esc(o.bouton || '') + '">Envoyer ma demande</button>' +
       '<p class="da-msg" role="status"></p>' +
       (o.retour ? '<button type="button" class="da-lien" data-da-retour>J\'ai déjà un accès : recevoir mon code</button>' : '') + '</form>';
     var f = conteneur.querySelector('form'), m = f.querySelector('.da-msg');
     var r = f.querySelector('[data-da-retour]'); if (r) r.addEventListener('click', o.retour);
+    // Comité ou bureau : ni « Ce que vous aimeriez faire » ni « Ce qui vous donne envie » (ils les règlent dans leur espace)
+    function selonRole() { var x = f.querySelector('[name="role"]:checked'), ben = !x || x.value === 'Bénévole';
+      Array.prototype.forEach.call(f.querySelectorAll('[data-da-benevole]'), function (z) { z.hidden = !ben; }); }
+    Array.prototype.forEach.call(f.querySelectorAll('[name="role"]'), function (x) { x.addEventListener('change', selonRole); });
     f.addEventListener('submit', async function (ev) {
       ev.preventDefault();
       var d = { email: f.email.value.trim().toLowerCase(), prenom: f.prenom.value.trim(), nom: f.nom.value.trim(), structure: f.structure ? f.structure.value.trim() : '', categorie: f.categorie ? f.categorie.value : '', message: f.message.value.trim() };
-      var env = Array.prototype.filter.call(f.querySelectorAll('[name="envie"]'), function (c) { return c.checked; }).map(function (c) { return c.value; });
+      var roleX = f.querySelector('[name="role"]:checked');
+      if (roleX && roleX.value !== 'Bénévole') d.message = '';
+      var env = (roleX && roleX.value !== 'Bénévole') ? [] : Array.prototype.filter.call(f.querySelectorAll('[name="envie"]'), function (c) { return c.checked; }).map(function (c) { return c.value; });
       if (env.length) d.message = ('Envies : ' + env.join(', ') + (d.message ? '\n' + d.message : '')).slice(0, 1000);
       var role = f.querySelector('[name="role"]:checked');
       if (role && role.value !== 'Bénévole') d.message = ('Rôle demandé : ' + role.value + (d.message ? '\n' + d.message : '')).slice(0, 1000);
