@@ -42,9 +42,11 @@ Source complète (privée) : iCloud/FLORE/COHERENCE-EXPOSANTS.md (D1 à D26), CG
 - Annulation pour force majeure : remboursement des 99 € ou report en 2028 au choix de l'exposant ; options remboursées dans la limite de ce qu'Ainterexpo rembourse.
 - Non alimentaire en Boutique : jugé au cas par cas sur dossier ; pas de stand associatif en 2027 sauf invitation FLORE.
 
+- Relecture du 15/12 appliquée (site, espace, guide et formulaire en base) : décisions point par point dans iCloud/FLORE/RELECTURE-EXPOSANTS.md, sécurité alimentaire dans SECURITE-ALIMENTAIRE-SCENARIOS.md (glacière = trajet seulement, froid branché, relevés écrits, fait maison accepté avec DDPP, ni cru ni œuf non pasteurisé au Jardin). Paiement d'abord, facture ensuite (plus de délai de 15 jours). Questions techniques à Lény dans son espace Ainterexpo (questions_site), jamais par e-mail.
+
 ### Reste à faire
 - Morgan valide la V1 des CGV et de la charte, puis : installation dans `documents_a_signer` (les exposants re-signent), questions de sécurité envoyées à Ainterexpo.
-- Aligner `assets/regles.js`, `assets/app.js`, le guide exposant et le site sur D1 à D26.
+- Vérifier que Pennylane encaisse avant d'émettre la facture ; 2e véhicule d'un clic (migration) ; exception « foyer sans gluten » dans l'appli ; notice Ainterexpo dans l'espace ; catalogue d'options au coût + 15 %.
 - Archiver faq_v1, referentiel_v1, guide_cgv_v1 ; nettoyer les comptes de test.
 
 ## Règles
