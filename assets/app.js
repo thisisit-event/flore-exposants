@@ -114,9 +114,9 @@
     ['fait_maison', 'Fait maison']
   ];
   var DOCS = {
-    assurance: { titre: 'Assurance responsabilité civile', court: 'votre assurance', aide: 'Attestation de responsabilité civile professionnelle, valable le samedi 17 avril 2027.' },
-    kbis: { titre: 'Justificatif d\'existence', court: 'votre justificatif d\'existence', aide: 'Avis de situation SIRENE de moins de 3 mois, ou extrait Kbis.' },
-    hygiene: { titre: 'Attestation d\'hygiène', court: 'votre attestation d\'hygiène', aide: 'Attestation de formation à l\'hygiène alimentaire, pour la cuisine sur place.' },
+    assurance: { titre: 'Assurance responsabilité civile', court: 'votre assurance', aide: 'Attestation d\'assurance responsabilité civile professionnelle couvrant le salon des 16 et 17 avril 2027, à déposer avant le 31 mars.' },
+    kbis: { titre: 'Justificatif d\'existence', court: 'votre justificatif d\'existence', aide: 'Extrait Kbis de moins de 6 mois, ou avis de situation SIRENE.' },
+    hygiene: { titre: 'Attestation d\'hygiène', court: 'votre attestation d\'hygiène', aide: 'Attestation de formation à l\'hygiène alimentaire (14 h), ou 3 ans d\'expérience dans l\'alimentaire du responsable du stand. Pour le Jardin des Saveurs.' },
     certification: { titre: 'Analyse ou certification', court: 'votre certification', aide: 'Analyse ou certification sans gluten de vos produits, si vous en avez une.' },
     autre: { titre: 'Autre document', court: 'le document', aide: 'Tout autre document utile.' },
     logo: { titre: 'Logo', court: 'votre logo' },
@@ -128,16 +128,18 @@
   var ETATS_DOC = { recu: ['attente', 'Reçu'], valide: ['ok', 'Validé'], a_refaire: ['alerte', 'À refaire'] };
   var ETATS_DEMANDE = { recue: ['attente', 'Reçue'], en_cours: ['attente', 'En cours'], repondue: ['ok', 'Répondue'] };
   var REGLES = [
+    'Tout est sans gluten, partout. En Boutique, un produit avec lactose n\'est vendu qu\'emballé.',
     'Ce qui est annoncé sans gluten l\'est vraiment : jamais de mention « peut contenir des traces de gluten ».',
     'Un produit présenté déballé (sous cloche ou vitrine fermée, servi à la pince) est sans gluten et sans lactose. Sinon, il reste emballé.',
-    'Chaque produit affiche son nom et son prix. Ses mentions et ses allergènes sont sur la feuille et la carte QR que FLORE pose sur votre stand, tirées de votre fiche : vous n\'écrivez aucun allergène à la main.',
+    'Chaque produit affiche par écrit, sur votre stand, son nom, son prix et ses allergènes : c\'est votre responsabilité. FLORE ajoute un QR code tiré de votre fiche, qui ne remplace pas votre affichage.',
     LIEUX_CUISINE + ', tout est sans gluten et sans lactose, avec un plan de travail et une friteuse dédiés.',
-    'Produits frais : votre propre froid (ou l\'option vitrine), thermomètre visible, 4' + NBSP + '°C maximum.',
+    'Produits frais : votre propre froid (ou l\'option vitrine), thermomètre visible, +4' + NBSP + '°C au plus pour le frais et −18' + NBSP + '°C pour le surgelé : c\'est la loi.',
     'Une pince par produit, mains lavées ou gel avant de servir.',
-    'Contrôle le jour J entre 9h et 11h : un produit non déclaré ne se vend pas. Une erreur se corrige, une tromperie entraîne l\'exclusion.',
-    'Présentation : nappe unie blanche ou naturelle jusqu\'au sol, aucun carton visible, un seul kakémono ou une seule bâche (classés M1, 2,5 m de haut au maximum).',
+    'Le comité FLORE passe sur les stands de 9 h à 11 h, puis pendant l\'ouverture : un produit non déclaré ou non conforme est retiré de la vente. Une erreur se corrige, une tromperie entraîne l\'exclusion.',
+    'Décor autoporté et classé M1 : rien d\'accroché ni de suspendu aux structures du hall.',
     'Pas de vente de boissons sur les stands : les bars sont tenus par FLORE.',
-    'Présence de 11h à 22h, sans démontage avant la fermeture.'
+    'Présence de 11 h à 22 h : aucun départ ni rangement avant le feu vert de FLORE.',
+    'Ni musique, ni enceinte, ni micro sur les stands. Ni cigarette ni vapotage.'
   ];
   var DECLARATION = 'Je certifie l\'exactitude de mes déclarations (sans gluten, sans lactose, allergènes, conservation au froid). Je m\'engage à respecter les règles de vente de FLORE et je reste responsable de mes produits, couverts par mon assurance. Je sais qu\'une fausse déclaration ou un manquement grave entraîne le retrait des produits concernés ou l\'exclusion, sans remboursement.';
 
@@ -191,11 +193,11 @@
       options: [['non', 'Non, je n\'ai pas d\'appareil électrique'], ['oui', 'Oui, j\'ai des appareils électriques']] },
     { id: 'appareils', section: 'stand', bloc: 'electricite', type: 'appareils', obligatoire: true, si: { champ: 'electricite_besoin', egal: 'oui' },
       libelle: 'Vos appareils, une ligne par type',
-      aide: 'Relevez la puissance sur la plaque de chaque appareil, en W (1 kW = 1 000 W). Sans plaque, repères : LED 10 W, caisse 30 W, frigo 150 W, vitrine froide 300 W, cafetière 1 000 W, induction 2 000 W, plancha 2 500 W, friteuse 3 000 W.' },
+      aide: 'Relevez la puissance sur la plaque de chaque appareil, en W (1 kW = 1 000 W). Sans plaque, repères : LED 10 W, caisse 30 W, frigo 150 W, vitrine froide 300 W, induction 2 000 W, plancha 2 500 W, friteuse 3 000 W.' },
     { id: 'puissance_simultanee', section: 'stand', bloc: 'electricite', type: 'nombre', unite: 'W', si: { champ: 'electricite_besoin', egal: 'oui' },
       libelle: 'Puissance maximale utilisée en même temps (W)',
       aide: 'Exemple : plancha 2 500 W et frigo 150 W allumés ensemble = 2 650 W. Vous ne savez pas ? Laissez vide, nous vous appelons pour le caler ensemble.' },
-    { id: 'cuisson', section: 'stand', bloc: 'electricite', type: 'choix', si: { champ: 'electricite_besoin', egal: 'oui' }, libelle: 'Cuisson ou chauffe',
+    { id: 'cuisson', section: 'stand', bloc: 'electricite', type: 'choix', si: { et: [{ espace: ['jardin'] }, { champ: 'electricite_besoin', egal: 'oui' }] }, libelle: 'Cuisson ou chauffe',
       options: [['journee', 'Toute la journée'], ['midi_soir', 'Surtout midi et soir'], ['ponctuel', 'Ponctuellement'], ['aucune', 'Pas de cuisson']] },
     { id: 'atelier_lait', section: 'produits', bloc: 'atelier', type: 'oui_non', obligatoire: true, libelle: 'Votre atelier travaille-t-il aussi avec du lait ou des produits laitiers ?',
       aide: 'Les traces de lait ne gênent pas les intolérants au lactose, mais elles comptent pour les allergiques au lait.' },
@@ -209,20 +211,21 @@
         ['cosmetique', 'Cosmétique, bien-être'], ['createur', 'Créateur, artisanat'], ['association', 'Association, information']] },
     { id: 'afdiag', section: 'produits', bloc: 'vente', type: 'choix', obligatoire: true, libelle: 'Êtes-vous certifié AFDIAG ?',
       options: [['oui', 'Oui'], ['en_cours', 'En cours'], ['non', 'Non']] },
-    {"id": "degustation", "section": "produits", "bloc": "vente", "type": "oui_non", "obligatoire": true, "si": {"espace": ["boutique"]}, "guide": "degustation", "libelle": "Proposez-vous une dégustation sur votre stand ?", "aide": "Une pince pour servir, les produits à goûter sous cloche, le frais en vitrine réfrigérée."},
-    {"id": "degustation_pince", "section": "produits", "bloc": "vente", "type": "case", "obligatoire": true, "si": {"et": [{"espace": ["boutique"]}, {"champ": "degustation", "egal": true}]}, "libelle": "Je sers avec une pince."},
-    {"id": "degustation_cloche", "section": "produits", "bloc": "vente", "type": "case", "obligatoire": true, "si": {"et": [{"espace": ["boutique"]}, {"champ": "degustation", "egal": true}]}, "libelle": "Les produits à goûter sont sous une cloche ou un support fermé."},
-    {"id": "degustation_froid", "section": "produits", "bloc": "vente", "type": "case", "obligatoire": true, "si": {"et": [{"espace": ["boutique"]}, {"champ": "degustation", "egal": true}]}, "libelle": "Si je propose des produits frais à goûter, ils sont dans une vitrine réfrigérée."},
+    {"id": "degustation", "si": {"espace": ["boutique"]}, "aide": "Une pince pour servir, les produits à goûter sous cloche, le frais en vitrine réfrigérée.", "bloc": "vente", "type": "oui_non", "guide": "degustation", "libelle": "Proposez-vous une dégustation sur votre stand ?", "section": "produits", "obligatoire": true},
+    {"id": "degustation_pince", "si": {"et": [{"espace": ["boutique"]}, {"egal": true, "champ": "degustation"}]}, "bloc": "vente", "type": "case", "libelle": "Je sers avec une pince.", "section": "produits", "obligatoire": true},
+    {"id": "degustation_cloche", "si": {"et": [{"espace": ["boutique"]}, {"egal": true, "champ": "degustation"}]}, "bloc": "vente", "type": "case", "libelle": "Les produits à goûter sont sous une cloche ou un support fermé.", "section": "produits", "obligatoire": true},
+    {"id": "degustation_froid", "si": {"et": [{"espace": ["boutique"]}, {"egal": true, "champ": "degustation"}]}, "bloc": "vente", "type": "case", "libelle": "Si je propose des produits frais à goûter, ils sont dans une vitrine réfrigérée.", "section": "produits", "obligatoire": true},
+    {"id": "lave_mains", "si": {"ou": [{"espace": ["jardin"]}, {"et": [{"espace": ["boutique"]}, {"champ": "degustation", "egal": true}]}]}, "aide": "La loi demande un lave-mains accessible à tout stand qui touche des aliments non emballés. Pour le partager, placez-vous à côté de ce voisin : indiquez-le dans vos souhaits de voisinage (Mon stand).", "bloc": "vente", "type": "choix", "libelle": "Pour vous laver les mains sur le stand", "options": [["le_mien", "J'apporte mon lave-mains"], ["option", "Je prends l'option lave-mains (eau froide ou chaude)"], ["voisin", "Je le partage avec un voisin placé à côté de moi"]], "section": "produits", "obligatoire": true},
     { id: 'paiement', section: 'produits', bloc: 'vente', type: 'cases', obligatoire: true, libelle: 'Paiements acceptés sur votre stand',
       options: [['especes', 'Espèces'], ['carte', 'Carte bancaire'], ['tickets', 'Tickets restaurant']] },
-    {"id": "materiel", "section": "logistique", "bloc": "materiel", "type": "cases", "libelle": "Ce que vous apportez", "aide": "Cochez ce qui vient avec vous. Ce qui se loue (tables, vitrine, frigo) se commande dans Mon stand.", "options": [["tables", "Tables"], ["nappes", "Nappes"], ["vitrine", "Vitrine"], ["frigo", "Frigo ou vitrine réfrigérée"], ["glacieres", "Glacières"], ["cuisson", "Appareil de cuisson"], ["eclairage", "Éclairage"], ["presentoir", "Présentoir ou étagère"], ["caisse", "Caisse ou terminal de paiement"], ["rallonges", "Rallonges et multiprises"], ["deco", "Décoration"], ["enseigne", "Enseigne ou kakemono"]]},
+    {"id": "materiel", "aide": "Cochez ce qui vient avec vous. Ce qui se loue (tables, vitrine, frigo) se commande dans Mon stand.", "bloc": "materiel", "type": "cases", "libelle": "Ce que vous apportez", "options": [["tables", "Tables"], ["nappes", "Nappes"], ["vitrine", "Vitrine"], ["frigo", "Frigo ou vitrine réfrigérée"], ["glacieres", "Glacières"], ["cuisson", "Appareil de cuisson"], ["eclairage", "Éclairage"], ["presentoir", "Présentoir ou étagère"], ["caisse", "Caisse ou terminal de paiement"], ["rallonges", "Rallonges et multiprises"], ["deco", "Décoration"], ["enseigne", "Enseigne ou kakémono"]], "section": "logistique"},
     { id: 'classement_m1', section: 'logistique', bloc: 'materiel', type: 'case', obligatoire: true, si: { champ: 'materiel', contient: ['nappes', 'deco', 'enseigne'] },
       libelle: 'Mes nappes, tissus, décors, enseigne ou kakémono sont classés au feu M1 (ou classe B en norme européenne), et j\'en garde la preuve sur mon stand : étiquette, facture ou certificat.',
       aide: 'Pourquoi : dans un hall plein de monde, un tissu qui s\'enflamme est le premier risque d\'incendie. Le jour J, un élément sans preuve est retiré, votre stand reste ouvert. Une nappe en coton ordinaire n\'est pas M1 : cherchez la mention « M1 » à l\'achat, ou un spray ignifugeant vendu avec son attestation.' },
-    {"id": "portions_benevoles", "section": "produits", "bloc": "vente", "type": "choix", "libelle": "Portions offertes aux bénévoles", "aide": "Facultatif. Chaque portion devient un ticket repas pour un bénévole, à échanger sur votre stand : nous comptons les tickets donnés et ceux qui restent, stand par stand.", "options": [[0, "Aucune"], [5, "5"], [10, "10"], [20, "20"], [30, "30"]]},
-    {"id": "froid_transport", "section": "produits", "bloc": "froid", "type": "choix", "obligatoire": true, "libelle": "Comment vos produits frais arrivent-ils au festival ?", "options": [["aucun", "Je n'ai aucun produit frais ni surgelé"], ["camion", "Véhicule frigorifique"], ["glacieres", "Glacières avec plaques eutectiques"]]},
-    {"id": "froid_stockage", "section": "produits", "bloc": "froid", "type": "choix", "obligatoire": true, "si": {"champ": "froid_transport", "dans": ["camion", "glacieres"]}, "libelle": "Sur le stand, où restent-ils au froid ?", "aide": "Une vitrine ou un frigo se commande dans Mon stand.", "options": [["commande", "Vitrine ou frigo commandé dans Mon stand"], ["propre", "Mon propre frigo ou ma vitrine"], ["glacieres", "Mes glacières, fermées entre deux services"]]},
-    {"id": "froid_controle", "section": "produits", "bloc": "froid", "type": "case", "obligatoire": true, "si": {"champ": "froid_transport", "dans": ["camion", "glacieres"]}, "libelle": "Je contrôle la température (0 à 4 °C pour le frais, −18 °C pour le surgelé) et je jette tout produit qui a rompu la chaîne du froid."},
+    {"id": "portions_benevoles", "aide": "Facultatif. Chaque portion devient un ticket repas pour un bénévole, à échanger sur votre stand : nous comptons les tickets donnés et ceux qui restent, stand par stand.", "bloc": "vente", "type": "choix", "libelle": "Portions offertes aux bénévoles", "options": [[0, "Aucune"], [5, "5"], [10, "10"], [20, "20"], [30, "30"]], "section": "produits"},
+    {"id": "froid_transport", "bloc": "froid", "type": "choix", "libelle": "Comment vos produits frais arrivent-ils au festival ?", "options": [["aucun", "Je n'ai aucun produit frais ni surgelé"], ["camion", "Véhicule frigorifique"], ["glacieres", "Glacières avec plaques eutectiques"]], "section": "produits", "obligatoire": true},
+    {"id": "froid_stockage", "si": {"dans": ["camion", "glacieres"], "champ": "froid_transport"}, "aide": "La glacière ne sert qu'au trajet : sur le stand, tout produit frais reste dans un frigo ou une vitrine branchés. Une vitrine ou un frigo se commande dans Mon stand.", "bloc": "froid", "type": "choix", "libelle": "Sur le stand, où restent-ils au froid ?", "options": [["commande", "Vitrine ou frigo commandé dans Mon stand"], ["propre", "Mon propre frigo ou ma vitrine"]], "section": "produits", "obligatoire": true},
+    {"id": "froid_controle", "si": {"dans": ["camion", "glacieres"], "champ": "froid_transport"}, "bloc": "froid", "type": "case", "libelle": "Je contrôle la température (+4 °C au plus pour le frais, −18 °C pour le surgelé : c'est la loi), je note mes relevés par écrit dans la journée, et je jette tout produit qui a rompu la chaîne du froid.", "section": "produits", "obligatoire": true},
 
     { id: 'ft_longueur', section: 'logistique', bloc: 'foodtruck', type: 'nombre', unite: 'm', obligatoire: true, si: { espace: ['foodtruck'] }, libelle: 'Longueur du food truck (m)' },
     { id: 'ft_hauteur', section: 'logistique', bloc: 'foodtruck', type: 'nombre', unite: 'm', obligatoire: true, si: { espace: ['foodtruck'] }, libelle: 'Hauteur (m)' },
@@ -230,27 +233,24 @@
     { id: 'ft_cote', section: 'logistique', bloc: 'foodtruck', type: 'choix', obligatoire: true, si: { espace: ['foodtruck'] }, libelle: 'Côté de service',
       options: [['gauche', 'Gauche'], ['droite', 'Droite']] },
 
-    {"section": "engagements", "bloc": "cuisson", "id": "appareils_cuisson", "type": "cases", "obligatoire": true, "si": {"ou": [{"espace": ["jardin"]}, {"champ": "cuisson", "dans": ["journee", "midi_soir", "ponctuel"]}]}, "libelle": "Vos appareils de cuisson ou de chauffe", "aide": "Barbecue, feu de bois et charbon sont interdits dans les halls.", "options": [["plancha", "Plancha"], ["friteuse", "Friteuse"], ["four", "Four électrique"], ["induction", "Plaque à induction"], ["plaque_gaz", "Plaque ou réchaud au gaz"], ["crepiere", "Crêpière ou gaufrier"], ["bain_marie", "Bain-marie ou chauffe-plat"], ["autre", "Autre appareil"]]},
-    {"section": "engagements", "bloc": "cuisson", "id": "gaz", "type": "oui_non", "obligatoire": true, "si": {"ou": [{"espace": ["jardin"]}, {"champ": "cuisson", "dans": ["journee", "midi_soir", "ponctuel"]}]}, "libelle": "Cuisinez-vous au gaz ?", "aide": "Vous apportez votre bouteille, celle du commerce (butane ou propane), de 13 kg au plus, avec un détendeur et un tuyau à jour. Le nombre de bouteilles par hall est limité : FLORE valide chaque demande."},
-    {"section": "engagements", "bloc": "cuisson", "id": "gaz_bouteilles", "type": "choix", "obligatoire": true, "si": {"champ": "gaz", "egal": true}, "libelle": "Bouteilles de gaz sur votre stand", "aide": "Règle exacte en cours de confirmation avec le site (bouteilles de réserve, coffrage) : nous vous écrivons si elle change.", "options": [[1, "1 bouteille"], [2, "2 bouteilles"]]},
-    {"section": "engagements", "bloc": "cuisson", "id": "gaz_conformite", "type": "case", "obligatoire": true, "si": {"champ": "gaz", "egal": true}, "libelle": "Mon tuyau et mon détendeur sont aux normes et pas périmés (la date est inscrite dessus). Je ferme le robinet de la bouteille à chaque pause et le soir."},
-    {"section": "engagements", "bloc": "cuisson", "id": "hotte", "type": "case", "obligatoire": true, "si": {"ou": [{"espace": ["jardin"]}, {"champ": "cuisson", "dans": ["journee", "midi_soir", "ponctuel"]}]}, "libelle": "Si je fais de la plancha ou de la friture, j'ai une hotte autonome (à filtre) : aucune fumée ni graisse dans le hall."},
-    {"section": "engagements", "bloc": "cuisson", "id": "extincteur", "type": "case", "obligatoire": true, "si": {"ou": [{"espace": ["jardin"]}, {"champ": "cuisson", "dans": ["journee", "midi_soir", "ponctuel"]}]}, "libelle": "J'apporte mon propre extincteur, vérifié et à portée de main : poudre ABC 6 kg ou CO2 2 kg, et classe F si j'ai une friteuse.", "aide": "Obligatoire pour chaque stand qui cuit ou chauffe. C'est l'exposant qui l'apporte ; le chargé de sécurité du site le contrôle le matin du festival."},
-    {"section": "engagements", "bloc": "cuisson", "id": "friteuse", "type": "case", "si": {"ou": [{"espace": ["jardin"]}, {"champ": "cuisson", "dans": ["journee", "midi_soir", "ponctuel"]}]}, "libelle": "Si j'utilise une friteuse : couvercle, couverture anti-feu à portée de main, bac pour les huiles usagées. Je ne la laisse jamais sans surveillance."},
+    {"id": "appareils_cuisson", "si": {"espace": ["jardin"]}, "aide": "Tout à l'électrique : gaz, barbecue, feu de bois et charbon sont interdits dans les halls. Un appareil de cuisson ou de chauffe non déclaré au 15 mars peut être refusé le jour J.", "bloc": "cuisson", "type": "cases", "libelle": "Vos appareils de cuisson ou de chauffe", "options": [["plancha", "Plancha"], ["friteuse", "Friteuse"], ["four", "Four électrique"], ["induction", "Plaque à induction"], ["crepiere", "Crêpière ou gaufrier"], ["bain_marie", "Bain-marie ou chauffe-plat"], ["autre", "Autre appareil"]], "section": "engagements", "obligatoire": true},
+    {"id": "hotte", "si": {"espace": ["jardin"]}, "bloc": "cuisson", "type": "case", "libelle": "Au-dessus de tout appareil qui fait de la buée ou de la fumée (plancha, friteuse, crêpière…), j'ai une hotte autonome à filtre : aucune fumée ni graisse dans le hall.", "section": "engagements", "obligatoire": true},
+    {"id": "extincteur", "si": {"espace": ["jardin"]}, "aide": "Obligatoire pour chaque stand qui cuit. C'est l'exposant qui l'apporte ; FLORE le vérifie lors de sa tournée avant l'ouverture.", "bloc": "cuisson", "type": "case", "libelle": "J'apporte mon propre extincteur adapté, vérifié et à portée de main. Son type m'est confirmé dans mon espace avant le 15 mars.", "section": "engagements", "obligatoire": true},
+    {"id": "friteuse", "si": {"espace": ["jardin"]}, "bloc": "cuisson", "type": "case", "libelle": "Si j'utilise une friteuse : un extincteur classe F et une couverture anti-feu à portée de main, un couvercle, un bac pour les huiles usagées et un branchement électrique dédié (option payante). Je ne la laisse jamais sans surveillance.", "section": "engagements"},
     { id: 'guide_lu', section: 'engagements', bloc: 'engagements', type: 'case', obligatoire: true,
       libelle: 'J\'ai lu le guide exposant FLORE et j\'applique sa méthode : matériel dédié, vérification de chaque étiquette, préparation au propre, traçabilité.' },
     { id: 'composition_affichee', section: 'engagements', bloc: 'engagements', type: 'case', obligatoire: true,
-      libelle: 'J\'affiche clairement la composition de mes produits et je respecte les normes d\'hygiène en vigueur.' },
+      libelle: 'J\'affiche moi-même, par écrit, la composition et les allergènes de mes produits sur mon stand, et je respecte les normes d\'hygiène en vigueur.' },
     { id: 'doute', section: 'engagements', bloc: 'engagements', type: 'case', obligatoire: true,
       libelle: 'Au moindre doute sur un ingrédient, une trace ou une contamination, je préviens l\'organisation avant l\'événement : dans le doute, je ne sers pas.' },
     { id: 'volet_jardin', section: 'engagements', bloc: 'engagements', type: 'case', obligatoire: true, si: { espace: ['jardin', 'foodtruck'] },
-      libelle: 'Je garantis que tout ce qui est consommé sur place est entièrement sans gluten et sans lactose, sans contamination croisée.' },
+      libelle: 'Je garantis que tout ce qui est consommé sur place est entièrement sans gluten et sans lactose, et j\'applique la méthode contre la contamination croisée.' },
     { id: 'volet_boutique', section: 'engagements', bloc: 'engagements', type: 'case', obligatoire: true, si: { espace: ['boutique'] },
-      libelle: 'Mon offre s\'inscrit dans la thématique sans gluten et/ou sans lactose.' },
+      libelle: 'Toute mon offre est sans gluten. Un produit avec lactose n\'est vendu qu\'emballé ; tout ce que je déballe ou fais goûter est sans gluten et sans lactose.' },
     { id: 'charte', section: 'engagements', bloc: 'engagements', type: 'case', obligatoire: true,
       libelle: 'J\'ai lu et j\'accepte la charte de l\'exposant du guide exposant FLORE.' },
     { id: 'reglement_site', section: 'engagements', bloc: 'engagements', type: 'case', obligatoire: true,
-      libelle: 'Je respecte le règlement intérieur et le guide de sécurité d\'Ainterexpo, l\'affichage des prix et le droit de la consommation.' },
+      libelle: 'Je respecte la notice de sécurité d\'Ainterexpo, disponible dans mon espace, l\'affichage des prix et le droit de la consommation.' },
     { id: 'rgpd', section: 'engagements', bloc: 'donnees', type: 'case', obligatoire: true,
       libelle: 'J\'accepte que mes informations soient utilisées par MG Entertainment pour l\'organisation de FLORE. J\'ai un droit d\'accès, de rectification et de suppression à contact@flore-festival.fr.' },
     { id: 'droit_image', section: 'engagements', bloc: 'donnees', type: 'case',
@@ -439,7 +439,7 @@
     var d1 = p.date_paiement_emplacement || '2027-01-01', d2 = p.date_options_figees || '2027-03-15', d3 = p.date_fiche_figee || '2027-03-31';
     var liste = [
       { cle: 'paiement', jour: d1, titre: 'Paiement de l\'emplacement', quand: 'À partir du ' + jourLong(d1, true), passee: auj >= d1,
-        texte: prix(p.prix_ticket_ht || 99) + ' HT, sur facture, par virement. C\'est ce paiement qui confirme votre place.' },
+        texte: prix(p.prix_ticket_ht || 99) + ' HT, en ligne, via le lien de votre facture. C\'est ce paiement qui confirme votre place.' },
       { cle: 'options', jour: d2, titre: 'Options et stand définitif', quand: jourLong(d2, true), passee: auj > d2,
         texte: 'Vos options et votre stand sont figés ce jour-là. La facture des options suit.' },
       { cle: 'fiche', jour: d3, titre: 'Dernier jour pour votre fiche', quand: jourLong(d3, true), passee: auj > d3,
@@ -449,12 +449,9 @@
     return { liste: liste, prochaine: prochaine, auj: auj };
   }
 
-  // L'attestation d'hygiène dépend de ce que l'exposant propose : cuisine sur place, dégustation ou fait maison
+  // L'attestation d'hygiène : seulement au Jardin des Saveurs (décision F1 du 15/12/2026), rien en Boutique ni pour la dégustation
   function hygieneRequise(f) {
-    var e = f.exposant, rep = reponses(f);
-    if (CUISINE.indexOf(e.espace) >= 0) return 'vous cuisinez ou servez sur place';
-    if (rep.degustation === true) return 'vous proposez une dégustation';
-    if ((f.produits || []).some(function (p) { return p.source === 'fait_maison'; })) return 'vous vendez des produits faits maison';
+    if (CUISINE.indexOf(f.exposant.espace) >= 0) return 'vous cuisinez ou servez sur place';
     return null;
   }
 
@@ -491,7 +488,7 @@
         var nom = p.nom || 'produit ' + (i + 1);
         if (p.emballe) req('produits', 'Photo de l\'étiquette de « ' + nom + ' »', (p.etiquettes || []).length > 0);
         else req('produits', 'Composition de « ' + nom + ' »', plein(p.composition));
-        req('produits', 'Mention sans gluten ou sans lactose de « ' + nom + ' »', p.sans_gluten || p.sans_lactose);
+        req('produits', 'Mention sans gluten de « ' + nom + ' »', p.sans_gluten);
         if (p.a_confirmer) req('produits', 'Confirmer « ' + nom + ' », modifié par FLORE', false);
       });
       if (atelierBesoin(prods).gluten.length) req('produits', 'Gluten dans votre lieu de fabrication', e.atelier_partage === true || e.atelier_partage === false);
@@ -929,7 +926,7 @@
       ['cloche-par-produit', 'Une cloche par produit', 'Les miettes d\'un gâteau ne tombent pas sur le voisin. Un produit, une cloche, une assiette.', 'Par exemple : une cloche en verre ou en plastique'],
       ['pince', 'Une pince par produit', 'Jamais à la main, et jamais la même pince d\'un produit à l\'autre : elle transporterait les traces.', 'Par exemple : une pince inox'],
       ['boite-fermee', 'Fermé côté public', 'Le public regarde, vous servez. Un couvercle fermé et un petit mot « Merci de ne pas toucher ».', 'Par exemple : une boîte à viennoiseries à couvercle'],
-      ['etiquette', 'Le nom et le prix devant chaque produit', 'Le public sait ce qu\'il regarde et combien il paie. Les allergènes, vous ne les écrivez pas : la feuille et la carte QR FLORE de votre stand les donnent, sans risque d\'erreur de recopie.', 'Par exemple : une mini-ardoise ou un chevalet'],
+      ['etiquette', 'Le nom, le prix et les allergènes devant chaque produit', 'Le public sait ce qu\'il regarde, combien il paie et ce que le produit contient. Vous l\'écrivez vous-même ; le QR code FLORE de votre stand vient en plus.', 'Par exemple : une mini-ardoise ou un chevalet'],
       ['sur-pied', 'En hauteur, loin du bord', 'Sur un pied, hors de portée des mains, des sacs et des poussettes. Et bien plus beau en vitrine.', 'Par exemple : un présentoir sur pied avec cloche'],
       ['cloche-verre', 'Couvert entre deux services', 'Vous servez une part, vous refermez. Le produit reste protégé toute la journée.', 'Par exemple : la même cloche, refermée après chaque part']
     ];
@@ -1057,7 +1054,7 @@
     L.push(e.numero_emplacement
       ? { cle: 'emplacement', court: 'Emplacement', etat: 'ok', titre: 'Emplacement attribué', texte: 'Emplacement ' + e.numero_emplacement + (ESPACES[e.espace] ? ', ' + ESPACES[e.espace].nom : '') + '.' }
       : { cle: 'emplacement', court: 'Emplacement', etat: 'avenir', titre: 'Emplacement attribué', texte: 'Une fois les dossiers figés, nous plaçons chaque stand. Votre numéro apparaîtra ici, avec le plan du parking pour décharger et recharger.' });
-    L.push({ cle: 'jourj', court: 'Jour J', etat: 'avenir', titre: 'Le jour J', texte: 'Installation le vendredi 16 avril de 14h à 18h, ou le samedi dès 7h. FLORE passe sur chaque stand entre 9h et 11h, ouverture au public à 11h.' });
+    L.push({ cle: 'jourj', court: 'Jour J', etat: 'avenir', titre: 'Le jour J', texte: 'Montage le samedi dès 7 h, ou la veille, le vendredi 16 avril de 14h à 18h. Tout est prêt à 9 h : le comité FLORE passe sur les stands de 9 h à 11 h, ouverture au public à 11 h.' });
     return L;
   }
   var ETAT_SIT = { ok: { mot: 'Validé', signe: '✓' }, cours: { mot: 'En cours', signe: '' }, avenir: { mot: 'À venir', signe: '' } };
@@ -1269,18 +1266,18 @@
         bloc(1, 'Présentez-vous et présentez vos produits',
           h('p', { text: 'Votre profil, votre stand, vos produits, vos photos. Tout s\'enregistre au fur et à mesure, dans l\'ordre que vous voulez : rien à envoyer, et vous avez jusqu\'au ' + limite + ' inclus.' })),
         bloc(2, 'Réglez votre emplacement à partir du ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true),
-          h('p', { text: prix(p.prix_ticket_ht || 99) + ' HT, sur facture, par virement. C\'est ce paiement qui confirme votre place.' })),
+          h('p', { text: prix(p.prix_ticket_ht || 99) + ' HT, en ligne, via le lien de votre facture. C\'est ce paiement qui confirme votre place.' })),
         bloc(3, 'FLORE relit, puis vous met en avant',
           h('p', { text: 'Votre fiche sur le site, le post collaboratif sur Instagram et Facebook, et le QR code de vos produits sur votre stand le jour J.' }))),
       carte('La promesse faite au public', h('div', { class: 'pile', style: 'gap:8px' },
         h('p', { text: 'Le public vient à FLORE parce qu\'il peut faire confiance à chaque stand. C\'est pour cela que chaque exposant s\'engage sur :' }),
         h('ul', { class: 'bienvenue-regles' },
-          h('li', { text: 'le respect de son engagement sans gluten et/ou sans lactose ;' }),
-          h('li', { text: 'aucune contamination croisée ;' }),
+          h('li', { text: 'tout sans gluten, et aussi sans lactose au Jardin des Saveurs et pour tout ce qui est déballé ou goûté ;' }),
+          h('li', { text: 'la méthode contre la contamination croisée ;' }),
           h('li', { text: 'la chaîne du froid, respectée du début à la fin ;' }),
           h('li', { text: 'la sécurité, sur son stand comme dans le hall.' })),
         h('details', { class: 'repli' }, h('summary', { text: 'Conditions de réservation' }),
-          h('p', { class: 'discret', text: 'Le paiement de l\'emplacement vaut acceptation des conditions générales de vente et réservation ferme : il n\'est pas remboursable, sauf annulation du festival. FLORE confirme votre participation après vérification de votre dossier. Si votre dossier ne respecte pas la charte FLORE au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' (produits, documents), FLORE peut refuser votre stand : l\'emplacement vous est alors remboursé en totalité sous 30 jours. Vous signez les CGV et la charte en ligne, dans Mes engagements.' })))),
+          h('p', { class: 'discret', text: 'Vous signez les CGV et la charte en ligne, dans Mes engagements. Elles évoluent jusqu\'au festival : chaque nouvelle version se signe à nouveau. Le paiement de l\'emplacement confirme votre place. Juste avant de payer, vous cochez « J\'ai lu le résumé des règles et mon offre les respecte » : vous payez en connaissance de cause, et une fausse déclaration ne donne lieu à aucun remboursement. Si votre dossier ne respecte pas la charte FLORE au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' (produits, documents), FLORE peut refuser votre stand : tout vous est alors remboursé. En cas d\'annulation pour force majeure, vous choisissez : le remboursement de l\'emplacement ou le report en 2028 ; les options sont remboursées dans la limite de ce qu\'Ainterexpo rembourse.' })))),
       h('div', { class: 'actions' },
         h('a', { class: 'bouton bouton-principal', href: '#/coordonnees', text: 'Commencer par mon profil' }),
         h('a', { class: 'bouton bouton-secondaire', href: '#/accueil', text: 'Voir mon accueil' })));
@@ -1314,6 +1311,7 @@
     extincteur: 'M9 8h6v13H9zM12 8V5M12 5h4l2-2M10 5h2', poubelle: 'M5 7h14M9 7V4h6v3M7 7l1 14h8l1-14M10 11v6M14 11v6',
     vehicule: 'M3 16V8h11v8M14 11h4l3 3v2h-7M6 19a2 2 0 1 0 0-.01M17 19a2 2 0 1 0 0-.01', colis: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9',
     scotch: 'M12 12m-7 0a7 7 0 1 0 14 0 7 7 0 1 0-14 0M12 12m-2.5 0a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M19 12h3', feu: 'M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 2 3 4',
+    musique: 'M9 18V5l11-2v13M6 18m-3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0M17 16m-3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0', cigarette: 'M3 14h14v4H3zM17 14h4v4h-4M18 10c0-2-2-2-2-4M21 10c0-2-2-2-2-4',
     boisson: 'M7 3h10l-1.5 17h-7zM7.5 8h9', horloge: 'M12 12m-9 0a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 7v5l3 2', lieu: 'M12 21s-7-6-7-12a7 7 0 0 1 14 0c0 6-7 12-7 12zM12 9m-2.5 0a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0'
   };
   // Icônes du menu pour les onglets sans numéro (même trait que les pictos)
@@ -1560,12 +1558,12 @@
       signer,
       avisBrouillon('engagements', s),
       legendeRequis(),
-      carte('Les 3 règles d\'or', [h('ol', { class: 'regles' },
-        h('li', { text: 'Une offre au format mini obligatoire : un petit format à petit prix, accessible à tous les visiteurs.' }),
-        h('li', { text: 'Présence continue de 11h à 22h : aucun démontage ni départ avant la fermeture.' }),
+      CUISINE.indexOf(e.espace) >= 0 ? carte('Les 3 règles d\'or', [h('ol', { class: 'regles' },
+        h('li', { text: 'Un format mini obligatoire, à prix mini : une part de pizza, un burger coupé en quatre. Le produit entier reste en vente à côté.' }),
+        h('li', { text: 'Présence continue de 11 h à 22 h : aucun départ ni rangement avant le feu vert de FLORE.' }),
         h('li', { text: 'Une offre disponible toute la journée : stock suffisant, pas de rupture ni de fermeture anticipée.' })),
-        lienGuide('engagements')]),
-      cuisson ? carte('Cuisson et sécurité', [h('p', { class: 'discret', text: 'Autorisé : plancha (hotte autonome), friteuse (système d\'extinction et bac à huiles usagées), four électrique, plaque à induction. Interdit : barbecue et feu de bois. Huiles usagées récupérées par vos soins.' }),
+        lienGuide('engagements')]) : null,
+      cuisson ? carte('Cuisson et sécurité', [h('p', { class: 'discret', text: 'Tout à l\'électrique : plancha, friteuse, four électrique, plaque à induction, crêpière ou gaufrier, bain-marie ou chauffe-plat. Une hotte au-dessus de tout appareil qui fait de la buée ou de la fumée. Moins de 20 kW par stand. Interdit : gaz, barbecue et feu de bois. Huiles usagées remportées par vos soins.' }),
         blocQuestions('engagements', 'cuisson', m, s)]) : null,
       carte('Sécurité, hygiène et charte', [blocQuestions('engagements', 'engagements', m, s),
         guideSections().length ? h('p', { class: 'discret' }, 'La méthode complète est dans le ', h('a', { href: '#/guide', text: 'guide exposant' }), '.') : null]),
@@ -1853,10 +1851,10 @@
       badge);
     // Méta : dates et montant
     var meta = h('dl', { class: 'fac-meta' },
-      h('div', null, h('dt', { text: st === 'avenir' ? 'Ouverture' : 'Émise le' }), h('dd', { text: st === 'avenir' ? dOuv : x.envoye_le ? dateLongue(x.envoye_le) : '–' })),
+      h('div', null, h('dt', { text: st === 'avenir' ? 'Ouverture' : 'Émise le' }), h('dd', { text: st === 'avenir' ? dOuv : x.envoye_le ? dateLongue(x.envoye_le) : '-' })),
       h('div', null, h('dt', { text: st === 'ok' ? 'Payée le' : st === 'rembourse' ? 'Remboursée le' : x && x.lien_expire_le ? 'Lien valable jusqu\'au' : 'Échéance' }),
-        h('dd', { text: st === 'ok' ? dateLongue(x.paye_le) + (x.moyen === 'carte' ? ', par carte' : x.moyen === 'virement' ? ', par virement' : '') : st === 'rembourse' ? (x.rembourse_le ? dateLongue(x.rembourse_le) : '–') : x && x.lien_expire_le ? dateLongue(x.lien_expire_le) : 'À réception' })),
-      h('div', { class: 'fac-meta-montant' }, h('dt', { text: 'Montant TTC' }), h('dd', { text: L.length ? euros(ttc) : '–' })));
+        h('dd', { text: st === 'ok' ? dateLongue(x.paye_le) + (x.moyen === 'carte' ? ', par carte' : x.moyen === 'virement' ? ', par virement' : '') : st === 'rembourse' ? (x.rembourse_le ? dateLongue(x.rembourse_le) : '-') : x && x.lien_expire_le ? dateLongue(x.lien_expire_le) : 'À réception' })),
+      h('div', { class: 'fac-meta-montant' }, h('dt', { text: 'Montant TTC' }), h('dd', { text: L.length ? euros(ttc) : '-' })));
     // Parties : émetteur et client
     var parties = h('div', { class: 'fac-parties' },
       h('div', null, h('small', { text: 'Émise par' }), h('b', { text: 'MG Entertainment' }), h('span', { text: 'FLORE Festival' })),
@@ -1880,8 +1878,8 @@
       var rang = h('div', { class: 'fac-outils' }, payerLien(x, 'Payer ' + euros(ttc)));
       var pdf1 = boutonFacture(x); if (pdf1) { pdf1.textContent = 'Télécharger le PDF'; rang.appendChild(pdf1); }
       pied.push(rang);
-      pied.push(h('span', { class: 'fac-moyens' }, ico(ICO_CADENAS), 'Paiement sécurisé · carte bancaire, Apple Pay, Google Pay'));
-    } else if (expire) pied.push(h('p', { class: 'message message-alerte', text: 'Le lien de paiement a expiré. Écrivez-nous dans Mes messages : nous vous en envoyons un nouveau. Le virement reste possible.' }));
+      pied.push(h('span', { class: 'fac-moyens' }, ico(ICO_CADENAS), 'Paiement en ligne, via le lien de votre facture'));
+    } else if (expire) pied.push(h('p', { class: 'message message-alerte', text: 'Le lien de paiement a expiré. Écrivez-nous dans Mes messages : nous vous en envoyons un nouveau.' }));
     else if (st === 'avenir') pied.push(h('p', { class: 'fac-note', text: x ? 'Votre facture est en préparation : elle arrive ici, avec le bouton pour payer.'
       : emp ? 'Le paiement ouvre le ' + dOuv + '. La facture arrive ici, avec le bouton pour payer : votre place est confirmée dès le paiement.'
       : 'La facture arrive ici dès que votre panier est figé, le ' + dOuv + '. D\'ici là, vous pouvez le modifier.' }));
@@ -1891,8 +1889,6 @@
     var dl = x && !(st === 'cours' && x.lien_paiement && !expire) ? boutonFacture(x) : null; if (dl) { dl.className = 'bouton bouton-secondaire fac-pdf'; dl.textContent = 'Télécharger le PDF'; outils.appendChild(dl); }
     if (!emp && st === 'avenir' && !f.options_figees && (f.catalogue || []).length) outils.appendChild(h('a', { class: 'bouton bouton-secondaire', href: '#/stand', text: L.length ? 'Modifier mon panier' : 'Voir les options' }));
     if (outils.children.length) pied.push(outils);
-    if (st === 'cours') pied.push(h('details', { class: 'repli fac-virement' }, h('summary', { text: 'Payer par virement' }),
-      h('p', { text: 'Les coordonnées bancaires sont sur la facture PDF. Indiquez la référence ' + (x.facture_numero || 'de la facture') + ' dans le libellé du virement.' + (emp ? ' Votre place est confirmée dès réception.' : '') })));
 
     return h('article', { class: 'facture fac-' + st },
       tete, meta, h('div', { class: 'fac-doc' }, parties, tableau, totaux), h('footer', { class: 'fac-pied' }, pied));
@@ -1916,7 +1912,7 @@
       resume,
       facture(f, 'emplacement'),
       facture(f, 'options'),
-      h('p', { class: 'discret fac-conditions', text: 'L\'emplacement et les options ne sont pas remboursables, sauf annulation du festival ou refus de votre stand par FLORE (dossier non conforme à la charte) : vous êtes alors remboursé en totalité sous 30 jours, par le moyen de paiement utilisé.' }),
+      h('p', { class: 'discret fac-conditions', text: 'Si FLORE refuse votre stand au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' (dossier non conforme à la charte), tout vous est remboursé. En cas d\'annulation pour force majeure, vous choisissez : le remboursement de l\'emplacement ou le report en 2028 ; les options sont remboursées dans la limite de ce qu\'Ainterexpo rembourse. Dans les autres cas, l\'emplacement et les options ne sont pas remboursables. Un remboursement se fait par le moyen de paiement utilisé.' }),
       h('p', { class: 'aide-accueil' }, 'Une question sur une facture ? ', h('a', { href: '#/demandes', text: 'Écrivez-nous' })));
   }
 
@@ -2028,8 +2024,8 @@
   // ---- Votre espace : la différence entre le Jardin et la Boutique, et la demande de changement (validée par FLORE)
   var COMPARAISON = {
     jardin: ['On mange sur place : plats, parts et desserts à consommer tout de suite.', 'Tout est sans gluten et sans lactose, sans exception.',
-      'Un format mini à petit prix est obligatoire, pour que le public goûte partout.', 'Cuisson possible sur le stand, dans les règles de sécurité.'],
-    boutique: ['Vente à emporter : épicerie, biscuits, pâtes, farines, produits emballés.', 'Sans gluten, sans lactose, ou les deux : l\'un des deux suffit.',
+      'Un format mini à petit prix est obligatoire, pour que le public goûte partout.', 'Cuisson à l\'électrique sur le stand, dans les règles de sécurité.'],
+    boutique: ['Vente à emporter : épicerie, biscuits, pâtes, farines, produits emballés.', 'Tout est sans gluten. Un produit avec lactose n\'est vendu qu\'emballé.',
       'Dégustation possible, servie à la pince, sous cloche ou en vitrine réfrigérée.', 'Le public repart avec vos produits et vous retrouve après le festival.']
   };
   function carteEspace(e) {
@@ -2216,7 +2212,7 @@
         blocQuestions('stand', 'electricite', m, s, majConseilElec), conseilElec]),
       carte('Les options', cat.length ? [
         h('p', { class: 'discret', text: 'Ajoutez ce dont vous avez besoin : le panier se met à jour tout de suite. Vous pouvez changer d\'avis jusqu\'au ' + dOpt + '.' }),
-        PRIX_INDICATIFS ? h('p', { class: 'message message-info', text: 'Les prix affichés sont indicatifs : les prix définitifs s\'afficheront ici avant le 1er janvier. Votre facture d\'options suivra les prix définitifs, et vous pouvez modifier vos options jusqu\'au ' + dOpt + '.' }) :
+        PRIX_INDICATIFS ? h('p', { class: 'message message-info', text: 'Les prix affichés sont indicatifs : ils vous sont confirmés ici avant le 15 mars. Votre facture d\'options suivra les prix confirmés, et vous pouvez modifier vos options jusqu\'au ' + dOpt + '.' }) :
         aConfirmer ? h('p', { class: 'discret', text: 'Certains prix sont en cours de confirmation avec Ainterexpo : ils s\'afficheront ici dès qu\'ils seront fixés, jamais sans votre accord.' }) : null
       ].concat(groupes) : h('div', { class: 'message message-info', text: 'Les options (électricité, eau, froid, mobilier) arrivent ici bientôt : nous finalisons les prix avec le parc des expositions. Vous pourrez les choisir jusqu\'au ' + dOpt + '.' })),
       carte('Vos souhaits', blocQuestions('stand', 'souhaits', m, s)),
@@ -2873,8 +2869,10 @@
       }
       if (cuisine && !(p.sans_gluten && p.sans_lactose)) {
         a.push(['alerte', LIEUX_CUISINE + ', chaque produit doit être sans gluten et sans lactose.']);
-      } else if (!cuisine && !p.sans_gluten && !p.sans_lactose && p.nom) {
-        a.push(['alerte', 'Ce produit n\'est ni sans gluten ni sans lactose : il ne peut pas être vendu à FLORE.']);
+      } else if (!cuisine && !p.sans_gluten && p.nom) {
+        a.push(['alerte', 'À FLORE, tout est sans gluten : ce produit ne peut être vendu qu\'avec la mention sans gluten.']);
+      } else if (!cuisine && !p.sans_lactose && !p.emballe && p.nom) {
+        a.push(['alerte', 'Avec du lactose, ce produit n\'est vendu qu\'emballé.']);
       }
       return a.map(function (x) { return h('div', { class: 'message message-' + x[0], role: x[0] === 'erreur' ? 'alert' : null, text: x[1] }); });
     }
@@ -3030,7 +3028,7 @@
         remplacer(zone,
           h('div', { class: 'ingr-tete' }, h('b', { text: 'Ses ingrédients' }),
             n ? h('span', { class: 'ingr-compte' + (ph === n ? ' complet' : ''), text: ph === n ? '✓ Toutes les étiquettes sont là' : (n - ph) + ' photo' + (n - ph > 1 ? 's' : '') + ' d\'étiquette à ajouter' }) : null),
-          n ? null : h('p', { class: 'discret', text: 'Ajoutez les ingrédients un par un, comme sur une étiquette. Pour chacun, prenez en photo son étiquette : c\'est elle qui prouve qu\'il est sans gluten ou sans lactose. On ne vous demande jamais votre recette.' }),
+          n ? null : h('p', { class: 'discret', text: 'Ajoutez les ingrédients un par un, comme sur une étiquette. Pour chacun, prenez en photo son étiquette : c\'est elle qui prouve ses mentions sans gluten et sans lactose. On ne vous demande jamais votre recette.' }),
           n ? h('ol', { class: 'ingr-liste' }, p.ingredients.map(ligne)) : null,
           lecture() ? null : formAjout(),
           n ? h('p', { class: 'ingr-compo' }, h('span', { text: 'Composition affichée : ' }), compo()) : null,
@@ -3097,7 +3095,7 @@
       var jauge = h('div', { class: 'prod-points', 'aria-live': 'polite' });
       function points() {
         var ing = p.emballe ? (p.etiquettes || []).length > 0 : (p.ingredients || []).length > 0;
-        return [['Nom', !!String(p.nom || '').trim()], ['Photo', !!p.photo_document], [p.emballe ? 'Étiquette' : 'Ingrédients', ing], ['Mentions', p.sans_gluten || p.sans_lactose],
+        return [['Nom', !!String(p.nom || '').trim()], ['Photo', !!p.photo_document], [p.emballe ? 'Étiquette' : 'Ingrédients', ing], ['Mentions', !!p.sans_gluten],
           ['Fabrication', !!p.fabrication], ['Conservation', !!p.conservation], ['Prix', p.prix_public !== '' && p.prix_public !== null && p.prix_public !== undefined]];
       }
       function majPoints() {
@@ -3228,7 +3226,7 @@
       var n = m.produits.filter(function (p) { return p.format_mini; }).length;
       remplacer(zoneMini, h('div', { class: 'mini-regle' + (n ? ' ok' : '') },
         h('b', { text: n ? (n > 1 ? n + ' formats mini' : '1 format mini') + ' : parfait.' : 'Format mini obligatoire' }),
-        h('span', { text: 'Au Jardin des Saveurs, chaque stand propose au moins un format mini à petit prix, pour que le public goûte partout : la part de pizza, la mini-portion, la boule de glace. Vous pouvez aussi vendre le format complet à côté. Touchez « Format mini » sur le produit concerné.' })));
+        h('span', { text: 'Au Jardin des Saveurs, chaque stand propose au moins un format mini à petit prix, pour que le public goûte partout : la part de pizza, la mini-portion, le burger coupé en quatre. Le produit entier reste en vente à côté. Touchez « Format mini » sur le produit concerné.' })));
     }
     function rendreListe() {
       majFroid();
@@ -3251,7 +3249,7 @@
           caseACocher('J\'ai une analyse (moins de 20 mg de gluten par kg) ou une certification sans gluten pour ces produits.', m.analyse_ou_certification, function (v) { m.analyse_ou_certification = v; s.sauver(); rendreAnalyse(); rendreListe(); }),
           m.analyse_ou_certification
             ? h('div', { class: 'message message-ok' }, 'C\'est elle qui prouve l\'absence de traces : ces produits peuvent être annoncés sans gluten. Envoyez-la dans ', h('a', { href: '#/documents', text: 'Mes documents' }), ', rubrique « Analyse ou certification ».')
-            : h('div', { class: 'message message-erreur', role: 'alert', text: 'Sans analyse ni certification, rien ne prouve l\'absence de traces : ' + noms + ' ne peu' + (noms.indexOf(',') >= 0 ? 'vent' : 't') + ' pas être annoncé' + (noms.indexOf(',') >= 0 ? 's' : '') + ' sans gluten à FLORE. Ajoutez une analyse' + (cuisine ? ', ou retirez ces produits : au Jardin des Saveurs, tout est sans gluten.' : ', ou retirez la mention sans gluten (un produit sans lactose reste possible en Boutique).') })) : null);
+            : h('div', { class: 'message message-erreur', role: 'alert', text: 'Sans analyse ni certification, rien ne prouve l\'absence de traces : ' + noms + ' ne peu' + (noms.indexOf(',') >= 0 ? 'vent' : 't') + ' pas être annoncé' + (noms.indexOf(',') >= 0 ? 's' : '') + ' sans gluten à FLORE. Ajoutez une analyse' + ', ou retirez ces produits : à FLORE, tout est sans gluten.' })) : null);
     }
     var concerneG = h('p'), concerneL = h('p');
     var partG = h('div', { class: 'pile', style: 'gap:10px' },
@@ -3289,7 +3287,7 @@
     rendreListe(); rendreAnalyse();
 
     return h('div', { class: 'pile' },
-      entetePage('Étape 3 · ' + (cuisine ? 'Entièrement sans gluten et sans lactose' : 'Sans gluten, sans lactose ou les deux'), 'Mes produits',
+      entetePage('Étape 3 · ' + (cuisine ? 'Entièrement sans gluten et sans lactose' : 'Tout sans gluten'), 'Mes produits',
         cuisine ? LIEUX_CUISINE + ', chaque produit est sans gluten et sans lactose.'
           : 'Le cœur de FLORE : chaque produit, sa composition complète, ses mentions et ses allergènes.'),
       bandeauVerrou(),
@@ -3347,8 +3345,8 @@
       bandeauVerrou(),
       enteteSection('documents'),
       bloc('assurance', true),
-      bloc('kbis', true, 'Le plus simple, pour tous (société, auto-entrepreneur, association) : votre avis de situation SIRENE de moins de 3 mois, gratuit et téléchargeable en une minute sur avis-situation-sirene.insee.fr avec votre SIRET. Il montre que votre activité est bien en cours. Vous pouvez aussi envoyer un extrait Kbis de moins de 3 mois. Association sans SIRET : votre récépissé de déclaration en préfecture.'),
-      bloc('hygiene', !!raisonHygiene, raisonHygiene ? 'Obligatoire pour vous, car ' + raisonHygiene + ' : attestation de formation à l\'hygiène alimentaire (et fiches techniques de vos matières premières).' : 'Seulement si vous cuisinez, servez sur place, proposez une dégustation ou vendez du fait maison.'),
+      bloc('kbis', true, 'Un extrait Kbis de moins de 6 mois, ou votre avis de situation SIRENE, gratuit et téléchargeable en une minute sur avis-situation-sirene.insee.fr avec votre SIRET. Il montre que votre activité est bien en cours. Association sans SIRET : votre récépissé de déclaration en préfecture.'),
+      bloc('hygiene', !!raisonHygiene, raisonHygiene ? 'Obligatoire pour vous, car ' + raisonHygiene + ' : attestation de formation à l\'hygiène alimentaire (14 h), ou justificatif de 3 ans d\'expérience dans l\'alimentaire du responsable du stand, à déposer avant le 31 mars.' : 'Seulement pour les stands du Jardin des Saveurs.'),
       bloc('certification', false),
       bloc('autre', false));
   }
@@ -3440,7 +3438,7 @@
       remplacer(zoneMateriel,
         a('rallonges') ? h('div', { class: 'message message-info' }, h('b', { text: 'Rallonges et multiprises : ' }), 'marquage CE, câble entièrement déroulé, jamais une multiprise branchée sur une autre. Pourquoi : un câble enroulé ou des prises en cascade chauffent, c\'est la première cause de départ de feu électrique.') : null,
         branche ? h('div', { class: 'message message-info' }, h('b', { text: 'Ce qui se branche : ' }), 'frigo, cuisson et éclairage comptent dans votre puissance électrique. Vérifiez-la dans ', h('a', { href: '#/stand', text: 'Mon stand' }), '.') : null,
-        a('cuisson') ? h('div', { class: 'message message-info' }, h('b', { text: 'Cuisson : ' }), 'extincteur, hotte et gaz sont dans ', h('a', { href: '#/engagements', text: 'Mes engagements' }), '.') : null);
+        a('cuisson') ? h('div', { class: 'message message-info' }, h('b', { text: 'Cuisson : ' }), 'extincteur et hotte sont dans ', h('a', { href: '#/engagements', text: 'Mes engagements' }), '.') : null);
     }
     majMateriel();
     var c = function (k, o) { return champ(Object.assign({ valeur: m[k], surSaisie: function (v) { m[k] = v; s.sauver(); } }, o)); };
@@ -3451,7 +3449,7 @@
       avisBrouillon('logistique', s),
       legendeRequis(),
       carte(null, [h('h2', null, 'Votre équipe sur place', marqueRequis()), h('p', { class: 'discret', text: pluriel(maxEquipe, 'personne') + ' pour votre stand, celles qui montent ou tiennent le stand. Badges inclus.' }), zoneEquipe, zoneRenfortEquipe]),
-      carte(null, [h('h2', null, 'Vos véhicules', marqueRequis()), h('p', { class: 'discret', text: (maxVehicules > 1 ? pluriel(maxVehicules, 'véhicule') + ' autorisés' : 'Un véhicule par stand') + ', pour le déchargement et le parking. Aucun véhicule dans les halls.' }), h('p', { class: 'message message-info', text: 'Le plan du parking, avec l\'endroit où vous garer pour décharger et recharger, est en préparation. Il apparaîtra ici, dans votre espace, avant le festival.' }), zoneVehicules, zoneRenfortVehicule]),
+      carte(null, [h('h2', null, 'Vos véhicules', marqueRequis()), h('p', { class: 'discret', text: (maxVehicules > 1 ? pluriel(maxVehicules, 'véhicule') + ' autorisés' : 'Un véhicule inclus') + ', jusqu\'à 3,5 t (permis B), pour le déchargement et le parking exposants. Aucun véhicule dans les halls. Un deuxième véhicule, ou plus : faites la demande ci-dessous. Poids lourd sur demande.' }), h('p', { class: 'message message-info', text: 'Le plan du parking, avec l\'endroit où vous garer pour décharger et recharger, est en préparation. Il apparaîtra ici, dans votre espace, avant le festival.' }), zoneVehicules, zoneRenfortVehicule]),
       FOODTRUCK_2027 && questions('logistique', 'foodtruck', e, m.reponses).length ? carte('Votre food truck', blocQuestions('logistique', 'foodtruck', m, s)) : null,
       carte(null, [h('h2', null, 'Votre créneau de montage', marqueRequis()),
         h('p', { class: 'discret', text: 'Indicatif : vous pourrez le changer jusqu\'au jour J. Il nous sert seulement à étaler les arrivées.' }),
@@ -3512,27 +3510,28 @@
     var rep = reponses(f), cuit = cuisine || ['journee', 'midi_soir', 'ponctuel'].indexOf(rep.cuisson) >= 0;
     var frais = (f.produits || []).some(function (x) { return x.conservation === 'frais' || x.conservation === 'surgele'; });
     var JOUR = [
-      ['Vendredi 16 avril', '14h – 18h', 'Installation, au choix', 'Vous montez votre stand la veille, au calme.'],
-      ['Samedi 17 avril', 'dès 7h', 'Installation, au choix', 'Ou le matin même : tout doit être prêt à 9h.'],
-      ['Samedi', '9h – 11h', 'FLORE passe sur chaque stand', 'Produits, étiquettes, matériel : on vérifie ensemble, puis vous recevez le feu vert.'],
-      ['Samedi', '11h', 'Ouverture au public', 'C\'est parti jusqu\'au soir.'],
-      ['Samedi', '22h', 'Fermeture', 'Le public sort du hall. Rien ne bouge avant.'],
-      ['Samedi', '22h – minuit', 'Démontage', 'Au feu vert de FLORE, une fois le dernier visiteur sorti. Tout est parti à minuit : pas de démontage le dimanche.']
+      ['Vendredi 16 avril', '14 h-18 h', 'Installation, au choix', 'Vous montez votre stand la veille, au calme. La nuit, le site n\'est pas gardé : repartez avec votre caisse et vos objets de valeur.'],
+      ['Samedi 17 avril', 'dès 7 h', 'Installation, au choix', 'Ou le matin même : tout doit être prêt à 9 h, surtout au Jardin des Saveurs.'],
+      ['Samedi', '9 h-11 h', 'Le comité FLORE passe sur les stands', 'Produits, étiquettes, matériel : on vérifie ensemble. Il repasse pendant l\'ouverture.'],
+      ['Samedi', '11 h', 'Ouverture au public', 'C\'est parti jusqu\'au soir.'],
+      ['Samedi', '22 h', 'Fermeture', 'Le public sort du hall. Aucun départ ni rangement avant le feu vert de FLORE.'],
+      ['Samedi', '22 h-minuit', 'Démontage', 'Au feu vert de FLORE, une fois le dernier visiteur sorti. Tout est parti à minuit : pas de démontage le dimanche.']
     ];
     var COFFRE = [
       ['diable', 'Diable ou chariot', 'Vous déchargez en autonomie : pas de prêt de matériel ni de porteurs. Des coordinateurs FLORE vous orientent.'],
       ['caisse', 'Fond de caisse et terminal de carte', 'Pas de monnaie sur place.'],
-      ['ardoise', 'Une ardoise par produit', 'Le nom et le prix. Les allergènes, FLORE s\'en charge.'],
+      ['ardoise', 'Une ardoise par produit', 'Le nom, le prix et les allergènes, écrits par vous. Le QR code FLORE vient en plus.'],
       ['pince', 'Pinces et cloches', 'Une pince par produit, le déballé sous cloche.'],
-      ['nappe', 'Nappe unie jusqu\'au sol', 'Classée M1, avec la preuve.'],
-      frais ? ['froid', 'Frigo ou glacière, et un thermomètre', '4 °C maximum pour le frais.'] : null,
+      ['nappe', 'Un décor autoporté', 'Classé M1, avec la preuve. Rien d\'accroché ni de suspendu.'],
+      frais ? ['froid', 'Frigo ou vitrine branchés, et un thermomètre', '+4 °C au plus pour le frais, −18 °C pour le surgelé : c\'est la loi. Relevés notés par écrit. La glacière ne sert qu\'au trajet.'] : null,
       ['rallonge', 'Rallonges aux normes', 'Marquage CE, câble déroulé.'],
-      cuit ? ['extincteur', 'Votre extincteur', 'Poudre ABC 6 kg ou CO2 2 kg, classe F avec une friteuse.'] : null,
-      ['poubelle', 'Sacs et bidons pour vos déchets', 'Vous remportez tout, liquides compris : rien ne reste dans le hall.']
+      cuit ? ['extincteur', 'Votre extincteur', 'Adapté, type confirmé avant le 15 mars. Avec une friteuse : classe F et couverture anti-feu.'] : null,
+      ['poubelle', 'Bidons pour vos huiles', 'Déchets courants triés dans les bacs FLORE. Huiles, graisses, palettes et gros volumes : vous les remportez.']
     ].filter(Boolean);
     var INTERDITS = [
-      ['vehicule', 'Pas de véhicule dans le hall'], ['colis', 'Pas de colis livrés sur place'], ['scotch', 'Ni scotch ni perçage'],
-      ['feu', 'Ni barbecue ni feu de bois'], ['boisson', 'Pas de vente de boissons'], ['horloge', 'Pas de départ avant 22h']
+      ['vehicule', 'Pas de véhicule dans le hall'], ['colis', 'Pas de colis livrés sur place'], ['scotch', 'Rien d\'accroché ni de suspendu'],
+      ['feu', 'Ni gaz, ni barbecue, ni feu de bois'], ['boisson', 'Pas de vente de boissons'], ['horloge', 'Pas de départ avant le feu vert de FLORE'],
+      ['musique', 'Ni musique, ni enceinte, ni micro'], ['cigarette', 'Ni cigarette ni vapotage']
     ];
     var coche = {}; try { coche = JSON.parse(localStorage.getItem(cleCoffre()) || '{}') || {}; } catch (er) { coche = {}; }
     var compteCoffre = h('span', { class: 'coffre-compte' });
@@ -3848,7 +3847,7 @@
   }
 
   // Les autres espaces (partenaire, équipe, presse, Club) : après le code, chacun arrive directement dans le sien
-  var ESPACES = [
+  var AUTRES_ESPACES = [
     { rpc: 'partenaire_espace_lire', cle: 'flore-partenaires-session', url: '/partenaire/', nom: 'Espace partenaire' },
     { rpc: 'benevole_espace_lire', cle: 'flore-benevole-session', url: '/benevole/', nom: 'Espace équipe' },
     { rpc: 'presse_espace_lire', cle: 'flore-presse-session', url: '/presse/', nom: 'Espace presse' },
@@ -3856,7 +3855,7 @@
   ];
   async function mesEspaces() {
     if (api.demo || !api.client) return [];
-    var r = await Promise.all(ESPACES.map(function (e) {
+    var r = await Promise.all(AUTRES_ESPACES.map(function (e) {
       return api.client.rpc(e.rpc).then(function (x) { return !x.error && x.data ? e : null; }, function () { return null; });
     }));
     return r.filter(Boolean);

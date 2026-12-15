@@ -1,14 +1,15 @@
 // Les règles FLORE, en questions-réponses (page « Les règles FLORE » de l'espace exposant)
 // Source : dossier d'inscription du 22/11/2026, mis à jour par les décisions 2027
-// (pas de food truck, dégustation autorisée en Boutique, emplacement nu à 99 € HT, options payantes).
+// (pas de food truck, dégustation autorisée en Boutique, emplacement nu à 99 € HT, options payantes),
+// puis par la relecture du 15/12/2026 (zéro gluten partout, gaz interdit, paiement en ligne, remboursement).
 // confirmer : réponse pas encore confirmée par Ainterexpo (affichée comme « en cours de confirmation », hors quiz)
 // v : 'oui', 'non', 'si' (oui, à condition) ou 'info' (question ouverte) ; esp : espaces concernés (absent = tous) ; guide : ancre du guide exposant
 window.FLORE_REGLES = [
   { id: 'produits', titre: 'Vos produits', questions: [
     { q: 'Au Jardin des Saveurs, tout doit-il être sans gluten et sans lactose ?', v: 'oui', esp: ['jardin'], guide: 'construire-votre-offre',
-      r: 'Tout ce qui se mange sur place est à la fois sans gluten et sans lactose, sans exception.' },
+      r: 'Tout ce qui se mange sur place est entièrement sans gluten et sans lactose, sans exception, comme aux bars FLORE.' },
     { q: 'En Boutique, faut-il être sans gluten et sans lactose ?', v: 'si', esp: ['boutique'], guide: 'construire-votre-offre',
-      r: 'L\'un des deux suffit : chaque produit est sans gluten, sans lactose, ou les deux. Un produit qui contient du gluten ou du lait reste emballé.' },
+      r: 'En Boutique, tout est sans gluten. Un produit avec lactose n\'est vendu qu\'emballé. Tout ce qui est déballé ou goûté est sans gluten et sans lactose.' },
     { q: 'Le lait délactosé est-il accepté ?', v: 'si', guide: 'sans-lactose',
       r: 'Avec la mention « lait délactosé » affichée sur le stand. C\'est toujours du lait : déclarez l\'allergène Lait.' },
     { q: 'Dois-je donner mes recettes ?', v: 'non',
@@ -19,10 +20,10 @@ window.FLORE_REGLES = [
       r: 'Elle n\'est pas obligatoire. On vous demande la photo des étiquettes de vos ingrédients à risque (farines, chocolat, levure, épices, sauces, avoine). Une analyse (moins de 20 ppm) ou une certification renforce votre dossier.' },
     { q: 'Je prépare dans un atelier qui travaille aussi le blé : c\'est possible ?', v: 'si', guide: 'contamination-croisee',
       r: 'Possible, mais sans analyse ni certification, vous ne pouvez pas présenter vos produits comme sans gluten.' },
-    { q: 'Puis-je afficher le logo de l\'épi de blé barré ?', v: 'si',
-      r: 'Seulement pour des produits certifiés AFDIAG. Sans certification, aucun épi barré sur votre stand.' },
+    { q: 'Puis-je afficher le logo de l\'épi de blé barré ?', v: 'non', guide: 'sans-gluten',
+      r: 'L\'épi barré reste sur l\'emballage des produits qui le portent, jamais sur le stand ni sur les affiches.' },
     { q: 'Un format mini est-il obligatoire ?', v: 'oui', esp: ['jardin'], guide: 'bien-vendre',
-      r: 'Au Jardin des Saveurs : un petit format à petit prix. Le public veut goûter plusieurs stands dans la journée : le format mini, c\'est ce qui le fait venir chez vous.' },
+      r: 'Au Jardin des Saveurs, oui : un format mini à prix mini, par exemple une part de pizza ou un burger coupé en quatre. Le produit entier reste en vente à côté. Le public veut goûter plusieurs stands dans la journée : le format mini, c\'est ce qui le fait venir chez vous.' },
     { q: 'Un format mini est-il obligatoire ?', v: 'non', esp: ['boutique'], guide: 'bien-vendre',
       r: 'Pas en Boutique, mais il est conseillé : c\'est souvent lui qui déclenche le premier achat.' },
     { q: 'Puis-je vendre des boissons ?', v: 'non',
@@ -32,39 +33,53 @@ window.FLORE_REGLES = [
     { q: 'Puis-je faire goûter mes produits en Boutique ?', v: 'si', esp: ['boutique'], guide: 'degustation',
       r: 'À trois conditions : vous servez à la pince, les produits à goûter sont sous une cloche ou un support fermé, et les produits frais restent en vitrine réfrigérée. Un produit déballé est sans gluten et sans lactose.' },
     { q: 'J\'ai des produits frais : que faut-il prévoir ?', v: 'info', guide: 'froid-et-hygiene',
-      r: 'Votre frigo ou votre vitrine réfrigérée, avec un thermomètre visible. FLORE ne fournit ni chambre froide ni réfrigérateur.' },
+      r: 'Un frigo ou une vitrine branchés sur le stand, à +4 °C au plus (c\'est la loi), avec un thermomètre visible et vos relevés de température notés par écrit. La glacière ne sert qu\'au trajet. FLORE ne fournit ni chambre froide ni réfrigérateur : le vôtre, ou l\'option dans Mon stand.' },
+    { q: 'Puis-je servir du poisson cru ou de la viande crue ?', v: 'non', esp: ['jardin'], guide: 'froid-et-hygiene',
+      r: 'Pas au Jardin des Saveurs en 2027. Et pour toute préparation à l\'œuf non cuite (mayonnaise, mousse, tiramisu), l\'œuf pasteurisé est obligatoire.' },
+    { q: 'Je fabrique chez moi : c\'est possible ?', v: 'si', guide: 'froid-et-hygiene',
+      r: 'Oui, avec votre déclaration à la DDPP, et les produits frais fabriqués la veille au plus tôt. Si votre cuisine sert aussi au blé, une analyse sans gluten est demandée, sauf foyer entièrement sans gluten attesté sur l\'honneur. Atelier entièrement sans gluten : une attestation sur l\'honneur ou votre licence AFDIAG suffit.' },
+    { q: 'Faut-il un lave-mains sur mon stand ?', v: 'si', guide: 'froid-et-hygiene',
+      r: 'Si vous touchez des aliments non emballés, oui, c\'est la loi. Au choix : le vôtre, l\'option lave-mains (eau froide ou chaude), ou un lave-mains partagé avec un voisin placé à côté. Vous cochez votre choix dans Mes produits. Tout emballé : rien à prévoir.' },
+    { q: 'Faut-il une attestation d\'hygiène ?', v: 'si', guide: 'froid-et-hygiene',
+      r: 'Seulement au Jardin des Saveurs : une attestation de formation à l\'hygiène alimentaire (14 h), ou 3 ans d\'expérience dans l\'alimentaire du responsable, déposée avant le 31 mars. Rien en Boutique ni pour la dégustation.' },
     { q: 'Comment éviter la contamination croisée ?', v: 'info', guide: 'contamination-croisee',
       r: 'Du matériel dédié, une préparation au propre, chaque étiquette vérifiée. Au moindre doute sur un ingrédient ou une trace : prévenez-nous avant le festival, et dans le doute, vous ne servez pas.' },
     { q: 'Les allergènes doivent-ils être affichés ?', v: 'oui', guide: 'allergenes-et-affichage',
-      r: 'Oui, c\'est la loi pour tout produit vendu sans emballage. Vous déclarez vos allergènes dans Mes produits, et FLORE en tire la feuille allergènes et la carte QR posées sur votre stand : vous n\'avez rien à imprimer.' }
+      r: 'Oui, c\'est la loi pour tout produit vendu sans emballage. Vous les affichez vous-même, par écrit, sur votre stand : c\'est votre responsabilité. FLORE ajoute un QR code tiré de votre fiche, qui ne remplace pas votre affichage.' }
   ] },
   { id: 'cuisson', titre: 'Cuisson et sécurité', questions: [
+    { q: 'Quelle assurance faut-il ?', v: 'info',
+      r: 'Une simple attestation d\'assurance responsabilité civile professionnelle couvrant le salon des 16 et 17 avril 2027, déposée dans Mes documents avant le 31 mars.' },
     { q: 'Puis-je cuire ou réchauffer en Boutique ?', v: 'non', esp: ['boutique'],
-      r: 'Ni cuisson ni chauffe en Boutique : pas de plaque, de bouilloire ni de cafetière.' },
+      r: 'Pas de cuisson ni de chauffe en Boutique. Un besoin précis ? Écrivez-nous dans Mes messages avant le 15 mars : nous l\'étudions avec vous, au cas par cas.' },
     { confirmer: true, q: 'Quels appareils de cuisson sont autorisés ?', v: 'info', esp: ['jardin'],
-      r: 'L\'électrique : plancha avec hotte autonome, friteuse avec système d\'extinction et bac à huiles usagées, four électrique, plaque à induction.' },
-    { confirmer: true, q: 'Le gaz est-il autorisé ?', v: 'si', esp: ['jardin'],
-      r: 'Seulement avec l\'accord préalable de FLORE, au cas par cas. Parlez-en avant de vous engager.' },
+      r: 'Tout à l\'électrique : plancha, friteuse, four électrique, plaque à induction, crêpière ou gaufrier, bain-marie ou chauffe-plat. Une hotte au-dessus de tout appareil qui fait de la buée ou de la fumée. Moins de 20 kW par stand ; FLORE place les stands de cuisson à 3 m les uns des autres. Un appareil de cuisson ou de chauffe non déclaré au 15 mars peut être refusé le jour J.' },
+    { q: 'Le gaz est-il autorisé ?', v: 'non', esp: ['jardin'],
+      r: 'Non : le gaz est interdit, tout se fait à l\'électrique.' },
     { q: 'Barbecue ou feu de bois ?', v: 'non', esp: ['jardin'],
       r: 'Interdits dans tout le festival.' },
     { confirmer: true, q: 'Un extincteur est-il obligatoire ?', v: 'oui', esp: ['jardin'],
-      r: 'Dès que vous cuisez : poudre ABC 6 kg ou CO2 2 kg. Avec une friteuse, ajoutez un extincteur classe F ou une couverture anti-feu.' },
+      r: 'Dès que vous cuisez : un extincteur adapté, que vous apportez, dont le type vous est confirmé avant le 15 mars. Avec une friteuse : un extincteur classe F et une couverture anti-feu, et un branchement électrique dédié (option payante). FLORE le vérifie lors de sa tournée avant l\'ouverture.' },
     { q: 'Que faire de mes huiles usagées ?', v: 'info', esp: ['jardin'],
       r: 'Vous les remportez. Tout déversement est interdit et refacturé.' },
     { confirmer: true, q: 'Ma décoration doit-elle être ignifugée ?', v: 'oui',
       r: 'C\'est la règle de sécurité incendie des halls recevant du public. Toiles, tissus, bâches, décors et mobilier que vous apportez : classés feu M1 ou équivalent, avec le certificat à présenter sur demande. Un élément non conforme est refusé le jour J.' },
-    { q: 'Puis-je scotcher ou percer ?', v: 'non',
-      r: 'Le hall et le mobilier sont loués à Ainterexpo : pâte à fixe ou suspension sans trace uniquement. Toute dégradation (sol, murs, mobilier, matériel loué) est facturée à l\'exposant responsable.' }
+    { q: 'Puis-je accrocher ma décoration ?', v: 'non',
+      r: 'Votre décor est autoporté (ou sur votre propre structure) : rien d\'accroché ni de suspendu aux structures d\'Ainterexpo, ni scotch ni perçage. Toute dégradation (sol, murs, mobilier, matériel loué) est facturée à l\'exposant responsable.' },
+    { q: 'Puis-je fumer ou vapoter sur mon stand ?', v: 'non',
+      r: 'Ni cigarette ni vapotage dans les halls, sur les stands comme ailleurs.' }
   ] },
   { id: 'jour-j', titre: 'Le jour J', questions: [
     { q: 'Quand puis-je m\'installer ?', v: 'info', guide: 'jour-j-et-apres',
-      r: 'Le vendredi 16 avril de 14h à 18h, ou le samedi dès 7h. Tout est prêt à 9h : FLORE contrôle chaque stand entre 9h et 11h.' },
+      r: 'Le samedi dès 7 h, ou la veille, le vendredi 16 avril de 14h à 18h. Tout est prêt à 9 h, surtout au Jardin des Saveurs : le comité FLORE passe sur les stands de 9 h à 11 h, puis pendant l\'ouverture.' },
     { q: 'Puis-je partir avant la fermeture ?', v: 'non',
-      r: 'Votre stand est ouvert de 11h à 22h. Aucun démontage ni retrait de marchandise avant 22h : des chariots dans les allées pleines de monde, c\'est dangereux, et le public venu le soir doit trouver tous les stands.' },
+      r: 'Votre stand est ouvert de 11 h à 22 h. Aucun départ ni rangement avant le feu vert de FLORE, donné après 22 h une fois le public sorti : des chariots dans les allées pleines de monde, c\'est dangereux, et le public venu le soir doit trouver tous les stands.' },
     { q: 'Quand puis-je démonter ?', v: 'info', guide: 'jour-j-et-apres',
-      r: 'Le samedi soir, entre 22h et minuit, quand FLORE donne le feu vert : une fois le dernier visiteur sorti du hall. Pas de démontage le dimanche : tout doit être parti à minuit.' },
+      r: 'Le samedi soir, au feu vert de FLORE, donné après 22 h une fois le dernier visiteur sorti du hall, et jusqu\'à minuit. Pas de démontage le dimanche : tout doit être parti à minuit.' },
     { q: 'Et si je n\'ai plus de stock ?', v: 'info',
       r: 'Prévoyez large : le public arrive jusqu\'au soir. Si vous êtes en rupture, votre stand reste ouvert jusqu\'à 22h : présentez votre marque, donnez vos cartes, prenez des commandes. Un stand fermé en plein après-midi donne au public l\'impression que la fête est finie.' },
+    { q: 'Combien de véhicules puis-je amener ?', v: 'info',
+      r: 'Un véhicule est inclus. Un deuxième s\'ajoute dans Ma logistique, et au-delà, sur demande. Tout véhicule jusqu\'à 3,5 t (permis B) ; un poids lourd, sur demande. Les véhicules restent au parking exposants.' },
     { q: 'Puis-je entrer en véhicule dans le hall ?', v: 'non',
       r: 'Vous déchargez depuis le parking, au plus près de votre hall. Le plan du parking et des zones de déchargement et de rechargement est en préparation : il sera ici, dans votre espace, avant le festival. Vous déchargez en autonomie : apportez votre diable ou votre chariot, FLORE ne prête pas de matériel et ne fournit pas de porteurs. Des coordinateurs FLORE sont là pour vous orienter.' },
     { q: 'Puis-je me faire livrer des colis sur place ?', v: 'non',
@@ -72,16 +87,20 @@ window.FLORE_REGLES = [
     { q: 'Y a-t-il de la monnaie sur place ?', v: 'non',
       r: 'Prévoyez votre fond de caisse et votre terminal de carte bancaire.' },
     { q: 'Qui surveille mon stand ?', v: 'info',
-      r: 'Vous : gardez toujours une personne sur votre stand, et votre caisse avec vous. FLORE n\'est pas responsable des vols, pertes ou casses.' },
+      r: 'Vous : gardez toujours une personne sur votre stand, et votre caisse avec vous. Le site n\'est pas gardé la nuit du 16 au 17 avril : chacun reprend sa caisse et ses objets de valeur. FLORE n\'est pas responsable des vols, pertes ou casses.' },
+    { q: 'Mes enfants peuvent-ils venir sur le stand ?', v: 'si',
+      r: 'Oui, sous la responsabilité d\'un adulte du stand, montage et démontage compris.' },
+    { q: 'Puis-je mettre de la musique sur mon stand ?', v: 'non',
+      r: 'Ni musique, ni enceinte, ni micro sur les stands : la musique, c\'est la scène.' },
     { q: 'Que faire de mes déchets et de mes liquides ?', v: 'info',
-      r: 'Vous remportez tout : sacs, cartons, emballages, eaux de lavage, huiles, fonds de cuve. Rien ne reste dans le hall ni dans ses poubelles, et vous rendez votre stand propre, en parfait état. Un nettoyage ou une évacuation à faire derrière vous est facturé.' }
+      r: 'Vos déchets courants vont, triés, dans les bacs FLORE. Les huiles, graisses, eaux de lavage, palettes et gros volumes, vous les remportez. Vous rendez votre stand propre, en parfait état : un nettoyage ou une évacuation à faire derrière vous est facturé.' }
   ] },
   { id: 'respect', titre: 'Si une règle n\'est pas respectée', questions: [
     { q: 'Que se passe-t-il si mon dossier n\'est pas conforme ?', v: 'info',
-      r: 'Si votre dossier ne respecte pas la charte FLORE au 31 mars (produits, documents), FLORE peut refuser votre stand : l\'emplacement vous est alors remboursé en totalité sous 30 jours.' },
+      r: 'Si votre dossier ne respecte pas la charte FLORE au 31 mars (produits, documents), FLORE peut refuser votre stand : tout vous est alors remboursé, emplacement et options.' },
     { q: 'Et le jour J ?', v: 'info',
-      r: 'Lors du contrôle ou à tout moment en cas de doute, FLORE peut retirer un produit, refuser l\'ouverture du stand ou le fermer, sans remboursement.' },
+      r: 'Un produit non déclaré ou non conforme est retiré de la vente. En cas de manque ou de doute sérieux, FLORE peut refuser l\'ouverture du stand ou le fermer, sans remboursement.' },
     { q: 'Puis-je annuler ma participation ?', v: 'non',
-      r: 'Le paiement vaut réservation ferme : l\'emplacement et les options ne sont pas remboursables, sauf annulation du festival.' }
+      r: 'Le paiement confirme votre place : l\'emplacement et les options ne sont pas remboursables. Si le festival est annulé pour force majeure, vous choisissez : le remboursement de l\'emplacement ou le report en 2028 ; les options sont remboursées dans la limite de ce qu\'Ainterexpo rembourse.' }
   ] }
 ];
