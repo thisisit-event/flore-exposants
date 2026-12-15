@@ -20,7 +20,7 @@
     { titre: 'Logo FLORE blanc', categorie: 'logos', statut: 'pret', format: 'PNG', url: ESP + 'logo-flore-blanc.png', apercu: ESP + 'logo-flore-blanc.png', description: 'Pour les fonds foncés et les photos', version: 1, v: TOUS },
     { titre: 'Affiche officielle 2027', categorie: 'affiche', statut: 'a_venir', description: 'En haute définition, à imprimer et à partager', v: TOUS },
     { titre: 'Dossier de présentation', categorie: 'dossiers', statut: 'pret', format: 'PDF', url: 'https://flore-festival.fr/dossier/FLORE_2027_Presentation.pdf', apercu: 'https://flore-festival.fr/dossier/pages/page-01.jpg', description: 'Le festival en quelques pages, toujours à jour', version: 3, v: TOUS },
-    { titre: 'Dossier de presse', categorie: 'dossiers', statut: 'a_venir', description: 'Le festival, ses chiffres et ses contacts presse', v: ['presse', 'partenaire'] },
+    { titre: 'Dossier de presse', categorie: 'dossiers', statut: 'pret', format: 'PDF', url: '/presse/dossier/', apercu: '/presse/dossier/pages/page-01.jpg', description: 'Le festival, ses chiffres et ses contacts presse', v: ['presse', 'partenaire'] },
     { titre: 'Photos HD', categorie: 'photos', statut: 'a_venir', description: 'Ambiance, lieu et équipe, avec leurs crédits', v: ['presse', 'partenaire', 'club'] },
     { titre: 'Gabarits post et story', categorie: 'gabarits', statut: 'a_venir', description: 'Aux couleurs de FLORE, prêts à publier', v: ['exposant', 'partenaire', 'club', 'equipe'] },
     { titre: 'Charte courte', categorie: 'charte', statut: 'a_venir', description: 'Couleurs, typographie et usages du logo', v: TOUS }
