@@ -410,7 +410,7 @@
     { id: 'engagements', titre: 'Mes engagements', num: 5, groupe: 'dossier' },
     { id: 'communication', titre: 'Ma communication', num: 6, groupe: 'dossier' },
     { id: 'logistique', titre: 'Ma logistique', num: 7, groupe: 'dossier' },
-    { id: 'regles', titre: 'Vos questions', groupe: 'aide' },
+    { id: 'regles', titre: 'Questions fréquentes', groupe: 'aide' },
     { id: 'guide', titre: 'Guide exposant', groupe: 'aide' },
     { id: 'infos', titre: 'Infos pratiques', groupe: 'aide' },
     { id: 'demandes', titre: 'Mes messages', groupe: 'aide' },
@@ -1017,7 +1017,7 @@
       blocParcours(f, listeDossier),
       carteDates(f, phrase),
       h('p', { class: 'aide-accueil' }, 'Besoin d\'aide ? ',
-        h('a', { href: '#/regles', text: 'Vos questions' }), ' · ',
+        h('a', { href: '#/regles', text: 'Questions fréquentes' }), ' · ',
         ress ? h('a', { href: '#/guide', text: 'Le guide exposant' }) : null, ress ? ' · ' : null,
         h('a', { href: '#/demandes', text: 'Écrire à FLORE' })));
   }
@@ -1518,7 +1518,7 @@
   }
   // Vos questions : une FAQ. Chaque question avec sa réponse visible tout de suite, groupées par thème.
   // Mise à jour au fil des questions des exposants (assets/regles.js).
-  var VERDICT = { oui: 'Oui', non: 'Non', si: 'Oui, si…', info: 'À savoir' };
+  var VERDICT = { oui: 'Oui', non: 'Non', si: 'Oui, sous condition', info: 'À savoir' };
   function pageRegles() {
     var themes = reglesPourMoi();
     var filtre = 'tout';
@@ -1548,7 +1548,7 @@
         return b;
       }));
     return h('div', { class: 'pile regles' },
-      heroFlore('Vos questions', 'Les questions que se posent les exposants, avec nos réponses. Nous les complétons au fil de vos questions.'),
+      heroFlore('Questions fréquentes', 'Les réponses aux questions que se posent les exposants. Choisissez un thème pour filtrer.'),
       puces, blocs,
       h('p', { class: 'aide-accueil' }, 'Votre question n\'est pas ici ? ', h('a', { href: '#/demandes', text: 'Écrivez-nous' })));
   }
@@ -3604,7 +3604,7 @@
         }))),
       h('section', { class: 'pile', 'aria-labelledby': 'i-non' }, h('h2', { id: 'i-non', class: 'infos-titre', text: 'Ce qui n\'est pas possible' }),
         h('div', { class: 'interdits' }, INTERDITS.map(function (x) { return h('div', { class: 'interdit' }, picto(x[0], 30), h('b', { text: x[1] })); })),
-        h('p', { class: 'discret' }, 'Pourquoi ? Tout est expliqué dans ', h('a', { href: '#/regles', text: 'Vos questions' }), '.')),
+        h('p', { class: 'discret' }, 'Pourquoi ? Tout est expliqué dans ', h('a', { href: '#/regles', text: 'Questions fréquentes' }), '.')),
       textes.length || p.cgv_url ? h('section', { class: 'pile', 'aria-labelledby': 'i-docs' }, h('h2', { id: 'i-docs', class: 'infos-titre', text: 'Documents' }),
         p.cgv_url ? h('a', { href: p.cgv_url, target: '_blank', rel: 'noopener', text: 'Conditions générales de vente exposant' }) : null, textes) : null,
       h('p', { class: 'aide-accueil' }, 'Une question pratique ? ', h('a', { href: '#/demandes', text: 'Écrivez-nous' })));

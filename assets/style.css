@@ -1,3 +1,5 @@
+/* Un élément masqué l'est toujours, même si sa classe lui donne un display (filtres, onglets) */
+[hidden] { display: none !important; }
 /* FLORE 2027 · Espace exposant · Système « régie » aux couleurs FLORE (le même que le Dashboard)
    Contraste fort, bordures de 1 px, coins de 4 à 6 px, pas d'ombres. Bleu marine FLORE pour la structure,
    lime seulement pour une action ou une alerte. Inter partout (comme le Dashboard) : titres en 700, chiffres alignés (tabular-nums).
