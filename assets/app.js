@@ -3991,6 +3991,11 @@
     // Adresses propres : /demande (choix du profil), /demande/exposant
     var dp = location.pathname.match(/^\/demande(?:\/([a-z]+))?\/?$/); if (dp) dem = dp[1] || 'choix';
     if (s && dp) history.replaceState(null, '', '/' + location.search);
+    // Ancien lien « /?demande=exposant » : on remet l'adresse propre (/demande/exposant), sauf en local
+    if (!dp && dem && !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) {
+      var resteQ = location.search.replace(/[?&]demande(=[a-z]+)?/, '').replace(/^&/, '?');
+      history.replaceState(null, '', (s ? '/' : '/demande' + (dem === 'choix' ? '' : '/' + dem)) + (resteQ === '?' ? '' : resteQ));
+    }
     if (s) await chargerFiche();
     else if (dem && window.FLORE_DEMANDE) { if (dem === 'exposant') ecranDemandeAcces(); else ecranChoixDemande(false); }
     else ecranConnexion();
