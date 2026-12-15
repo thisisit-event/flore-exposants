@@ -14,14 +14,12 @@
     demandes: [
       { id: 'd2', objets: ['interview'], sujet: 'Portrait de l\'équipe fondatrice pour le numéro de mars.', interview_avec: 'L\'équipe fondatrice', echeance: '2027-02-20', accompagnants: 0, statut: 'nouvelle', cree_le: '2026-12-13T09:00:00Z' },
       { id: 'd1', objets: ['accreditation', 'visuels'], sujet: 'Reportage le jour du festival.', interview_avec: null, echeance: null, accompagnants: 1, statut: 'acceptee', statut_le: '2026-12-12T15:00:00Z', places: 2, cree_le: '2026-12-11T10:00:00Z' }],
-    kit: [{ categorie: 'communique', titre: 'Communiqué de lancement', description: 'Annonce du festival et des premiers noms', url: 'https://exemple.invalid/cp.pdf', format: 'PDF' },
-      { categorie: 'photos', titre: 'Photos d\'ambiance HD', description: 'Libres de droits pour la presse, crédit FLORE Festival', url: 'https://exemple.invalid/photos.zip', format: 'ZIP · JPG HD' },
-      { categorie: 'logos', titre: 'Logo officiel FLORE', description: 'Version vectorielle', url: 'https://exemple.invalid/logo.svg', format: 'SVG' },
-      { categorie: 'dossier', titre: 'Dossier de présentation', description: 'Le concept, le lieu, l\'équipe et les chiffres clés', url: 'https://flore-festival.fr/dossier/', format: 'Page web' }],
+    // Kit comme en vrai au 15/12 (logo et dossier ajoutés d'office) : la démo montre ce que verra un journaliste
+    kit: [],
     messages: [{ auteur: 'membre', texte: 'Bonjour, pourrons-nous photographier les stands avant l\'ouverture ?', cree_le: '2026-12-12T10:00:00Z', lu: true }, { auteur: 'flore', texte: 'Bonjour Jade, oui : rendez-vous à 10h15 à l\'accueil, on vous fait faire le tour avant l\'ouverture.', cree_le: '2026-12-12T16:00:00Z' }]
   };
   function demo(nom, p) {
-    if (nom === 'presse_espace_lire') return JSON.parse(JSON.stringify(X));
+    if (nom === 'presse_espace_lire') { var x = JSON.parse(JSON.stringify(X)); if (/[?&]nouveau\b/.test(location.search)) { x.demandes = []; x.messages = []; } return x; }
     if (nom === 'presse_espace_demander') { X.demandes.unshift({ id: 'n' + Date.now(), objets: p.p_objets, sujet: p.p_sujet, interview_avec: p.p_interview_avec, echeance: p.p_echeance, accompagnants: p.p_accompagnants, statut: 'nouvelle', cree_le: new Date().toISOString() }); return { ok: true }; }
     if (nom === 'espace_message_envoyer') { X.messages.push({ auteur: 'membre', texte: p.p_texte, cree_le: new Date().toISOString() }); return { ok: true }; }
     return null;
@@ -35,8 +33,21 @@
   function kit() {
     var K = (D && D.kit) || [];
     var a = function (c) { return K.some(function (k) { return k.categorie === c; }); };
-    return K.concat(a('logos') ? [] : [{ categorie: 'logos', titre: 'Logo officiel FLORE', description: 'Version vectorielle, fond transparent', url: LOGO, format: 'SVG' }],
+    var B = 'https://espace.flore-festival.fr/assets/';
+    return K.concat(a('logos') ? [] : [{ categorie: 'logos', titre: 'Logo officiel FLORE', description: 'Version vectorielle, fond transparent', url: LOGO, format: 'SVG' },
+        { categorie: 'logos', titre: 'Logo FLORE noir', description: 'Pour les fonds clairs', url: B + 'logo-flore-noir.png', format: 'PNG' },
+        { categorie: 'logos', titre: 'Logo FLORE blanc', description: 'Pour les fonds foncés et les photos', url: B + 'logo-flore-blanc.png', format: 'PNG' }],
       a('dossier') ? [] : [{ categorie: 'dossier', titre: 'Dossier de présentation', description: 'Le concept, le lieu, l\'équipe et les chiffres clés', url: DOSSIER, format: 'Page web' }]);
+  }
+  // Ce qui n'est pas encore en ligne s'affiche « À venir » : le journaliste sait ce qui arrive (15/12/2026)
+  var A_VENIR = [['communique', 'Communiqué de presse', 'Le prochain communiqué de FLORE 2027'], ['photos', 'Photos HD', 'Ambiance, lieu et équipe, libres de droits pour la presse'],
+    ['affiche', 'Affiche officielle 2027', 'En haute définition, pour illustrer vos articles'], ['chiffres', 'Chiffres clés', 'Billets, exposants, communauté : les chiffres à jour']];
+  function aVenir() {
+    var K = kit();
+    return A_VENIR.filter(function (x) { return !K.some(function (k) { return k.categorie === x[0]; }); });
+  }
+  function ligneAVenir(x) {
+    return '<div class="vip-ligne" style="opacity:.6"><span class="vip-ico">…</span><div><b>' + esc(x[1]) + '</b><small>' + esc(x[2]) + '</small></div><span class="vip-pill">À venir</span></div>';
   }
   function lienKit(k) { return /^https:\/\//.test(k.url) ? k.url : '#'; }
   function ligneKit(k, i) {
@@ -71,9 +82,9 @@
   }
   function vAccueil() {
     var L = D.demandes || [];
-    return '<div class="vip-deux"><div class="vip-pile">' + (L.length ? L.map(carte).join('') : '<section class="vip-carte"><h3>Aucune demande</h3></section>') + '</div>' +
+    return '<div class="vip-deux"><div class="vip-pile">' + (L.length ? L.map(carte).join('') : '<section class="vip-carte"><span class="vip-sur">Bienvenue</span><h3 style="margin:6px 0 8px">Pas encore de demande</h3><p class="vip-intro">Accréditation pour le 17 avril, interview, visuels : faites votre demande, l\'équipe presse vous répond ici.</p><button type="button" class="vip-btn" data-vue="nouvelle" style="margin-top:12px">Faire une demande</button></section>') + '</div>' +
       '<div class="vip-pile"><section class="vip-carte vip-carte-nuit"><span class="vip-sur">Besoin d\'autre chose ?</span><h2 style="margin:6px 0 10px;color:#fff">Une interview, des visuels, une précision</h2><p style="color:rgba(255,255,255,.85)">Faites une nouvelle demande : elle arrive directement à l\'équipe presse de FLORE.</p><button type="button" class="vip-btn vip-btn-soleil" data-vue="nouvelle" style="margin-top:14px">Nouvelle demande</button></section>' +
-      '<section class="vip-carte"><span class="vip-sur">Kit presse</span><div class="vip-liste" style="margin-top:12px">' + kit().slice(0, 3).map(ligneKit).join('') + '</div>' +
+      '<section class="vip-carte"><span class="vip-sur">Kit presse</span><div class="vip-liste" style="margin-top:12px">' + kit().slice(0, 3).map(ligneKit).join('') + aVenir().slice(0, 2).map(ligneAVenir).join('') + '</div>' +
       '<button type="button" class="vip-btn" data-vue="ressources" style="margin-top:14px">Tout le kit presse</button></section></div></div>';
   }
   function vNouvelle() {
@@ -95,7 +106,7 @@
       '<li class="vip-ligne" style="background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.16)"><span class="vip-ico vip-ico-soleil">17</span><div><b style="color:#fff">Samedi 17 avril 2027, 11h à 22h</b><small style="color:rgba(255,255,255,.8)">Ainterexpo, Bourg-en-Bresse</small></div></li>' +
       '<li class="vip-ligne" style="background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.16)"><span class="vip-ico vip-ico-soleil">1</span><div><b style="color:#fff">Le premier festival sans gluten et sans lactose de France</b><small style="color:rgba(255,255,255,.8)">Gastronomie, concerts, causeries, marques</small></div></li></ul>' +
       '<button type="button" class="vip-btn vip-btn-soleil" data-vue="nouvelle" style="margin-top:14px">Demander une interview ou des visuels</button></section></div>' +
-      '<div class="vip-pile">' + (blocs || '<section class="vip-carte"><h3>Le kit arrive</h3><p class="vip-intro">Communiqués, photos et logos seront ici dès leur mise en ligne.</p></section>') + '</div></div>';
+      '<div class="vip-pile">' + blocs + (aVenir().length ? '<section class="vip-carte"><span class="vip-sur">Bientôt dans le kit</span><div class="vip-liste" style="margin-top:12px">' + aVenir().map(ligneAVenir).join('') + '</div></section>' : '') + '</div></div>';
   }
   function vEchanges() { return V.fil(D.messages, { id: 'xf-msg', moi: 'Vous', intro: 'Une question pratique, un horaire, une précision : écrivez-nous ici.', placeholder: 'Votre message à l\'équipe presse' }); }
 
