@@ -439,7 +439,7 @@
     var d1 = p.date_paiement_emplacement || '2027-01-01', d2 = p.date_options_figees || '2027-03-15', d3 = p.date_fiche_figee || '2027-03-31';
     var liste = [
       { cle: 'paiement', jour: d1, titre: 'Paiement de l\'emplacement', quand: 'À partir du ' + jourLong(d1, true), passee: auj >= d1,
-        texte: prix(p.prix_ticket_ht || 99) + ' HT, en ligne, via le lien de votre facture. C\'est ce paiement qui confirme votre place.' },
+        texte: prix(p.prix_ticket_ht || 99) + ' HT, en ligne, depuis Mes paiements. C\'est ce paiement qui confirme votre place.' },
       { cle: 'options', jour: d2, titre: 'Options et stand définitif', quand: jourLong(d2, true), passee: auj > d2,
         texte: 'Vos options et votre stand sont figés ce jour-là. La facture des options suit.' },
       { cle: 'fiche', jour: d3, titre: 'Dernier jour pour votre fiche', quand: jourLong(d3, true), passee: auj > d3,
@@ -1265,7 +1265,7 @@
         bloc(1, 'Présentez-vous et présentez vos produits',
           h('p', { text: 'Votre profil, votre stand, vos produits, vos photos. Tout s\'enregistre au fur et à mesure, dans l\'ordre que vous voulez : rien à envoyer, et vous avez jusqu\'au ' + limite + ' inclus.' })),
         bloc(2, 'Réglez votre emplacement à partir du ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true),
-          h('p', { text: prix(p.prix_ticket_ht || 99) + ' HT, en ligne, via le lien de votre facture. C\'est ce paiement qui confirme votre place.' })),
+          h('p', { text: prix(p.prix_ticket_ht || 99) + ' HT, en ligne, depuis Mes paiements. C\'est ce paiement qui confirme votre place. Votre facture acquittée arrive ici le jour même ou le lendemain.' })),
         bloc(3, 'FLORE relit, puis vous met en avant',
           h('p', { text: 'Votre fiche sur le site, le post collaboratif sur Instagram et Facebook, et le QR code de vos produits sur votre stand le jour J.' }))),
       carte('La promesse faite au public', h('div', { class: 'pile', style: 'gap:8px' },
@@ -1561,7 +1561,7 @@
         h('li', { text: 'Un format mini obligatoire, à prix mini : une part de pizza, un burger coupé en quatre. Le produit entier reste en vente à côté.' }),
         h('li', { text: 'Présence continue de 11 h à 22 h : aucun départ ni rangement avant le feu vert de FLORE.' }),
         h('li', { text: 'Une offre disponible toute la journée : stock suffisant, pas de rupture ni de fermeture anticipée.' })),
-        lienGuide('engagements')]) : null,
+        null]) : null,
       cuisson ? carte('Cuisson et sécurité', [h('p', { class: 'discret', text: 'Tout à l\'électrique : plancha, friteuse, four électrique, plaque à induction, crêpière ou gaufrier, bain-marie ou chauffe-plat. Une hotte au-dessus de tout appareil qui fait de la buée ou de la fumée. Moins de 20 kW par stand. Interdit : gaz, barbecue et feu de bois. Huiles usagées remportées par vos soins.' }),
         blocQuestions('engagements', 'cuisson', m, s)]) : null,
       carte('Sécurité, hygiène et charte', [blocQuestions('engagements', 'engagements', m, s),
@@ -1874,14 +1874,24 @@
     // Pied : l'action qui compte selon l'état
     var pied = [];
     if (st === 'cours' && x.lien_paiement && !expire) {
-      var rang = h('div', { class: 'fac-outils' }, payerLien(x, 'Payer ' + euros(ttc)));
-      var pdf1 = boutonFacture(x); if (pdf1) { pdf1.textContent = 'Télécharger le PDF'; rang.appendChild(pdf1); }
-      pied.push(rang);
-      pied.push(h('span', { class: 'fac-moyens' }, ico(ICO_CADENAS), 'Paiement en ligne, via le lien de votre facture'));
+      var nSig = (SIG && SIG.nbASigner) ? SIG.nbASigner() : 0;
+      if (nSig > 0) {
+        // CGV 5.1 : aucun paiement sans la signature des documents en vigueur
+        pied.push(h('p', { class: 'message message-info' }, 'Avant de payer, signez vos ' + (nSig > 1 ? nSig + ' documents' : 'documents') + ' dans ', h('a', { href: '#/engagements', text: 'Mes engagements' }), '.'));
+      } else {
+        var payer = payerLien(x, 'Payer ' + euros(ttc)); payer.classList.add('bouton-inactif'); payer.setAttribute('aria-disabled', 'true');
+        payer.addEventListener('click', function (ev) { if (payer.getAttribute('aria-disabled') === 'true') { ev.preventDefault(); ev.stopImmediatePropagation(); toast('Cochez d\'abord la case juste au-dessus.'); } }, true);
+        var lu = h('input', { type: 'checkbox', onchange: function (ev) { payer.classList.toggle('bouton-inactif', !ev.target.checked); payer.setAttribute('aria-disabled', ev.target.checked ? 'false' : 'true'); } });
+        pied.push(h('label', { class: 'case' }, lu, h('span', null, 'J\'ai lu ', h('a', { href: '#/regles', text: 'le résumé des règles' }), ' et mon offre les respecte.')));
+        var rang = h('div', { class: 'fac-outils' }, payer);
+        var pdf1 = boutonFacture(x); if (pdf1) { pdf1.textContent = 'Télécharger le PDF'; rang.appendChild(pdf1); }
+        pied.push(rang);
+        pied.push(h('span', { class: 'fac-moyens' }, ico(ICO_CADENAS), 'Paiement en ligne sécurisé. Votre facture acquittée arrive ici le jour même ou le lendemain.'));
+      }
     } else if (expire) pied.push(h('p', { class: 'message message-alerte', text: 'Le lien de paiement a expiré. Écrivez-nous dans Mes messages : nous vous en envoyons un nouveau.' }));
-    else if (st === 'avenir') pied.push(h('p', { class: 'fac-note', text: x ? 'Votre facture est en préparation : elle arrive ici, avec le bouton pour payer.'
-      : emp ? 'Le paiement ouvre le ' + dOuv + '. La facture arrive ici, avec le bouton pour payer : votre place est confirmée dès le paiement.'
-      : 'La facture arrive ici dès que votre panier est figé, le ' + dOuv + '. D\'ici là, vous pouvez le modifier.' }));
+    else if (st === 'avenir') pied.push(h('p', { class: 'fac-note', text: x ? 'Votre lien de paiement est en préparation : il arrive ici.'
+      : emp ? 'Le paiement ouvre le ' + dOuv + '. Le bouton pour payer arrive ici : votre place est confirmée dès le paiement, et votre facture acquittée suit le jour même ou le lendemain.'
+      : 'Le paiement de vos options ouvre quand votre panier est figé, le ' + dOuv + '. D\'ici là, vous pouvez le modifier.' }));
     else if (st === 'ok') pied.push(h('p', { class: 'fac-note fac-note-ok', text: emp ? 'Votre place est confirmée.' : 'Vos options sont commandées.' }));
     else if (st === 'rembourse') pied.push(h('p', { class: 'fac-note', text: 'Remboursée par le moyen de paiement utilisé.' }));
     var outils = h('div', { class: 'fac-outils' });
@@ -1911,7 +1921,7 @@
       resume,
       facture(f, 'emplacement'),
       facture(f, 'options'),
-      h('p', { class: 'discret fac-conditions', text: 'Si FLORE refuse votre stand au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' (dossier non conforme à la charte), tout vous est remboursé. En cas d\'annulation pour force majeure, vous choisissez : le remboursement de l\'emplacement ou le report en 2028 ; les options sont remboursées dans la limite de ce qu\'Ainterexpo rembourse. Dans les autres cas, l\'emplacement et les options ne sont pas remboursables. Un remboursement se fait par le moyen de paiement utilisé.' }),
+      h('p', { class: 'discret fac-conditions', text: 'Si FLORE refuse votre stand au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' (dossier non conforme à la charte), ou si FLORE annule le festival hors force majeure, tout vous est remboursé. En cas d\'annulation pour force majeure, vous choisissez : le remboursement de l\'emplacement ou le report en 2028 ; les options sont remboursées dans la limite de ce qu\'Ainterexpo rembourse. Dans les autres cas, l\'emplacement et les options ne sont pas remboursables. Un remboursement se fait par le moyen de paiement utilisé.' }),
       h('p', { class: 'aide-accueil' }, 'Une question sur une facture ? ', h('a', { href: '#/demandes', text: 'Écrivez-nous' })));
   }
 
@@ -2011,7 +2021,7 @@
             : h('p', null, 'Votre emplacement fait ', h('b', { text: nb('3 m de large sur 2 m de profondeur') }), '.'),
           h('div', null, h('span', { class: 'etiquette-liste', text: 'Fourni' }), liste(fourni, 'oui')),
           h('div', null, h('span', { class: 'etiquette-liste', text: 'Non fourni' }), liste(pasFourni, 'non')))),
-      lienGuide('stand')]);
+      lienGuide('votre-stand')]);
   }
 
   var UNITES_PANIER = { forfait: '', jour: ' par jour', piece: ' la pièce' };
@@ -3305,7 +3315,7 @@
       enteteSection('produits'),
       avisBrouillon('produits', s),
       legendeRequis(),
-      carte('Vos produits', [zoneMini, zoneListe, lienGuide('produits', 'Voir le guide : construire votre offre sans risque')]),
+      carte('Vos produits', [zoneMini, zoneListe, lienGuide('construire-votre-offre', 'Voir le guide : construire votre offre sans risque')]),
       carteAtelier,
       carte('Chaîne du froid', [zoneFroid, blocQuestions('produits', 'froid', m, s, majFroid)]),
       carteGestes(cuisine),
