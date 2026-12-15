@@ -1,0 +1,97 @@
+/* FLORE 2027 · Espace Club Influence (refonte du 15/12/2026) : seulement ce qui est propre au Club, posé sur vip.css.
+   Même régie : fond clair, marine pour la structure, lime pour les actions seulement, traits de 1 px, coins de 4 à 6 px. */
+
+/* Photo de profil dans l'en-tête et dans le profil */
+.vip-hero .cl-av { padding: 0; }
+.vip-hero .cl-av img, .cl-photo img { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; }
+.cl-photo { flex: none; width: 88px; height: 88px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--marine-voile); border: 1px solid #C9D5E3; font: 700 30px var(--police-titre); color: var(--marine); }
+.cl-photo-bloc { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.cl-photo-actions { flex: 1 1 200px; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cl-photo-actions small { flex-basis: 100%; font-size: var(--t3); color: var(--encre-douce); }
+.cl-fichier { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.vip label.cl-btn-fichier { display: inline-flex; cursor: pointer; }
+.vip label.cl-btn-fichier:focus-within { outline: 2px solid var(--marine); outline-offset: 2px; }
+
+/* Mot de FLORE */
+.cl-mot { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; margin-bottom: 12px; border-radius: var(--rayon); background: var(--blanc); border: 1px solid var(--ligne); box-shadow: inset 3px 0 0 var(--marine); }
+.cl-mot img { flex: none; width: 40px; height: 40px; object-fit: contain; border-radius: var(--rayon-petit); border: 1px solid var(--ligne); padding: 4px; background: var(--blanc); }
+.cl-mot p { margin: 2px 0 0; font-size: 15px; color: var(--encre); white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Prochaine action */
+.cl-action { display: grid; gap: 10px; }
+.cl-action h2 { margin: 2px 0 0; }
+.cl-action p { margin: 0; color: var(--encre-douce); font-size: 15px; }
+.cl-action .vip-btn { justify-self: start; }
+
+/* Parcours : la ligne de temps de l'espace exposant (.situation), un peu resserrée */
+.cl-parcours .situation-corps { padding: 12px 14px; gap: 6px; }
+.cl-parcours .situation-corps .vip-lien { padding: 0; font-size: 14px; }
+
+/* Choix multiples (formats) */
+.cl-puces { display: flex; flex-wrap: wrap; gap: 8px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.cl-puces legend { padding: 0; margin-bottom: 6px; font-size: var(--t3); font-weight: 500; color: var(--encre-douce); }
+.vip label.cl-puce { display: inline-flex; align-items: center; gap: 0; cursor: pointer; }
+.cl-puce input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.cl-puce span { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: var(--rayon-petit); border: 1px solid var(--ligne-forte); background: var(--blanc); color: var(--encre); font: 500 14px var(--police); }
+.cl-puce input:checked + span { background: var(--marine); border-color: var(--marine); color: #fff; }
+.cl-puce input:checked + span::before { content: '✓'; margin-right: 6px; font-weight: 700; }
+.cl-puce input:focus-visible + span { outline: 2px solid var(--marine); outline-offset: 2px; }
+
+/* Réseaux : une ligne par réseau */
+.cl-reseaux { display: grid; gap: 8px; }
+.cl-reseau { display: grid; grid-template-columns: minmax(0, 1fr) 120px 44px; gap: 8px; align-items: end; padding: 10px; border-radius: var(--rayon); background: var(--zone); border: 1px solid var(--ligne); }
+.cl-reseau .cl-r-lien { grid-column: 1 / -1; grid-row: 2; }
+.cl-reseau .cl-suppr { grid-column: 3; grid-row: 1; width: 44px; min-height: 44px; padding: 0; border: 1px solid var(--ligne-forte); border-radius: var(--rayon-petit); background: var(--blanc); color: var(--encre-douce); font: 600 18px var(--police); cursor: pointer; }
+.cl-reseau .cl-suppr:hover { border-color: var(--erreur); color: var(--erreur); }
+.cl-compteur { font-size: 12px; color: var(--pale); text-align: right; }
+
+/* Aperçu de la fiche publique */
+.cl-fiche { display: grid; gap: 10px; padding: 16px; border-radius: var(--rayon); border: 1px solid var(--ligne); background: var(--zone); }
+.cl-fiche-tete { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.cl-fiche-tete .cl-photo { width: 64px; height: 64px; font-size: 22px; }
+.cl-fiche-tete b { display: block; font: 700 18px var(--police-titre); overflow-wrap: anywhere; }
+.cl-fiche-tete small { color: var(--encre-douce); font-size: var(--t3); }
+.cl-fiche p { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.cl-etiquettes { display: flex; flex-wrap: wrap; gap: 6px; }
+.cl-etiquettes span { padding: 0 8px; line-height: 24px; border-radius: 3px; background: var(--marine-voile); color: var(--marine); font-size: 13px; font-weight: 600; }
+.cl-liens { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
+.cl-liens a { color: var(--marine); font-weight: 600; }
+.cl-etat-fiche { margin: 12px 0 0; font-size: 14px; color: var(--encre-douce); }
+
+/* Jeu concours : 4 étapes */
+.cl-etapes { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; counter-reset: cl; }
+.cl-etapes li { counter-increment: cl; position: relative; padding: 10px 10px 10px 40px; border-radius: var(--rayon-petit); border: 1px solid var(--ligne); background: var(--zone); font-size: 14px; font-weight: 500; color: var(--encre-douce); line-height: 1.3; min-width: 0; }
+.cl-etapes li::before { content: counter(cl); position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--blanc); border: 1px solid var(--ligne-forte); font: 600 12px var(--police-chiffres); color: var(--encre-douce); }
+.cl-etapes li.fait { background: var(--ok-fond); border-color: var(--ok-trait); color: var(--ok); }
+.cl-etapes li.fait::before { content: '✓'; background: var(--ok); border-color: var(--ok); color: #fff; }
+.cl-etapes li.cours { background: var(--blanc); border-color: var(--marine); box-shadow: 0 0 0 1px var(--marine); color: var(--marine); font-weight: 600; }
+.cl-etapes li.cours::before { background: var(--marine); border-color: var(--marine); color: #fff; }
+.cl-gagnants { display: grid; gap: 8px; margin-top: 12px; }
+.cl-gagnant { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-radius: var(--rayon); border: 1px solid var(--ligne); background: var(--zone); min-width: 0; }
+.cl-gagnant > div { flex: 1 1 200px; min-width: 0; }
+.cl-gagnant b { display: block; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.cl-gagnant small { font-size: var(--t3); color: var(--encre-douce); overflow-wrap: anywhere; }
+.cl-gagnant .vip-lien { font-size: 14px; }
+.cl-place-vide { padding: 10px 12px; border-radius: var(--rayon); border: 1px dashed var(--ligne-forte); color: var(--pale); font-size: 14px; }
+.cl-sep { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--ligne); }
+
+/* Infos pratiques */
+.cl-infos-jour { display: grid; gap: 6px; }
+.cl-infos-jour b.cl-gros { font: 700 22px/1.2 var(--police-titre); color: #fff; }
+.cl-boutons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cl-acces { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cl-acces li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 10px 12px; border-radius: var(--rayon); background: var(--zone); border: 1px solid var(--ligne); font-size: 15px; }
+.cl-acces li > b { font-weight: 600; color: var(--marine); }
+.cl-acces a { color: var(--marine); font-weight: 600; }
+.cl-contact { display: grid; gap: 4px; font-size: 15px; }
+.cl-contact a { color: var(--marine); font-weight: 600; overflow-wrap: anywhere; }
+
+@media (max-width: 860px) {
+  .cl-etapes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .cl-reseau { grid-template-columns: minmax(0, 1fr) 96px 44px; }
+}
+@media (max-width: 420px) {
+  .cl-etapes { grid-template-columns: minmax(0, 1fr); }
+  .cl-gagnant { flex-wrap: wrap; }
+  .cl-gagnant > .vip-pill { margin-left: 0; }
+}
