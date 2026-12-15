@@ -125,7 +125,7 @@
       ['tel', 'Ton téléphone', 'Pour te joindre pendant le festival', !!M.telephone, 'fiche'],
       ['naissance', 'Ta date de naissance', 'Les mineurs ont des règles à part', !!F.date_naissance, 'fiche'],
       ['urgence', 'Une personne à prévenir', 'En cas de pépin, on sait qui appeler', !!(F.urgence_nom && F.urgence_tel), 'fiche']];
-    if (benevole() && !sansEnvies) L.push(['envies', 'Tes envies de missions', 'Ce que tu aimerais faire', envies().length > 0, 'envies']);
+    if ((benevole() || type() === 'comite') && !sansEnvies) L.push(['envies', 'Tes envies de missions', 'Ce que tu aimerais faire', envies().length > 0, 'envies']);
     if (avecMoments()) L.push(['dispos', 'Tes moments du festival', 'On te place seulement quand tu es là', dispoFestival(), 'dispos']);
     L.push(['image', 'Ton droit à l\'image', 'Tu choisis ce que FLORE peut publier', imageOk(), 'papiers']);
     if (avecConvention()) L.push(['convention', 'Ta convention', 'Elle te protège autant que l\'association', convOk(), 'papiers']);
@@ -137,7 +137,7 @@
     var t = type(), L = [['accueil', 'Mon festival']];
     if (t === 'comite' || t === 'bureau') L.push(['role', 'Mon rôle']);
     L.push(['fiche', 'Ma fiche']);
-    if (t === 'benevole') L.push(['envies', 'Mes envies']);
+    if (t === 'benevole' || t === 'comite') L.push(['envies', 'Mes envies']);
     if (avecMoments()) L.push(['dispos', 'Mes moments']);
     if (t === 'benevole' || t === 'pro' || (D.postes || []).length) L.push(['postes', 'Mes missions']);
     if (t === 'benevole' || D.equipe) L.push(['equipe', 'Mon équipe']);
@@ -244,7 +244,7 @@
          ['3', 'Le jour J', 'Tes moments et ta place le jour J se règlent ici, comme pour toute l\'équipe.']];
     return '<div class="vip-deux"><div class="vip-pile">' + carteRole(false) + '</div><section class="vip-carte"><span class="vip-sur">' + esc(ROLES[t]) + '</span><h2>Comment ça marche</h2>' +
       '<ol class="mb-etapes">' + etapes.map(function (e) { return '<li><span>' + e[0] + '</span><div><b>' + esc(e[1]) + '</b><small>' + esc(e[2]) + '</small></div></li>'; }).join('') + '</ol>' +
-      (t === 'comite' ? '<p class="vip-intro" style="margin:12px 0 0">Ton accès au Dashboard se limite à l\'onglet Exposants.</p>' : '') + '</section></div>';
+      (t === 'comite' ? '<p class="vip-intro" style="margin:12px 0 0">Dans le Dashboard, tu as l\'onglet Exposants, et les autres onglets que Morgan t\'ouvre.</p>' : '') + '</section></div>';
   }
 
   // ------------------------------------------------------------------ Fiche
