@@ -7,9 +7,13 @@
   var C = window.FLORE_CONFIG, DEMO = /[?&]demo\b/.test(location.search);
   var app, sortie, client = null, email = '', opts = null;
   // Tous les espaces acceptent une demande d'accès depuis la connexion : même fenêtre courte (assets/demande-acces.js, 15/12/2026)
+  var ESPACE_LIEU = (location.pathname.match(/^\/(partenaire|benevole|presse|club)\//) || [])[1] || '';
   var ESPACE_DEMANDE = /^\/partenaire\//.test(location.pathname) ? 'partenaire' : /^\/benevole\//.test(location.pathname) ? 'equipe' : /^\/presse\//.test(location.pathname) ? 'presse' : /^\/club\//.test(location.pathname) ? 'club' : null;
   // ?demande=digital : l'annonceur arrive directement sur la demande du Pack Digital
-  var DEMANDE_DIGITAL = ESPACE_DEMANDE === 'partenaire' && /[?&]demande=digital\b/.test(location.search);
+  // Adresses propres (15/12/2026) : /partenaire/pack-digital, /partenaire/sur-mesure, /presse/demande… (404.html passe par ?demande=…)
+  var SOUS = (location.search.match(/[?&]demande=([a-z-]+)/) || [])[1] || '';
+  var DEMANDE_DIGITAL = ESPACE_DEMANDE === 'partenaire' && /^(pack-digital|digital)$/.test(SOUS);
+  var DEMANDE_PROJET = ESPACE_DEMANDE === 'partenaire' && /^(sur-mesure|projet)$/.test(SOUS);
   // Porte d'entrée : même grand panneau que l'espace exposant tant qu'on n'est pas connecté
   var PORTES = {
     partenaire: ['Espace partenaire', 'Marques et annonceurs : votre partenariat, vos contenus et vos invitations, au même endroit.'],
@@ -32,6 +36,12 @@
   }
   // « ?demande » (lien du site public, ex. flore-festival.fr/presse/) ouvre directement l'écran « Demander l'accès »
   var DEMANDE_DIRECTE = !!(ESPACE_DEMANDE && window.FLORE_DEMANDE && /[?&]demande\b/.test(location.search));
+  // En local (serveur sans 404.html), on garde « ?demande » pour que le rechargement marche
+  if (DEMANDE_DIRECTE && !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) {
+    var propre = DEMANDE_DIGITAL ? 'pack-digital' : DEMANDE_PROJET ? 'sur-mesure' : 'demande';
+    var resteQ = location.search.replace(/[?&]demande(=[a-z-]*)?/, '').replace(/^&/, '?');
+    history.replaceState(null, '', '/' + ESPACE_LIEU + '/' + propre + (resteQ === '?' ? '' : resteQ));
+  }
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function dateDe(s) { return new Date(String(s).length === 10 ? s + 'T12:00:00' : s); }
@@ -133,14 +143,14 @@
     if (ESPACE_DEMANDE === 'partenaire' && !espace) {
       app.innerHTML = carteCx('<span class="surtitre">' + esc(opts.titre) + '</span><div class="da-form"><h2>Demander l\'accès</h2>' +
         (typeof note === 'string' && note ? '<p class="da-note" role="status">' + esc(note) + '</p>' : '') + '<p class="da-intro">Vous êtes :</p><div class="da-choix">' +
-        '<button type="button" data-esp="digital"><b>Annonceur · Pack Digital</b><span>Votre marque sur le site et l\'Instagram de FLORE, 1 000 € HT</span></button>' +
-        '<button type="button" data-esp="partenaire"><b>Partenaire</b><span>Un partenariat déjà discuté avec FLORE (stand, visibilité, activation)</span></button></div>' +
+        '<button type="button" data-esp="digital"><b>Pack Partenaire Digital</b><span>1 000 € HT, en ligne : votre marque sur le site et l\'Instagram de FLORE</span></button>' +
+        '<button type="button" data-esp="partenaire"><b>Partenariat sur mesure</b><span>Sur devis : stand de marque, animation, visibilité. Ou un partenariat déjà signé</span></button></div>' +
         '<button type="button" class="da-lien" id="vip-retour">J\'ai déjà un accès : recevoir mon code</button></div>');
       Array.prototype.forEach.call(app.querySelectorAll('[data-esp]'), function (b) { b.addEventListener('click', function () { ecranDemande(note, b.getAttribute('data-esp')); }); });
       document.getElementById('vip-retour').addEventListener('click', function () { ecranEmail(); });
       return;
     }
-    app.innerHTML = carteCx('<span class="surtitre">' + esc(espace === 'digital' ? 'Pack Digital · Annonceur' : opts.titre) + '</span><div id="vip-demande"></div>');
+    app.innerHTML = carteCx('<span class="surtitre">' + esc(espace === 'digital' ? 'Pack Partenaire Digital' : espace === 'partenaire' ? 'Partenariat sur mesure' : opts.titre) + '</span><div id="vip-demande"></div>');
     window.FLORE_DEMANDE.monter(document.getElementById('vip-demande'), { espace: espace || ESPACE_DEMANDE, email: email, bouton: 'vip-btn', tu: !!opts.tu, note: typeof note === 'string' ? note : '', retour: function () { ecranEmail(); } });
   }
   function ecranCode() {
@@ -216,10 +226,10 @@
     new MutationObserver(function () {
       app.querySelectorAll('.vip-hero .vip-logo:not([role])').forEach(function (l) { l.setAttribute('role', 'button'); l.setAttribute('tabindex', '0'); l.setAttribute('aria-label', 'Retour à l\'accueil'); l.title = 'Accueil'; });
     }).observe(app, { childList: true, subtree: true });
-    if (DEMO) { if (DEMANDE_DIRECTE) ecranDemande('', DEMANDE_DIGITAL ? 'digital' : undefined); else await charger(); return; }
+    if (DEMO) { if (DEMANDE_DIRECTE) ecranDemande('', DEMANDE_DIGITAL ? 'digital' : DEMANDE_PROJET ? 'partenaire' : undefined); else await charger(); return; }
     client = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: o.session } });
     var s = (await client.auth.getSession()).data.session;
-    if (s) { email = (s.user && s.user.email) || ''; await charger(); } else if (DEMANDE_DIRECTE) ecranDemande('', DEMANDE_DIGITAL ? 'digital' : undefined); else ecranEmail();
+    if (s) { email = (s.user && s.user.email) || ''; await charger(); } else if (DEMANDE_DIRECTE) ecranDemande('', DEMANDE_DIGITAL ? 'digital' : DEMANDE_PROJET ? 'partenaire' : undefined); else ecranEmail();
   }
 
   window.VIP = { demo: DEMO, esc: esc, jour: jour, court: court, heure: heure, aujourdhui: aujourdhui, jMoins: jMoins, nombre: nombre, erreurTexte: erreurTexte,

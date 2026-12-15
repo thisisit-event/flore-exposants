@@ -3,7 +3,9 @@
 <script>
   // GitHub Pages : toute adresse de l'espace (ex. /stand) revient à l'application, qui remet l'adresse propre
   (function (l) {
-    var e = l.pathname.match(/^\/(partenaire|club|benevole|presse)(\/|$)/); if (e) { l.replace("/" + e[1] + "/" + l.search); return; }
+    // /presse/demande, /partenaire/pack-digital, /partenaire/sur-mesure… : la page de l'espace ouvre la demande et remet l'adresse propre
+    var e = l.pathname.match(/^\/(partenaire|club|benevole|presse)(?:\/([a-z-]+))?\/?$/) || l.pathname.match(/^\/(partenaire|club|benevole|presse)(\/|$)/);
+    if (e) { var sous = e[2] && e[2] !== '/' ? e[2] : ''; l.replace("/" + e[1] + "/" + (sous ? "?demande=" + sous + (l.search ? "&" + l.search.slice(1) : "") : l.search)); return; }
     if (/^\/(admin|assets|docs)(\/|$)/.test(l.pathname)) return;
     var q = l.search ? '&' + l.search.slice(1) : '';
     l.replace('/?route=' + encodeURIComponent(l.pathname.slice(1).replace(/\/+$/, '')) + q + l.hash);

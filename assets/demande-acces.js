@@ -8,7 +8,9 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var TEXTES = {
     exposant: { struct: 'Nom de votre structure', aide: 'Boulangerie, marque, restaurant…', msg: 'Ce que vous proposez (facultatif)' },
-    partenaire: { struct: 'Votre entreprise', aide: '', msg: 'Votre rôle dans le partenariat (facultatif)' },
+    partenaire: { struct: 'Votre marque ou entreprise', aide: '', msg: 'Votre projet en quelques mots (facultatif)',
+      intro: 'Décrivez votre projet : FLORE revient vers vous pour construire l\'offre. Déjà partenaire ? Votre code arrive dès la validation.',
+      ok: 'FLORE revient vers vous rapidement à ' },
     equipe: { struct: '', aide: '', msg: 'Ce qui vous donne envie de rejoindre l\'équipe (facultatif)', msgTu: 'Ce qui te donne envie de rejoindre l\'équipe (facultatif)' },
     presse: { struct: 'Votre média', aide: 'Journal, radio, télévision, site, podcast…', msg: 'Votre sujet ou votre besoin (facultatif)' },
     // Club Influence et Pack Digital : même fenêtre courte, le reste se complète dans l'espace une fois la demande acceptée
@@ -42,7 +44,7 @@
     var V = function (vous, tu) { return o.tu ? tu : vous; };
     conteneur.innerHTML = '<form class="da-form" novalidate><h2>Demander l\'accès</h2>' +
       (o.note ? '<p class="da-note" role="status">' + esc(o.note) + '</p>' : '') +
-      '<p class="da-intro">' + V('FLORE valide votre demande et vous envoie votre code de connexion par e-mail.', 'FLORE valide ta demande et t\'envoie ton code de connexion par e-mail.') + '</p>' +
+      '<p class="da-intro">' + (T.intro ? esc(T.intro) : V('FLORE valide votre demande et vous envoie votre code de connexion par e-mail.', 'FLORE valide ta demande et t\'envoie ton code de connexion par e-mail.')) + '</p>' +
       '<label>Adresse e-mail<input type="email" name="email" autocomplete="email" required maxlength="200" value="' + esc(o.email || '') + '"></label>' +
       '<div class="da-2"><label>Prénom<input name="prenom" autocomplete="given-name" required maxlength="80"></label><label>Nom<input name="nom" autocomplete="family-name" required maxlength="80"></label></div>' +
       (T.struct ? '<label>' + T.struct + '<input name="structure"' + (o.espace === 'club' ? ' autocapitalize="none" autocorrect="off" spellcheck="false"' : ' autocomplete="organization"') + ' required maxlength="160"' + (T.aide ? ' placeholder="' + esc(T.aide) + '"' : '') + '></label>' : '') +

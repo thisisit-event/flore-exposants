@@ -3738,6 +3738,7 @@
   function montrerSortie(visible) { document.getElementById('sortie').classList.toggle('cache', !visible || etat.apercu); }
 
   function ecranConnexion(message) {
+    if (/^\/demande(\/|$)/.test(location.pathname)) history.replaceState(null, '', '/' + location.search);
     etat.fiche = null; majOnglets(); montrerSortie(false); porte(true);
     document.title = 'Connexion · Mon espace FLORE';
     var msg = h('div', { 'aria-live': 'polite' }, message ? h('div', { class: 'message message-erreur', role: 'alert', text: message }) : null);
@@ -3777,15 +3778,19 @@
     setTimeout(function () { email.focus(); }, 50);
   }
   // Porte d'entrée unique (14/12/2026) : on dit qui l'on est, puis la demande part du bon espace
+  // Adresses propres en ligne (/presse/demande), « ?demande=… » en local où 404.html n'est pas servi
+  function adresseDemande(esp, sous) {
+    return /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? '/' + esp + '/?demande=' + sous : '/' + esp + '/' + sous;
+  }
   function ecranChoixDemande(sansAcces) {
     porte(true); document.title = 'Demander l\'accès · Mon espace FLORE';
     var choix = [
       { nom: 'Exposant', txt: 'Un stand au Jardin des Saveurs ou à la Boutique', go: function () { ecranDemandeAcces(); } },
-      { nom: 'Annonceur · Pack Digital', txt: 'Votre marque sur le site et l\'Instagram de FLORE', url: '/partenaire/?demande=digital' },
-      { nom: 'Partenaire', txt: 'Un partenariat déjà discuté avec FLORE', url: '/partenaire/?demande' },
-      { nom: 'Bénévole ou comité', txt: 'Rejoindre l\'équipe du festival', url: '/benevole/?demande' },
-      { nom: 'Journaliste', txt: 'Une demande d\'accréditation presse', url: '/presse/?demande' },
-      { nom: 'Créateur de contenu', txt: 'Rejoindre le Club Influence', url: '/club/?demande' }
+      { nom: 'Pack Partenaire Digital', txt: '1 000 € HT, en ligne : votre marque sur le site et l\'Instagram de FLORE', url: adresseDemande('partenaire', 'pack-digital') },
+      { nom: 'Partenariat sur mesure', txt: 'Stand de marque, animation, visibilité : sur devis', url: adresseDemande('partenaire', 'sur-mesure') },
+      { nom: 'Bénévole ou comité', txt: 'Rejoindre l\'équipe du festival', url: adresseDemande('benevole', 'demande') },
+      { nom: 'Journaliste', txt: 'Une demande d\'accréditation presse', url: adresseDemande('presse', 'demande') },
+      { nom: 'Créateur de contenu', txt: 'Rejoindre le Club Influence', url: adresseDemande('club', 'demande') }
     ];
     remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:16px' },
       h('div', { class: 'titre-page' }, h('span', { class: 'surtitre', text: 'FLORE 2027' }), h('h1', { text: 'Demander l\'accès' }),
@@ -3983,6 +3988,9 @@
     try { s = await api.session(); } catch (e) { /* pas de session */ }
     // Lien du site public : « ?demande=exposant » ouvre la demande d'accès exposant, « ?demande » le choix du profil
     var dem = (location.search.match(/[?&]demande(?:=([a-z]+))?\b/) || [])[0] ? ((location.search.match(/[?&]demande=([a-z]+)/) || [])[1] || 'choix') : null;
+    // Adresses propres : /demande (choix du profil), /demande/exposant
+    var dp = location.pathname.match(/^\/demande(?:\/([a-z]+))?\/?$/); if (dp) dem = dp[1] || 'choix';
+    if (s && dp) history.replaceState(null, '', '/' + location.search);
     if (s) await chargerFiche();
     else if (dem && window.FLORE_DEMANDE) { if (dem === 'exposant') ecranDemandeAcces(); else ecranChoixDemande(false); }
     else ecranConnexion();
