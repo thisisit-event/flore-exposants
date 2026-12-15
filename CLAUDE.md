@@ -29,6 +29,24 @@ Pour l'espace exposant, lire et suivre CONSIGNES.md (fait foi).
 - `20261210213000_qg_notes_de_frais.sql` (appliquée le 10/12) : notes de frais du QG (onglet Compta, `assets/ndf.js` de flore-admin). Tables `notes_de_frais` (une ligne par note NDF-AAAA-NNN, étapes brouillon, a_signer, signee, validee, payee, archivee ; contenu figé après la signature sauf retour en brouillon ; note payée rouverte par l'admin seul ; note importée toujours modifiable) et `notes_de_frais_reglages` (en-tête du PDF, demandeur et validateur par défaut, barème), `prochain_numero_ndf(annee)` (écriture compta seulement), bucket privé `compta` (`ndf/<id>/…`, `reglages/…`). Aucune colonne IBAN (seulement `iban_masque` : pays, clé et 4 derniers caractères), et une contrainte refuse tout texte qui ressemble à un IBAN français, listes JSON comprises.
 - `20261211000500_ndf_verrou.sql` (décision de Morgan du 10/12/2026) : seule une note **au brouillon** se supprime (trigger `notes_de_frais_suppression`, message en français, pour tout le monde : admin complet et clé secrète compris ; la règle `notes_de_frais_suppr` n'a plus de passe-droit admin). Une note validée pas encore payée se corrige en repassant en brouillon. Une note payée, archivée ou exportée vers Pennylane est verrouillée : plus de retour en brouillon ni à une étape précédente (archivée vers payée reste possible), export toujours noté, contenu, dates de signature et de paiement, PDF et origine figés pour tous (note importée : contenu corrigeable comme avant). Export Pennylane : seulement une note signée. Justificatifs d'une note signée : seulement des ajouts à la fin (J1, J2… ni retirés, ni remplacés, ni déplacés) ; dans le bucket `compta`, `droits.ndf_fichier_fige(nom, suppression)` protège leurs fichiers, ainsi que le PDF et les signatures d'une note verrouillée. Pas encore appliquée.
 
+## Règles exposants 2027 : décisions des 14 et 15/12/2026
+Source complète (privée) : iCloud/FLORE/COHERENCE-EXPOSANTS.md (D1 à D26), CGV-EXPOSANTS-2027.md, CHARTE-ALIMENTAIRE-2027.md, RESUME-EXPOSANTS-2027.md. Principe : n'exiger que ce qu'imposent la loi, la sécurité, Ainterexpo ou le sans gluten / sans lactose ; le reste est un conseil (pratique des grands salons et de l'agroalimentaire).
+- Allergènes : QR code + fiche imprimée sur chaque stand (un QR code seul ne suffit pas, DGCCRF).
+- « Sans gluten » = 20 mg/kg ; « sans lactose » = moins de 0,1 g/100 g (pratique de l'industrie, pas de seuil légal).
+- Gaz interdit, sauf Sans Gluten Pizza avec accord écrit d'Ainterexpo. Friteuses au Jardin seulement (extincteur, couverture anti-feu, branchement dédié). Rien qui chauffe ou refroidit sur batterie (sécurité incendie).
+- Attestation d'assurance RC obligatoire avant le 31/03, couvrant le 16 et le 17/04.
+- Pas de gardiennage payé par FLORE : l'emplacement n'est pas un lieu de stockage, ne jamais écrire « site sécurisé » (aucune responsabilité de nuit).
+- Aucun départ avant le « go » de FLORE après 22 h (sanction : perte de la priorité 2028). Pas de musique ni de micro sur les stands. Huiles reprises par l'exposant, tri fourni par FLORE (devis Ainterexpo).
+- Vaisselle : rappel de la loi sur le plastique à usage unique, le reste en conseil.
+- Contrôles : pas de laboratoire extérieur, pas de courrier à la DDPP ; un dossier de contrôle prêt le jour J, tournée du comité avant et pendant l'ouverture (Jardin, puis boutiques artisanales). Un responsable sécurité alimentaire du comité, nommé par écrit plus tard.
+- Annulation pour force majeure : remboursement des 99 € ou report en 2028 au choix de l'exposant ; options remboursées dans la limite de ce qu'Ainterexpo rembourse.
+- Non alimentaire en Boutique : jugé au cas par cas sur dossier ; pas de stand associatif en 2027 sauf invitation FLORE.
+
+### Reste à faire
+- Morgan valide la V1 des CGV et de la charte, puis : installation dans `documents_a_signer` (les exposants re-signent), questions de sécurité envoyées à Ainterexpo.
+- Aligner `assets/regles.js`, `assets/app.js`, le guide exposant et le site sur D1 à D26.
+- Archiver faq_v1, referentiel_v1, guide_cgv_v1 ; nettoyer les comptes de test.
+
 ## Règles
 - Toujours en français, vouvoiement côté exposant, aucun emoji, aucun tiret long ou moyen dans les textes.
 - Jamais « 100 % » : « entièrement sans gluten et sans lactose » seulement pour le Jardin des Saveurs (pas de food truck en 2027). « Sans lactose », jamais « sans lait ». « Demande d'inscription », jamais « candidature ».
