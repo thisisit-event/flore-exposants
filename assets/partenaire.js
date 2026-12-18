@@ -47,6 +47,12 @@
       : { statut: 'acceptee', lien: 'https://exemple.invalid/payer', facturation_complete: true, conditions_acceptees_le: null };
     if (DIG === 'payee') { X.partenaire.invitations_quota = 2; X.documents.push({ id: 'd3', source: 'fichier', type: 'facture', titre: 'Facture acquittée Pack Partenaire Digital', statut: 'valide', chemin: 'partenaires/demo/facture.pdf', date: '2026-12-12T10:00:00Z' }); }
   }
+  // ?demo&discussion : marque en discussion (pas encore signée, sans Pack Digital)
+  if (/[?&]discussion\b/.test(location.search)) {
+    X.partenaire = { nom: 'Marque Exemple', palier: null, formule: null, statut: 'proposition', signe_le: null, annonce_publique: false, annonce_le: null, invitations_quota: null, logo: null, infos: {} };
+    X.livrables = []; X.documents = []; X.invites = []; X.paiement = null;
+    X.messages = [{ id: 'm1', auteur: 'flore', texte: 'Bienvenue dans votre espace ! Merci pour notre échange. Nous préparons votre proposition sur mesure et nous la déposons ici.', le: '2026-12-18T09:00:00Z', lu: true }];
+  }
   function demo(nom, p) {
     if (nom === 'partenaire_espace_lire') return JSON.parse(JSON.stringify(X));
     if (nom === 'partenaire_doc_lire') return { titre: 'Contrat de partenariat 2027', html: '<h1 style="font-family:system-ui;color:#15395B">Contrat de partenariat 2027</h1><p style="font-family:system-ui">Aperçu de démonstration.</p>' };
@@ -73,6 +79,13 @@
 
   // ------------------------------------------------------------------ Écran
   var ONGLETS = [['accueil', 'Mon partenariat'], ['contreparties', 'Contreparties'], ['documents', 'Contrat et documents'], ['echanges', 'Échanges'], ['invitations', 'Invitations'], ['marque', 'Ma marque']];
+  // Marque en discussion (décision de Morgan, 18/12/2026) : ni signée ni en Pack Digital. L'espace sert d'abord à échanger ;
+  // contreparties et invitations restent visibles mais grisées, inaccessibles jusqu'à la signature. Étape = statut de la fiche au Dashboard.
+  var ONGLETS_DISCUSSION = [['accueil', 'Accueil'], ['echanges', 'Échanges'], ['documents', 'Documents'], ['marque', 'Ma marque'], ['contreparties', 'Contreparties'], ['invitations', 'Invitations']];
+  var VERROUS = { contreparties: 1, invitations: 1 };
+  var ETAPES_DISCUSSION = ['Premier échange', 'Votre proposition sur mesure', 'Signature du partenariat'];
+  function enDiscussion() { return D.partenaire.statut !== 'signe' && !D.paiement; }
+  function etapeDiscussion(s) { return s === 'proposition' || s === 'negociation' ? 1 : 0; }
   // Kit FLORE : la médiathèque rangée dans le Dashboard (onglet visible dès qu'elle répond, rien sinon)
   var MEDIA = null;
   if (window.FLORE_MEDIA) FLORE_MEDIA.brancher(app, V.client);
@@ -81,26 +94,31 @@
   }
   function rendre(d) {
     D = d; MEDIA = window.FLORE_MEDIA ? FLORE_MEDIA.suivre('partenaire', V, function () { if (D) rendre(D); }) : null;
-    var O = ONGLETS.concat(MEDIA ? [['kit', 'Kit FLORE']] : []); if (!O.some(function (o) { return o[0] === vue; })) vue = 'accueil';
+    var disc = enDiscussion();
+    var O = (disc ? ONGLETS_DISCUSSION : ONGLETS).concat(MEDIA ? [['kit', 'Kit FLORE']] : []);
+    if (!O.some(function (o) { return o[0] === vue; }) || (disc && VERROUS[vue])) vue = 'accueil';
     var P = D.partenaire, L = D.livrables || [], fait = L.filter(function (l) { return l.statut === 'fait'; }).length, q = P.invitations_quota;
     document.title = P.nom + ' · Espace partenaire FLORE';
     var initiale = esc(String(P.nom || '?').trim().charAt(0).toUpperCase());
     var h = '<section class="vip-hero"><div class="vip-hero-in">' +
       '<div class="vip-logo">' + (P.logo ? '<img src="' + esc(P.logo) + '" alt="' + esc(P.nom) + '">' : '<b>' + initiale + '</b>') + '</div>' +
-      '<div class="vip-hero-t"><span class="vip-badge">' + esc(PALIERS[P.palier] || P.formule || 'Partenaire') + '</span><h1>' + esc(P.nom) + '</h1>' +
-      '<p>Merci de faire exister FLORE, le premier festival sans gluten et sans lactose.</p></div>' +
+      '<div class="vip-hero-t"><span class="vip-badge">' + (disc ? 'En discussion' : esc(PALIERS[P.palier] || P.formule || 'Partenaire')) + '</span><h1>' + esc(P.nom) + '</h1>' +
+      (disc ? '<p>Bienvenue dans votre espace FLORE : on y construit ensemble votre place au premier festival sans gluten et sans lactose.</p></div>'
+        : '<p>Merci de faire exister FLORE, le premier festival sans gluten et sans lactose.</p></div>') +
       '<div class="vip-j"><b>J-' + V.jMoins() + '</b><span>avant le 17 avril</span></div></div></section>';
-    h += '<div class="vip-corps"><div class="vip-stats">' +
-      '<div class="vip-stat vip-stat-anneau">' + V.anneau(fait, L.length) + '<div><b>' + fait + ' / ' + L.length + '</b><span>contreparties livrées</span></div></div>' +
-      '<div class="vip-stat"><b>' + (P.statut === 'signe' ? 'Signé' : 'En cours') + '</b><span>' + (P.signe_le ? 'depuis le ' + V.court(P.signe_le) : 'votre partenariat') + '</span></div>' +
-      '<div class="vip-stat"><b>' + (q ? places(D) + ' / ' + q : 'À venir') + '</b><span>invitations attribuées</span></div>' +
-      '<div class="vip-stat"><b>' + (P.annonce_publique ? 'En ligne' : 'Bientôt') + '</b><span>annonce publique</span></div></div>';
+    h += '<div class="vip-corps"><div class="vip-stats">' + (disc
+      ? '<div class="vip-stat vip-stat-anneau"><div><b>' + (etapeDiscussion(P.statut) ? 'Proposition sur mesure' : 'Premier échange') + '</b><span>étape en cours</span></div></div>' +
+        ['Contreparties', 'Invitations', 'Annonce publique'].map(function (t) { return '<div class="vip-stat vip-verrou"><b>' + t + '</b><span>à la signature</span></div>'; }).join('')
+      : '<div class="vip-stat vip-stat-anneau">' + V.anneau(fait, L.length) + '<div><b>' + fait + ' / ' + L.length + '</b><span>contreparties livrées</span></div></div>' +
+        '<div class="vip-stat"><b>' + (P.statut === 'signe' ? 'Signé' : 'En cours') + '</b><span>' + (P.signe_le ? 'depuis le ' + V.court(P.signe_le) : 'votre partenariat') + '</span></div>' +
+        '<div class="vip-stat"><b>' + (q ? places(D) + ' / ' + q : 'À venir') + '</b><span>invitations attribuées</span></div>' +
+        '<div class="vip-stat"><b>' + (P.annonce_publique ? 'En ligne' : 'Bientôt') + '</b><span>annonce publique</span></div>') + '</div>';
     h += '<nav class="vip-onglets" aria-label="Sections">' + O.map(function (o) {
-      var n = o[0] === 'contreparties' ? L.length - fait : 0;
-      return '<button type="button" data-vue="' + o[0] + '"' + (vue === o[0] ? ' aria-current="page"' : '') + '>' + o[1] + (n ? '<i>' + n + '</i>' : '') + '</button>';
-    }).join('') + '</nav>' + ({ accueil: vAccueil, contreparties: vContreparties, documents: vDocuments, echanges: vEchanges, invitations: vInvitations, marque: vMarque, kit: vKit }[vue])() + '</div>';
+      var n = o[0] === 'contreparties' ? L.length - fait : 0, ferme = disc && VERROUS[o[0]];
+      return '<button type="button" data-vue="' + o[0] + '"' + (vue === o[0] ? ' aria-current="page"' : '') + (ferme ? ' disabled' : '') + '>' + o[1] + (n ? '<i>' + n + '</i>' : '') + '</button>';
+    }).join('') + '</nav>' + (disc && vue === 'accueil' ? vAccueilDiscussion() : ({ accueil: vAccueil, contreparties: vContreparties, documents: vDocuments, echanges: vEchanges, invitations: vInvitations, marque: vMarque, kit: vKit }[vue])()) + '</div>';
     app.innerHTML = h;
-    if (vue === 'echanges') { var fil = app.querySelector('.vip-fil'); if (fil) fil.scrollTop = fil.scrollHeight; }
+    if (vue === 'echanges' || (disc && vue === 'accueil')) { var fil = app.querySelector('.vip-fil'); if (fil) fil.scrollTop = fil.scrollHeight; }
   }
   // Pack Partenaire Digital : facturation, puis paiement en ligne (conditions acceptées d'abord), puis « Payé, merci »
   function carteDigital(pay) {
@@ -149,6 +167,21 @@
       '</div></div>';
     return h;
   }
+  // Accueil d'une marque en discussion : les échanges d'abord, le dossier de présentation et les étapes à côté
+  function vAccueilDiscussion() {
+    var P = D.partenaire, k = etapeDiscussion(P.statut), n = (D.documents || []).length;
+    var frise = '<ol class="vip-frise">' + ETAPES_DISCUSSION.map(function (t, i) {
+      var etat = i < k ? 'fait' : i === k ? 'cours' : 'avenir';
+      var sous = i === 1 && k === 1 ? (P.statut === 'negociation' ? 'On l\'ajuste ensemble' : 'FLORE la prépare et la dépose ici') : i === 2 ? 'Vos contreparties et vos invitations s\'ouvrent alors' : '';
+      return '<li class="vip-etape ' + etat + '"><span class="vip-pastille">' + (etat === 'fait' ? '✓' : i + 1) + '</span><div class="vip-etape-t"><b>' + esc(t) + '</b>' + (sous ? '<span>' + esc(sous) + '</span>' : '') + '</div></li>';
+    }).join('') + '<li class="vip-etape final"><span class="vip-pastille">17</span><div class="vip-etape-t"><small>Samedi 17 avril 2027</small><b>FLORE Festival</b><span>Ainterexpo, Bourg-en-Bresse · 11h à 22h</span></div></li></ol>';
+    return '<div class="vip-deux">' + vEchanges() + '<div class="vip-pile">' +
+      '<section class="vip-carte vip-carte-nuit"><span class="vip-sur">Pour découvrir FLORE</span><h3 style="margin:6px 0 6px">Le dossier de présentation</h3>' +
+        '<p style="margin:0 0 14px">Le festival, son public et ses chiffres, toujours à jour.</p><a class="vip-btn vip-btn-soleil" href="/presentation/" target="_blank" rel="noopener">Ouvrir le dossier</a></section>' +
+      '<section class="vip-carte"><header><div><span class="vip-sur">Jusqu\'au 17 avril</span><h2>Les étapes</h2></div></header>' + frise + '</section>' +
+      (n ? '<section class="vip-carte"><span class="vip-sur">Documents</span><h3 style="margin:6px 0 12px">' + n + ' document' + (n > 1 ? 's' : '') + ' partagé' + (n > 1 ? 's' : '') + '</h3><button type="button" class="vip-btn vip-btn-blanc" data-vue="documents">Ouvrir</button></section>' : '') +
+      '</div></div>';
+  }
   function ligneLiv(l) {
     var s = ST[l.statut] || ST.a_faire, d = dateLiv(l), retard = l.statut !== 'fait' && d && d < V.aujourdhui(), q = quandLiv(l);
     var ico = l.statut === 'fait' ? '✓' : l.echeance ? V.court(l.echeance).split(' ')[0] : l.mois ? V.court(l.mois + '-15').split(' ')[1] : '…';
@@ -174,7 +207,9 @@
     }).join('') + '</ul></section><div id="vip-apercu" style="margin-top:18px"></div>';
   }
   function vEchanges() {
-    return V.fil(D.messages, { id: 'pf-msg', moi: 'Vous', intro: 'Une question sur le contrat, une date, un visuel à valider : écrivez-nous ici.', placeholder: 'Votre message à l\'équipe FLORE' });
+    return V.fil(D.messages, { id: 'pf-msg', moi: 'Vous', placeholder: 'Votre message à l\'équipe FLORE', intro: enDiscussion()
+      ? 'Une question, une idée, un besoin : écrivez-nous ici, l\'équipe FLORE vous répond directement.'
+      : 'Une question sur le contrat, une date, un visuel à valider : écrivez-nous ici.' });
   }
   function vInvitations() {
     var P = D.partenaire, I = D.invites || [], u = places(D), q = P.invitations_quota;

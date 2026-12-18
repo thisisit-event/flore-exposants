@@ -114,6 +114,8 @@
     nav.innerHTML = Array.prototype.map.call(o.querySelectorAll('button[data-vue]'), function (b) {
       b.tabIndex = -1;
       var i = b.querySelector('i'), titre = Array.prototype.filter.call(b.childNodes, function (n) { return n.nodeType === 3; }).map(function (n) { return n.textContent; }).join('').trim();
+      // Onglet fermé (disabled : espace partenaire d'une marque en discussion) : visible, grisé, inaccessible
+      if (b.disabled) return '<button type="button" class="lat-lien lat-ferme" disabled><span class="lat-titre">' + esc(titre) + '</span><span class="lat-cle">à la signature</span></button>';
       return '<button type="button" class="lat-lien" data-cible="' + esc(b.getAttribute('data-vue')) + '"' + (b.getAttribute('aria-current') ? ' aria-current="page"' : '') + '>' +
         '<span class="lat-titre">' + esc(titre) + '</span>' + (i ? '<span class="lat-reste">' + esc(i.textContent) + '</span>' : '') + '</button>';
     }).join('');
