@@ -223,7 +223,7 @@
       exposant: {
         id: id, slug: 'demo', emails_acces: ['demo@exemple.fr'], nom_affiche: 'Biscuiterie Démo', responsable: 'Camille Durand', responsable_prenom: 'Camille', responsable_nom: 'Durand',
         raison_sociale: '', statut_juridique: '', siret: '', tva_intra: '', email: 'demo@exemple.fr', telephone: '', adresse_facturation: '', ville: '',
-        espace: espaceDemo, numero_emplacement: null, facture_ticket: paye ? 'payee' : (sansPaiement ? 'a_faire' : 'envoyee'), facture_options: 'a_faire',
+        espace: espaceDemo, numero_emplacement: null, facture_ticket: espaceDemo === 'cocon' ? (paye ? 'offert' : 'a_faire') : paye ? 'payee' : (sansPaiement ? 'a_faire' : 'envoyee'), facture_options: 'a_faire',
         place_confirmee_le: paye ? '2027-01-12T10:00:00Z' : null, fiche_site_active: false, fiche_publique_le: null,
         texte_court: 'Biscuits sans gluten faits à la main, à croquer sur place ou à emporter.', texte_long: 'Une petite biscuiterie fictive du mode démonstration : sablés, cookies et galettes, préparés dans un atelier dédié.', instagram: '', site: '', facebook: '', tiktok: '', contact_public_tel: '', contact_public_email: '', autorisation_visuels: false,
         dossier: {},

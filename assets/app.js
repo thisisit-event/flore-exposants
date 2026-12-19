@@ -433,7 +433,11 @@
     confirmee: { titre: 'Place confirmée', classe: 'confirmee' },
     a_confirmer: { titre: 'Place à confirmer', classe: 'a-confirmer' }
   };
-  function placeDe(f) { return (f.place_confirmee || f.exposant.facture_ticket === 'payee') ? PLACE.confirmee : PLACE.a_confirmer; }
+  function placeDe(f) { return (f.place_confirmee || f.exposant.facture_ticket === 'payee' || f.exposant.facture_ticket === 'offert') ? PLACE.confirmee : PLACE.a_confirmer; }
+  // Le Cocon Flore est gratuit (décision de Morgan du 19/12/2026) : pas d'emplacement à payer ; en échange, le prestataire
+  // propose ses services librement aux festivaliers. FLORE confirme la place après avoir relu le dossier (« offert »).
+  function gratuit(f) { return !!(f && f.exposant && f.exposant.espace === 'cocon'); }
+  var TXT_COCON = 'Le Cocon est gratuit : pas d\'emplacement à payer. En échange, vous proposez vos services librement aux festivaliers. FLORE confirme votre place après avoir relu votre dossier.';
 
   // Les trois dates de l'édition, avec la prochaine échéance
   function lesDates(f) {
@@ -448,6 +452,7 @@
       { cle: 'fiche', jour: d3, titre: 'Dernier jour pour votre fiche', quand: jourLong(d3, true), passee: auj > d3,
         texte: 'Vous modifiez votre fiche jusqu\'à ce jour inclus. Ensuite, elle passe en lecture seule : écrivez-nous dans Mes messages pour tout changement.' }
     ];
+    if (gratuit(f)) liste = liste.filter(function (x) { return x.cle !== 'paiement'; });
     var prochaine = liste.find(function (x) { return !x.passee; }) || null;
     return { liste: liste, prochaine: prochaine, auj: auj };
   }
@@ -973,6 +978,7 @@
     // La place, en une phrase (le détail des dates suit dans « Vos dates »)
     var phrase;
     if (S === PLACE.confirmee) phrase = 'Votre place est confirmée' + (e.place_confirmee_le ? ' depuis le ' + dateLongue(e.place_confirmee_le) : '') + '.';
+    else if (gratuit(f)) phrase = 'Le Cocon est gratuit : rien à payer. FLORE confirme votre place après avoir relu votre dossier.';
     else if (e.facture_ticket === 'envoyee') phrase = 'Votre facture est dans Mes paiements : son paiement confirme votre place.';
     else if (lesDates(f).auj >= (p.date_paiement_emplacement || '2027-01-01')) phrase = 'Le paiement de l\'emplacement est ouvert : votre facture arrivera dans Mes paiements, son paiement confirme votre place.';
     else phrase = 'Rien à régler pour l\'instant : le paiement de l\'emplacement ouvre le ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + ', c\'est lui qui confirme votre place.';
@@ -1033,13 +1039,14 @@
     var limite = jourLong(p.date_fiche_figee || '2027-03-31', true);
     var suivante = b.etapes.find(function (x) { return !x.fait && !x.sans; });
     var L = [];
-    L.push({ cle: 'espace', etat: 'ok', titre: 'Espace exposant ouvert', court: 'Espace ouvert', texte: 'Vous pouvez remplir votre dossier. Ce n\'est pas encore une réservation : c\'est le paiement de l\'emplacement qui confirme votre place.' });
+    L.push({ cle: 'espace', etat: 'ok', titre: 'Espace exposant ouvert', court: 'Espace ouvert', texte: 'Vous pouvez remplir votre dossier. Ce n\'est pas encore une réservation : ' + (gratuit(f) ? 'c\'est FLORE qui confirme votre place, après avoir relu votre dossier.' : 'c\'est le paiement de l\'emplacement qui confirme votre place.') });
     L.push({ cle: 'dossier', court: 'Dossier', etat: b.etapesFaites >= b.etapesTotal ? 'ok' : 'cours', titre: 'Dossier rempli',
       texte: b.etapesFaites >= b.etapesTotal ? 'Toutes les étapes sont complètes. Vous pouvez encore modifier jusqu\'au ' + limite + ' inclus.'
         : (b.etapesFaites ? b.etapesFaites + ' étape' + (b.etapesFaites > 1 ? 's' : '') + ' complète' + (b.etapesFaites > 1 ? 's' : '') + ' sur ' + b.etapesTotal : 'Aucune étape complète pour l\'instant, sur ' + b.etapesTotal) + '. Vous avez jusqu\'au ' + limite + ' inclus.',
       action: suivante && !figee ? { href: '#/' + suivante.page, texte: 'Continuer : ' + suivante.titre } : null });
     L.push(S === PLACE.confirmee
-      ? { cle: 'place', etat: 'ok', court: 'Place', titre: 'Place confirmée', texte: 'Emplacement réglé' + (e.place_confirmee_le ? ' le ' + dateLongue(e.place_confirmee_le) : '') + '. Votre place est à vous.' }
+      ? { cle: 'place', etat: 'ok', court: 'Place', titre: 'Place confirmée', texte: (gratuit(f) ? 'Place confirmée par FLORE' : 'Emplacement réglé') + (e.place_confirmee_le ? ' le ' + dateLongue(e.place_confirmee_le) : '') + '. Votre place est à vous.' }
+      : gratuit(f) ? { cle: 'place', etat: 'avenir', court: 'Place', titre: 'Place confirmée', texte: TXT_COCON }
       : e.facture_ticket === 'envoyee'
         ? { cle: 'place', etat: 'cours', court: 'Place', titre: 'Place confirmée', texte: 'Votre facture de ' + prix(p.prix_ticket_ht || 99) + ' HT est arrivée : son paiement confirme votre place.', action: { href: '#/paiements', texte: 'Payer mon emplacement' } }
         : { cle: 'place', etat: 'avenir', court: 'Place', titre: 'Place confirmée', texte: 'Le paiement de l\'emplacement (' + prix(p.prix_ticket_ht || 99) + ' HT) ouvre le ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + '. Votre facture arrivera dans Mes paiements.' });
@@ -1281,6 +1288,7 @@
       h('ol', { class: 'bienvenue-etapes' },
         bloc(1, 'Présentez-vous et présentez vos produits',
           h('p', { text: 'Votre profil, votre stand, vos produits, vos photos. Tout s\'enregistre au fur et à mesure, dans l\'ordre que vous voulez : rien à envoyer, et vous avez jusqu\'au ' + limite + ' inclus.' })),
+        gratuit(f) ? bloc(2, 'Votre place est offerte', h('p', { text: TXT_COCON })) :
         bloc(2, 'Réglez votre emplacement à partir du ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true),
           h('p', { text: prix(p.prix_ticket_ht || 99) + ' HT, en ligne, depuis Mes paiements. C\'est ce paiement qui confirme votre place. Votre facture acquittée arrive ici le jour même ou le lendemain.' })),
         bloc(3, 'FLORE relit, puis vous met en avant',
@@ -1293,6 +1301,7 @@
           h('li', { text: 'la chaîne du froid, respectée du début à la fin ;' }),
           h('li', { text: 'la sécurité, sur son stand comme dans le hall.' })),
         h('details', { class: 'repli' }, h('summary', { text: 'Conditions de réservation' }),
+          gratuit(f) ? h('p', { class: 'discret', text: 'Vous signez les CGV et la charte en ligne, dans Mes engagements. Elles évoluent jusqu\'au festival : chaque nouvelle version se signe à nouveau. ' + TXT_COCON }) :
           h('p', { class: 'discret', text: 'Vous signez les CGV et la charte en ligne, dans Mes engagements. Elles évoluent jusqu\'au festival : chaque nouvelle version se signe à nouveau. Le paiement de l\'emplacement confirme votre place. Juste avant de payer, vous cochez « J\'ai lu le résumé des règles et mon offre les respecte » : vous payez en connaissance de cause, et une fausse déclaration ne donne lieu à aucun remboursement. Si votre dossier ne respecte pas la charte FLORE au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' (produits, documents), FLORE peut refuser votre stand : tout vous est alors remboursé. En cas d\'annulation pour force majeure, vous choisissez : le remboursement de l\'emplacement ou le report en 2028 ; les options sont remboursées dans la limite de ce qu\'Ainterexpo rembourse.' })))),
       h('div', { class: 'actions' },
         h('a', { class: 'bouton bouton-principal', href: '#/coordonnees', text: 'Commencer par mon profil' }),
@@ -1822,7 +1831,7 @@
 
   // ================================================================== Mes paiements : l'emplacement, puis les options
   // Les factures sont créées par Pennylane ; FLORE dépose le PDF et le lien de paiement, l'exposant paie en un clic.
-  function paiementDe(f, objet) { return (f.paiements || []).filter(function (x) { return x.objet === objet && x.statut !== 'annule'; })[0] || null; }
+  function paiementDe(f, objet) { if (objet === 'emplacement' && gratuit(f)) return null; return (f.paiements || []).filter(function (x) { return x.objet === objet && x.statut !== 'annule'; })[0] || null; }
   function montantTTC(x) { return Math.round(Number(x.montant_ht || 0) * (1 + Number(x.tva === null || x.tva === undefined ? 0.2 : x.tva)) * 100) / 100; }
   function payerLien(x, texte) {
     var a = h('a', { class: 'bouton bouton-principal bouton-payer', href: x.lien_paiement, target: '_blank', rel: 'noopener', text: texte });
@@ -1839,6 +1848,7 @@
   var TVA_DEF = function (p) { return Number(p.tva === null || p.tva === undefined ? 0.2 : p.tva); };
   function lignesPrevues(f, objet) {
     var p = f.parametres, e = f.exposant || {};
+    if (objet === 'emplacement' && gratuit(f)) return [];
     if (objet === 'emplacement') return [{ libelle: 'Emplacement exposant 3 × 2 m' + (e.numero_emplacement ? ', n° ' + e.numero_emplacement : '') + ', FLORE Festival, samedi 17 avril 2027, Ainterexpo', detail: 'Comprend votre communication : fiche sur le site, publication collaborative, QR code', quantite: 1, prix_ht: Number(p.prix_ticket_ht || 99) }];
     var cat = f.catalogue || [];
     return (f.options || []).filter(function (o) { return o.quantite > 0; }).map(function (o) {
@@ -1921,7 +1931,9 @@
   }
   function pagePaiements() {
     var f = etat.fiche, p = f.parametres;
+    var cocon = gratuit(f);
     var P = ['emplacement', 'options'].map(function (o) { return { o: o, x: paiementDe(f, o) }; });
+    if (cocon) P[0].x = { statut: 'paye', gratuit: true, montant_ht: 0, tva: 0, lignes: [] };
     var ttcDe = function (x) { return x ? montantTTC(x) : 0; };
     var paye = P.reduce(function (s, z) { return s + (z.x && z.x.statut === 'paye' ? ttcDe(z.x) : 0); }, 0);
     var aRegler = P.reduce(function (s, z) { return s + (z.x && z.x.statut === 'a_regler' ? ttcDe(z.x) : 0); }, 0);
@@ -1934,9 +1946,9 @@
       h('div', { class: aRegler ? 'fac-resume-du' : '' }, h('small', { text: 'À payer' }), h('b', { text: euros(aRegler) })),
       h('div', null, h('small', { text: 'Prochaine échéance' }), h('span', { text: prochaine })));
     return h('div', { class: 'pile paiements' },
-      heroFlore('Mes paiements', 'Deux factures en tout : votre emplacement, puis vos options. Payables en ligne en un clic, et toujours disponibles ici.'),
+      heroFlore('Mes paiements', cocon ? 'Votre place au Cocon est gratuite. Si vous prenez des options, leur facture arrive ici, payable en ligne en un clic.' : 'Deux factures en tout : votre emplacement, puis vos options. Payables en ligne en un clic, et toujours disponibles ici.'),
       resume,
-      facture(f, 'emplacement'),
+      cocon ? carte('1 · Votre place au Cocon', h('p', { text: TXT_COCON })) : facture(f, 'emplacement'),
       facture(f, 'options'),
       h('p', { class: 'discret fac-conditions', text: 'Si FLORE refuse votre stand au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' (dossier non conforme à la charte), ou si FLORE annule le festival hors force majeure, tout vous est remboursé. En cas d\'annulation pour force majeure, vous choisissez : le remboursement de l\'emplacement ou le report en 2028 ; les options sont remboursées dans la limite de ce qu\'Ainterexpo rembourse. Dans les autres cas, l\'emplacement et les options ne sont pas remboursables. Un remboursement se fait par le moyen de paiement utilisé.' }),
       h('p', { class: 'aide-accueil' }, 'Une question sur une facture ? ', h('a', { href: '#/demandes', text: 'Écrivez-nous' })));
@@ -2108,9 +2120,9 @@
     var panierCote = h('div', { class: 'panier', 'aria-live': 'polite' });
     var panierBarre = h('details', { class: 'panier-mobile' });
     function lignesPanier() {
-      var l = [], ht = Number(p.prix_ticket_ht || 99), aConfirmer = 0, articles = 1;
+      var l = [], ht = gratuit(f) ? 0 : Number(p.prix_ticket_ht || 99), aConfirmer = 0, articles = 1;
       l.push(h('li', { class: 'panier-ligne' }, h('span', null, h('b', { text: 'Emplacement' }), h('small', { text: nb(e.espace === 'jardin' ? '3 × 2 m + préparation 1 × 3 m' : '3 × 2 m') })),
-        h('span', { class: 'panier-prix', text: prix(ht) + ' HT' })));
+        h('span', { class: 'panier-prix', text: gratuit(f) ? 'Offert' : prix(ht) + ' HT' })));
       cat.forEach(function (c) {
         var q = m.options[c.code] || 0;
         if (!q) return;
