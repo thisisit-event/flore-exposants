@@ -30,3 +30,4 @@ Leur bloc de tests est rangé à part (`tests/en-attente/`), pour la même raiso
 ## Appliquées (sorties de ce dossier)
 
 - `20261220230000_pack_digital_espace_avant_accord.sql` : appliquée en production le 20/12/2026 sur l'accord de Morgan.
+- `20261221090000_espace_comptable_reunion.sql` : appliquée en production le 21/12/2026 sur l'accord de Morgan (Espace comptable, version rendez-vous).
