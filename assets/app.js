@@ -1089,7 +1089,6 @@
 
   // Kit de communication : ce qui sert à annoncer sa venue, à télécharger directement (dossier, logo, code promo),
   // avec les règles du logo montrées en images. L'affiche personnalisée arrivera ici (modèle fourni par FLORE).
-  var SITE_FLORE = 'https://flore-festival.fr';
   function ligneKit(ico, titre, texte, actions, apercu) {
     return h('section', { class: 'kit-ligne' },
       apercu || icoSpan('kit-ico', ico, 26),
@@ -1178,23 +1177,23 @@
         gauche = m + s + 70;
       } catch (err) { /* logo indisponible : le texte prend la place */ }
     }
-    // QR code de la billetterie dans une case blanche, à droite, avec « Vos billets » dessous
+    // QR code personnel de l'exposant dans une case blanche, à droite, avec « Vos billets » dessous
     var qx = AFF_W - md - s, ql = 46, qmarge = 12, qt = s - 2 * qmarge - ql;
     x.fillStyle = '#FFFFFF'; rectArrondi(x, qx, yc - s / 2, s, s, R); x.fill();
-    window.FLORE_QR.dessiner(x, SITE_FLORE + '/billetterie/', qx + (s - qt) / 2, yc - s / 2 + qmarge, qt, AFF_BLEU, '#FFFFFF');
+    window.FLORE_QR.dessiner(x, lienQrExposant(e.code_promo), qx + (s - qt) / 2, yc - s / 2 + qmarge, qt, AFF_BLEU, '#FFFFFF');
     x.fillStyle = AFF_BLEU; x.font = '800 38px Telegraf, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
     x.fillText('Vos billets', qx + s / 2, yc + s / 2 - qmarge + 2); x.textAlign = 'left';
     // Texte au centre : où nous trouver, le nom, le code promo (tailles réduites si la bande est basse)
     var largeur = qx - 70 - gauche, code = String(e.code_promo || '').trim(), note = String(e.code_promo_note || '').trim();
-    var base = code ? 44 + 18 + 96 + 26 + 36 + 12 + 92 : 44 + 18 + 96 + 26 + 46, k = Math.min(1, (hb - 2 * pad) / base);
+    var base = 44 + 18 + 96 + 26 + 36 + 12 + 92, k = Math.min(1, (hb - 2 * pad) / base);
     var T = function (v) { return Math.round(v * k); }, y = yc - T(base) / 2;
     var ou = 'Retrouvez-nous à FLORE' + (e.numero_emplacement ? ', emplacement ' + e.numero_emplacement : '');
     x.textBaseline = 'top'; x.fillStyle = '#FFFFFF';
     ajusterTexte(x, ou, '400', T(44), largeur); x.fillText(ou, gauche, y); y += T(44 + 18);
     var nom = e.nom_affiche || 'Votre stand';
     ajusterTexte(x, nom, '800', T(96), largeur); x.fillText(nom, gauche, y); y += T(96 + 26);
-    if (code) {
-      x.fillStyle = AFF_LIME; x.font = '400 ' + T(36) + 'px Telegraf, sans-serif'; x.fillText('Code promo billetterie', gauche, y); y += T(36 + 12);
+    x.fillStyle = AFF_LIME; x.font = '400 ' + T(36) + 'px Telegraf, sans-serif'; x.fillText('Code promo billetterie', gauche, y); y += T(36 + 12);
+    {
       ajusterTexte(x, code, '800', T(60), largeur - 120);
       var cw = x.measureText(code).width + T(64), ch = T(92);
       x.fillStyle = AFF_LIME; rectArrondi(x, gauche, y, cw, ch, T(18)); x.fill();
@@ -1203,13 +1202,18 @@
         x.fillStyle = '#FFFFFF'; ajusterTexte(x, note, '400', T(40), largeur - cw - 30); x.fillText(note, gauche + cw + 30, y + ch / 2 + 2);
       }
       x.textBaseline = 'top';
-    } else {
-      x.font = '400 ' + T(46) + 'px Telegraf, sans-serif'; x.fillText('Billets sur flore-festival.fr', gauche, y);
     }
     return c;
   }
+  // QR code personnel : la billetterie Weezevent avec le marqueur o=expo-<code>, pour compter les billets venus de chaque
+  // affiche (provenance_ventes.py). Il existe dès que FLORE a créé le code dans Weezevent et coché « Créé » au Dashboard :
+  // la base ne montre le code à l'exposant qu'à ce moment-là. Sans code, pas d'affiche (jamais de QR générique).
+  function lienQrExposant(code) {
+    return 'https://widget.weezevent.com/ticket/E2235763/?code=15099&locale=fr-FR&o=expo-' + encodeURIComponent(String(code || '').trim().toLowerCase());
+  }
   function ligneAffiche() {
-    var ligne = ligneKit('M4 3h16v18H4zM8 7h8M8 11h8M8 15h5', 'Votre affiche personnalisée', 'Bientôt ici : l\'affiche FLORE avec votre logo et votre code promo, prête à imprimer pour votre boutique.', [h('span', { class: 'pastille pastille-neutre', text: 'Bientôt' })]);
+    var ligne = ligneKit('M4 3h16v18H4zM8 7h8M8 11h8M8 15h5', 'Votre affiche personnalisée', 'Bientôt ici : l\'affiche FLORE avec votre logo, votre code promo et votre QR code, prête à imprimer pour votre boutique. Rien à faire de votre côté.', [h('span', { class: 'pastille pastille-neutre', text: 'Bientôt' })]);
+    if (!String(etat.fiche.exposant.code_promo || '').trim()) return ligne;
     sourceAffiche().then(function (src) { if (!src) throw new Error('affiche absente'); return chargerImage(src); }).then(async function (fond) {
       var e = etat.fiche.exposant, logo = fichiersDe('logo')[0], lu = null;
       if (logo) { try { lu = await api.urlSignee(logo.chemin); } catch (err) { lu = null; } }
@@ -1222,7 +1226,7 @@
           w.document.write('<!DOCTYPE html><title>Affiche FLORE</title><style>@page{size:A4;margin:0}html,body{margin:0}img{display:block;width:210mm;height:297mm}</style><img src="' + url + '" onload="setTimeout(function(){print()},300)">');
           w.document.close();
         };
-        var nouv = ligneKit(null, 'Votre affiche personnalisée', 'L\'affiche FLORE avec votre logo, votre nom et votre code promo. Format A4, à imprimer pour votre boutique, votre vitrine ou vos proches.', [
+        var nouv = ligneKit(null, 'Votre affiche personnalisée', 'L\'affiche FLORE avec votre logo, votre nom, votre code promo et votre QR code vers la billetterie. Format A4, à imprimer pour votre boutique, votre vitrine ou vos proches.', [
           h('a', { class: 'bouton bouton-principal', href: url, download: nom, text: 'Télécharger (A4)' }),
           h('button', { type: 'button', class: 'bouton bouton-secondaire', text: 'Imprimer', onclick: imprimer })],
           h('a', { class: 'kit-apercu-affiche', href: url, target: '_blank', rel: 'noopener', title: 'Voir en grand' }, h('img', { src: url, alt: 'Votre affiche personnalisée' })));
