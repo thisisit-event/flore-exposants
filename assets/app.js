@@ -1102,114 +1102,120 @@
       h('div', { class: 'kit-regle-fond ' + cls }, contenu || h('img', { src: RACINE + 'assets/logo-flore-noir.png', alt: '' })),
       h('figcaption', null, icoSpan('kit-regle-marque', ok ? 'M5 12l5 5 9-10' : 'M6 6l12 12M18 6L6 18', 14), legende));
   }
-  // Affiche personnalisée : l'affiche FLORE (assets/affiche/affiche-flore.png, A4) + un bandeau en bas avec le logo de
-  // l'exposant, son nom, son emplacement, son code promo et le QR code de la billetterie. Tout se compose dans le navigateur.
-  var AFFICHE = RACINE + 'assets/affiche/affiche-flore.png', AFF_W = 2480, AFF_H = 3508, AFF_BANDEAU = 0.8675;
-  // Partenaires déjà annoncés sur le site, en petit, en ligne, dans le vide à droite au-dessus du bandeau (Schär est déjà en haut).
-  // Logos complets du CDN (accès croisé autorisé), jamais une marque de certification.
-  var CDN_LOGOS = 'https://enjoylife.b-cdn.net/Flore/web/logo-';
-  // Tailles et ordre selon les contrats : Gutsense Majeur = grand logo ; AFDIAG et Sans Gluten Pizza Officiels = logo standard ;
-  // Radio Scoop (convention média) = taille égale aux autres, toujours le plus à droite. Schär (Fondateur) reste seul en haut à droite.
-  var PARTENAIRES_AFFICHE = [{ n: 'gutsense', grand: true }, { n: 'afdiag' }, { n: 'sans-gluten-pizza' }, { n: 'radio-scoop' }];
+  // Affiche personnalisée (brief du 20/12/2026). Le fond est l'« Affiche officielle 2027 · A4 exposant » de la Médiathèque,
+  // tenue à jour dans le Dashboard (écran Affiche officielle) : partenaires déjà posés, bas libre sur un bleu uni.
+  // L'espace ne dessine que cette bande : logo de l'exposant, son nom, son emplacement, son code promo, le QR de la billetterie.
+  // Tant que ce fichier n'est pas dans la Médiathèque, la ligne reste « Bientôt ». Tout se compose dans le navigateur.
+  var AFF_W = 2480, AFF_H = 3508, AFF_BANDEAU = 0.85, AFF_BLEU = '#0F6395', AFF_LIME = '#DAEF52';
+  function estAfficheExposant(x) { return !!x && x.categorie === 'affiche' && /a4\s*exposant/i.test(x.titre || ''); }
+  var MEDIA_EXPO = null;
+  function listeMediaExposant() {
+    var M = window.FLORE_MEDIA;
+    if (!M) return Promise.resolve(null);
+    return MEDIA_EXPO || (MEDIA_EXPO = api.demo ? Promise.resolve(M.demo('exposant')) : M.charger('exposant', api.rpc));
+  }
+  // Adresse du fond : lien signé de 10 minutes sur le stockage privé de la Médiathèque (ou lien https si c'est un lien)
+  async function sourceAffiche() {
+    if (api.demo) return RACINE + 'assets/affiche/a4-exposant-essai.jpg'; // essai local, ignoré par git : en ligne, la démo reste « Bientôt »
+    var el = ((await listeMediaExposant()) || []).filter(function (x) { return x.statut === 'pret' && estAfficheExposant(x); })[0];
+    if (!el) return null;
+    if (el.url) return el.url;
+    if (!el.fichier) return null;
+    var c = typeof api.client === 'function' ? api.client() : api.client;
+    var r = await c.storage.from('mediatheque').createSignedUrl(el.fichier, 600);
+    return (r && r.data && r.data.signedUrl) || null;
+  }
   function ajusterTexte(x, texte, poids, taille, largeur) {
     do { x.font = poids + ' ' + taille + 'px Telegraf, sans-serif'; taille -= 2; } while (x.measureText(texte).width > largeur && taille > 30);
   }
-  // Style collage, comme l'affiche : traits à la main (rough.js, MIT), étiquettes de papier scotchées, aucun aplat d'interface.
-  // Tirage fixe par exposant (graine) : la même affiche à chaque génération.
-  var ROUGH = null;
-  function chargerRough() {
-    if (window.rough) return Promise.resolve(window.rough);
-    if (!ROUGH) ROUGH = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = RACINE + 'assets/vendor/rough-4.6.6.js'; sc.onload = function () { ok(window.rough); }; sc.onerror = ko; document.head.appendChild(sc); });
-    return ROUGH;
+  function rectArrondi(x, gx, gy, w, hh, r) {
+    x.beginPath(); x.moveTo(gx + r, gy);
+    x.arcTo(gx + w, gy, gx + w, gy + hh, r); x.arcTo(gx + w, gy + hh, gx, gy + hh, r);
+    x.arcTo(gx, gy + hh, gx, gy, r); x.arcTo(gx, gy, gx + w, gy, r); x.closePath();
   }
-  function graine(t) { var g = 7; String(t).split('').forEach(function (c) { g = (g * 31 + c.charCodeAt(0)) % 2147483647; }); return g || 1; }
-  // Papier blanc aux bords irréguliers, légèrement tourné, avec un morceau de scotch ; dessiner(x) peint le contenu au centre
-  function etiquette(x, rc, cx, cy, w, hh, angle, sd, dessiner) {
-    x.save(); x.translate(cx, cy); x.rotate(angle * Math.PI / 180);
-    x.save(); x.shadowColor = 'rgba(8,20,45,.28)'; x.shadowBlur = 22; x.shadowOffsetY = 8;
-    rc.polygon([[-w / 2, -hh / 2], [w / 2, -hh / 2 + 4], [w / 2 - 3, hh / 2], [-w / 2 + 2, hh / 2 - 3]], { fill: '#FFFFFF', fillStyle: 'solid', stroke: 'none', roughness: 1.4, seed: sd });
-    x.restore();
-    if (dessiner) dessiner(x, w, hh);
-    x.save(); x.rotate((angle > 0 ? -1 : 1) * 9 * Math.PI / 180); x.fillStyle = 'rgba(244,236,210,.82)';
-    x.fillRect(-w * 0.16, -hh / 2 - 26, w * 0.32, 52); x.restore();
-    x.restore();
+  function poserImage(x, img, cx, cy, w, hh) {
+    var r = Math.min(w / img.width, hh / img.height);
+    x.drawImage(img, cx - img.width * r / 2, cy - img.height * r / 2, img.width * r, img.height * r);
   }
-  function poser(x, img, w, hh, marge) {
-    var r = Math.min((w - marge) / img.width, (hh - marge) / img.height);
-    x.drawImage(img, -img.width * r / 2, -img.height * r / 2, img.width * r, img.height * r);
+  // Haut de la bande libre, mesuré sur le fichier : on remonte depuis le bas tant que les lignes restent du bleu du bas
+  // (le grain du papier est toléré). Mesure impossible ou bande hors de 8 à 25 % de la hauteur : AFF_BANDEAU.
+  function hautBande(x) {
+    var defaut = Math.round(AFF_H * AFF_BANDEAU);
+    try {
+      var y1 = Math.round(AFF_H * 0.72), d = x.getImageData(0, y1, AFF_W, AFF_H - y1).data, larg = AFF_W, pas = 12;
+      var ligne = function (y) { return (y - y1) * larg * 4; };
+      var ref = [0, 0, 0], n = 0, yb = AFF_H - 30;
+      for (var px = 40; px < AFF_W - 40; px += pas) { var k = ligne(yb) + px * 4; ref[0] += d[k]; ref[1] += d[k + 1]; ref[2] += d[k + 2]; n++; }
+      ref = ref.map(function (v) { return v / n; });
+      for (var y = yb; y > y1; y -= 2) {
+        var hors = 0, total = 0;
+        for (var qx = 40; qx < AFF_W - 40; qx += pas) {
+          var o = ligne(y) + qx * 4; total++;
+          if (Math.abs(d[o] - ref[0]) > 30 || Math.abs(d[o + 1] - ref[1]) > 30 || Math.abs(d[o + 2] - ref[2]) > 30) hors++;
+        }
+        if (hors > total * 0.03) {
+          var haut = y + 3;
+          return (haut > AFF_H * 0.92 || haut < AFF_H * 0.75) ? defaut : haut;
+        }
+      }
+      return defaut;
+    } catch (err) { return defaut; }
   }
   async function dessinerAffiche(fond, e, logoUrl) {
     await chargerPolicesKit();
-    var rough = await chargerRough();
     var c = document.createElement('canvas'); c.width = AFF_W; c.height = AFF_H;
-    var x = c.getContext('2d'), rc = rough.canvas(c), sd = graine(e.id || e.nom_affiche || 'flore');
+    var x = c.getContext('2d');
     x.drawImage(fond, 0, 0, AFF_W, AFF_H);
-    var y0 = Math.round(AFF_H * AFF_BANDEAU), m = 118, LIME = '#DDF050';
-    // Ligne de séparation tracée à la main, entre l'affiche du festival et la partie de l'exposant
-    rc.line(m - 30, y0 + 22, AFF_W - m + 30, y0 + 12, { stroke: LIME, strokeWidth: 9, roughness: 2.2, bowing: 2, seed: sd });
-    // Partenaires : une bande de papier scotchée au-dessus de la ligne, logos d'origine aux tailles des contrats
-    var logos = (await Promise.all(PARTENAIRES_AFFICHE.map(function (pa) { return chargerImage(CDN_LOGOS + pa.n + '-flore-festival.webp').then(function (img) { return { img: img, grand: pa.grand }; }, function () { return null; }); }))).filter(Boolean);
-    if (logos.length) {
-      var dim = function (l) { return l.grand ? { w: 300, h: 160 } : { w: 170, h: 128 }; }, ec = 30;
-      var lw = logos.reduce(function (a, l) { return a + dim(l).w; }, 0) + (logos.length - 1) * ec, bw = lw + 80, bh = 220;
-      var bx = AFF_W - m - bw / 2, by = y0 - 70 - bh / 2;
-      x.textBaseline = 'alphabetic'; x.fillStyle = '#FFFFFF'; x.font = '400 36px Telegraf, sans-serif';
-      x.fillText('Nos partenaires', bx - bw / 2 + 10, by - bh / 2 - 26);
-      etiquette(x, rc, bx, by, bw, bh, -1.5, sd + 1, function (x2) {
-        var tx = -lw / 2;
-        logos.forEach(function (l) {
-          var d = dim(l);
-          x2.save(); x2.translate(tx + d.w / 2, 4); poser(x2, l.img, d.w, d.h, 0); x2.restore();
-          tx += d.w + ec;
-        });
-      });
-    }
-    // Exposant : son logo sur une étiquette scotchée, son nom, son code dans un cadre tracé à la main, le QR de la billetterie
-    var cote = 330, yc = y0 + (AFF_H - y0) / 2 + 6, gauche = m;
+    var y0 = hautBande(x), hb = AFF_H - y0, m = 150, pad = Math.max(60, Math.round(hb * 0.13));
+    var s = Math.min(hb - 2 * pad, 380), yc = y0 + hb / 2, gauche = m, R = 28;
+    // Logo de l'exposant dans une case blanche arrondie, à gauche
     if (logoUrl) {
       try {
         var img = await chargerImage(logoUrl);
-        etiquette(x, rc, m + cote / 2, yc, cote, cote, -3, sd + 2, function (x2, w, hh) { poser(x2, img, w, hh, 56); });
-        gauche = m + cote + 80;
+        x.fillStyle = '#FFFFFF'; rectArrondi(x, m, yc - s / 2, s, s, R); x.fill();
+        poserImage(x, img, m + s / 2, yc, s * 0.8, s * 0.8);
+        gauche = m + s + 70;
       } catch (err) { /* logo indisponible : le texte prend la place */ }
     }
-    etiquette(x, rc, AFF_W - m - cote / 2, yc, cote, cote, 3, sd + 3, function (x2, w) {
-      var q = w - 56; window.FLORE_QR.dessiner(x2, SITE_FLORE + '/billetterie/', -q / 2, -q / 2, q, '#0E1E3D', '#FFFFFF');
-    });
-    var largeur = AFF_W - m - cote - 340 - gauche, y = yc - 160;
+    // QR code de la billetterie dans une case blanche, à droite, avec « Vos billets » dessous
+    var qx = AFF_W - m - s, ql = 46, qmarge = 12, qt = s - 2 * qmarge - ql;
+    x.fillStyle = '#FFFFFF'; rectArrondi(x, qx, yc - s / 2, s, s, R); x.fill();
+    window.FLORE_QR.dessiner(x, SITE_FLORE + '/billetterie/', qx + (s - qt) / 2, yc - s / 2 + qmarge, qt, AFF_BLEU, '#FFFFFF');
+    x.fillStyle = AFF_BLEU; x.font = '800 38px Telegraf, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+    x.fillText('Vos billets', qx + s / 2, yc + s / 2 - qmarge + 2); x.textAlign = 'left';
+    // Texte au centre : où nous trouver, le nom, le code promo (tailles réduites si la bande est basse)
+    var largeur = qx - 70 - gauche, code = String(e.code_promo || '').trim(), note = String(e.code_promo_note || '').trim();
+    var base = code ? 44 + 18 + 96 + 26 + 36 + 12 + 92 : 44 + 18 + 96 + 26 + 46, k = Math.min(1, (hb - 2 * pad) / base);
+    var T = function (v) { return Math.round(v * k); }, y = yc - T(base) / 2;
+    var ou = 'Retrouvez-nous à FLORE' + (e.numero_emplacement ? ', emplacement ' + e.numero_emplacement : '');
     x.textBaseline = 'top'; x.fillStyle = '#FFFFFF';
-    x.font = '400 44px Telegraf, sans-serif'; x.fillText('Retrouvez-nous à FLORE' + (e.numero_emplacement ? ' · emplacement ' + e.numero_emplacement : ''), gauche, y); y += 58;
-    ajusterTexte(x, e.nom_affiche || 'Votre stand', '800', 88, largeur); x.fillText(e.nom_affiche || 'Votre stand', gauche, y); y += 108;
-    var code = String(e.code_promo || '').trim(), note = String(e.code_promo_note || '').trim();
+    ajusterTexte(x, ou, '400', T(44), largeur); x.fillText(ou, gauche, y); y += T(44 + 18);
+    var nom = e.nom_affiche || 'Votre stand';
+    ajusterTexte(x, nom, '800', T(96), largeur); x.fillText(nom, gauche, y); y += T(96 + 26);
     if (code) {
-      x.fillStyle = LIME; x.font = '800 34px Telegraf, sans-serif';
-      if (x.letterSpacing !== undefined) x.letterSpacing = '3px';
-      x.fillText('CODE PROMO BILLETTERIE', gauche, y); y += 46;
-      if (x.letterSpacing !== undefined) x.letterSpacing = '0px';
-      x.font = '800 62px Telegraf, sans-serif';
-      var cw = x.measureText(code).width + 64, ch = 100;
-      rc.rectangle(gauche, y, cw, ch, { stroke: LIME, strokeWidth: 6, roughness: 1.8, bowing: 1.5, seed: sd + 4 });
-      x.fillStyle = LIME; x.textBaseline = 'middle'; x.fillText(code, gauche + 32, y + ch / 2 + 3);
-      if (note) { x.fillStyle = '#FFFFFF'; x.font = '400 40px Telegraf, sans-serif'; x.fillText(note, gauche + cw + 30, y + ch / 2 + 2); }
+      x.fillStyle = AFF_LIME; x.font = '400 ' + T(36) + 'px Telegraf, sans-serif'; x.fillText('Code promo billetterie', gauche, y); y += T(36 + 12);
+      ajusterTexte(x, code, '800', T(60), largeur - 120);
+      var cw = x.measureText(code).width + T(64), ch = T(92);
+      x.fillStyle = AFF_LIME; rectArrondi(x, gauche, y, cw, ch, T(18)); x.fill();
+      x.fillStyle = AFF_BLEU; x.textBaseline = 'middle'; x.fillText(code, gauche + T(32), y + ch / 2 + 3);
+      if (note && cw + 30 < largeur) {
+        x.fillStyle = '#FFFFFF'; ajusterTexte(x, note, '400', T(40), largeur - cw - 30); x.fillText(note, gauche + cw + 30, y + ch / 2 + 2);
+      }
       x.textBaseline = 'top';
-    } else { x.font = '400 44px Telegraf, sans-serif'; x.fillText('Billets sur flore-festival.fr', gauche, y + 10); }
-    // « Vos billets » et une flèche tracée à la main vers le QR code
-    var fx = AFF_W - m - cote - 34, fy = yc + 70;
-    x.fillStyle = '#FFFFFF'; x.font = '800 44px Telegraf, sans-serif'; x.textBaseline = 'alphabetic'; x.textAlign = 'center';
-    x.fillText('Vos billets', fx - 170, fy - 50); x.textAlign = 'left';
-    rc.curve([[fx - 250, fy - 20], [fx - 140, fy + 30], [fx - 6, fy - 6]], { stroke: LIME, strokeWidth: 6, roughness: 1.1, seed: sd + 5 });
-    rc.linearPath([[fx - 46, fy - 34], [fx - 4, fy - 6], [fx - 48, fy + 12]], { stroke: LIME, strokeWidth: 6, roughness: 0.9, seed: sd + 6 });
+    } else {
+      x.font = '400 ' + T(46) + 'px Telegraf, sans-serif'; x.fillText('Billets sur flore-festival.fr', gauche, y);
+    }
     return c;
   }
   function ligneAffiche() {
     var ligne = ligneKit('M4 3h16v18H4zM8 7h8M8 11h8M8 15h5', 'Votre affiche personnalisée', 'Bientôt ici : l\'affiche FLORE avec votre logo et votre code promo, prête à imprimer pour votre boutique.', [h('span', { class: 'pastille pastille-neutre', text: 'Bientôt' })]);
-    chargerImage(AFFICHE).then(async function (fond) {
+    sourceAffiche().then(function (src) { if (!src) throw new Error('affiche absente'); return chargerImage(src); }).then(async function (fond) {
       var e = etat.fiche.exposant, logo = fichiersDe('logo')[0], lu = null;
       if (logo) { try { lu = await api.urlSignee(logo.chemin); } catch (err) { lu = null; } }
       var cv = await dessinerAffiche(fond, e, lu);
       cv.toBlob(function (blob) {
         if (!blob) return;
-        var url = URL.createObjectURL(blob), nom = 'affiche-flore-' + (slugPublic(e.nom_affiche) || 'exposant') + '.png';
+        var url = URL.createObjectURL(blob), nom = 'affiche-flore-' + (slugPublic(e.nom_affiche) || 'exposant') + '.jpg';
         var imprimer = function () {
           var w = window.open('', '_blank'); if (!w) { toast('Autorisez les fenêtres pour imprimer.'); return; }
           w.document.write('<!DOCTYPE html><title>Affiche FLORE</title><style>@page{size:A4;margin:0}html,body{margin:0}img{display:block;width:210mm;height:297mm}</style><img src="' + url + '" onload="setTimeout(function(){print()},300)">');
@@ -1221,8 +1227,8 @@
           h('a', { class: 'kit-apercu-affiche', href: url, target: '_blank', rel: 'noopener', title: 'Voir en grand' }, h('img', { src: url, alt: 'Votre affiche personnalisée' })));
         nouv.classList.add('kit-ligne-affiche');
         if (ligne.parentNode) ligne.parentNode.replaceChild(nouv, ligne);
-      }, 'image/png');
-    }, function () { /* affiche pas encore livrée : « Bientôt » reste */ });
+      }, 'image/jpeg', 0.92);
+    }).catch(function () { /* fichier pas encore dans la Médiathèque : « Bientôt » reste */ });
     return ligne;
   }
   // Médiathèque FLORE (rangée dans le Dashboard) : remplace le dossier et les logos ci-dessous dès que la base répond.
@@ -1231,9 +1237,10 @@
     var zone = h('div', { class: 'pile kit-mediatheque' }, repli);
     var M = window.FLORE_MEDIA;
     if (!M) return zone;
-    var lire = api.demo ? Promise.resolve(M.demo('exposant')) : M.charger('exposant', api.rpc);
-    lire.then(function (L) {
-      if (!L || !L.some(function (x) { return x.statut === 'pret'; })) return;
+    listeMediaExposant().then(function (L) {
+      // Le fond de l'affiche personnalisée sert à la ligne « Votre affiche personnalisée », pas à la liste
+      L = (L || []).filter(function (x) { return !estAfficheExposant(x); });
+      if (!L.some(function (x) { return x.statut === 'pret'; })) return;
       zone.innerHTML = M.html(L, { vide: 'Les premiers fichiers arrivent ici très bientôt.' });
       M.brancher(zone, api.demo ? null : api.client);
     });
