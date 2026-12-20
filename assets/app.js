@@ -1137,26 +1137,26 @@
     var r = Math.min(w / img.width, hh / img.height);
     x.drawImage(img, cx - img.width * r / 2, cy - img.height * r / 2, img.width * r, img.height * r);
   }
-  // Haut de la bande libre, mesuré sur le fichier : on remonte depuis le bas tant que les lignes restent du bleu du bas
-  // (le grain du papier est toléré). Mesure impossible ou bande hors de 8 à 25 % de la hauteur : AFF_BANDEAU.
+  // Haut de la bande claire du bas, mesuré sur le fichier : couleur moyenne de chaque ligne (le grain s'annule), comparée
+  // à celle du bas ; la bande commence là où la moyenne change franchement (10 lignes de suite). Marge de sécurité de 12 px.
+  // Mesure impossible ou bande hors de 8 à 25 % de la hauteur : AFF_BANDEAU.
   function hautBande(x) {
     var defaut = Math.round(AFF_H * AFF_BANDEAU);
     try {
-      var y1 = Math.round(AFF_H * 0.72), d = x.getImageData(0, y1, AFF_W, AFF_H - y1).data, larg = AFF_W, pas = 12;
-      var ligne = function (y) { return (y - y1) * larg * 4; };
-      var ref = [0, 0, 0], n = 0, yb = AFF_H - 30;
-      for (var px = 40; px < AFF_W - 40; px += pas) { var k = ligne(yb) + px * 4; ref[0] += d[k]; ref[1] += d[k + 1]; ref[2] += d[k + 2]; n++; }
-      ref = ref.map(function (v) { return v / n; });
-      for (var y = yb; y > y1; y -= 2) {
-        var hors = 0, total = 0;
-        for (var qx = 40; qx < AFF_W - 40; qx += pas) {
-          var o = ligne(y) + qx * 4; total++;
-          if (Math.abs(d[o] - ref[0]) > 30 || Math.abs(d[o + 1] - ref[1]) > 30 || Math.abs(d[o + 2] - ref[2]) > 30) hors++;
-        }
-        if (hors > total * 0.03) {
-          var haut = y + 3;
-          return (haut > AFF_H * 0.92 || haut < AFF_H * 0.75) ? defaut : haut;
-        }
+      var y1 = Math.round(AFF_H * 0.72), hz = AFF_H - y1, d = x.getImageData(0, y1, AFF_W, hz).data, moy = [];
+      for (var r = 0; r < hz; r++) {
+        var s0 = 0, s1 = 0, s2 = 0, n = 0;
+        for (var px = 60; px < AFF_W - 60; px += 6) { var k = (r * AFF_W + px) * 4; s0 += d[k]; s1 += d[k + 1]; s2 += d[k + 2]; n++; }
+        moy.push([s0 / n, s1 / n, s2 / n]);
+      }
+      var ref = [0, 0, 0], nr = 0;
+      for (var b = hz - 120; b < hz - 40; b++) { ref[0] += moy[b][0]; ref[1] += moy[b][1]; ref[2] += moy[b][2]; nr++; }
+      ref = ref.map(function (v) { return v / nr; });
+      var ecart = function (m) { return Math.max(Math.abs(m[0] - ref[0]), Math.abs(m[1] - ref[1]), Math.abs(m[2] - ref[2])); };
+      var suite = 0;
+      for (var y = hz - 41; y >= 0; y--) {
+        if (ecart(moy[y]) > 14) { if (++suite >= 10) { var haut = y1 + y + suite + 12; return (haut > AFF_H * 0.92 || haut < AFF_H * 0.75) ? defaut : haut; } }
+        else suite = 0;
       }
       return defaut;
     } catch (err) { return defaut; }
