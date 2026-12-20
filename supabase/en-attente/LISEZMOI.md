@@ -19,9 +19,6 @@ Leur bloc de tests est rangé à part (`tests/en-attente/`), pour la même raiso
 
 ## En attente
 
-- `20261220230000_pack_digital_espace_avant_accord.sql` : l'espace d'une marque Pack Digital peut s'ouvrir avant l'accord
-  (fiche piste, facturation et fiche de la marque) ; accepter et lien de paiement restent des décisions distinctes.
-  Bloc : `tests/en-attente/20261220230000_pack_digital_espace_avant_accord.mjs`.
 - `20261221120000_ainterexpo_plan_questions.sql` : espace Ainterexpo. (1) `ainterexpo_plan_cad()` : le compte du site lit le
   plan de masse dessiné depuis le plan maître (copie publiée par l'écran admin dans `outils_docs` implantcad / ainterexpo / plan),
   champs de dessin d'une liste fermée, jamais prix, partenaire ni libellé de stand ; sans elle, Lény voit l'ancienne image du
@@ -29,3 +26,7 @@ Leur bloc de tests est rangé à part (`tests/en-attente/`), pour la même raiso
   réponse : colonne `questions_site.piece_path`, dossier `questions/<num>/`, fonction `ainterexpo_question_piece` ; le site ne
   supprime plus que dans `articles/` et `questions/`. Deux assertions existantes (base.mjs, bloc 20261213010000) s'adaptent
   seules selon que la migration est appliquée. Bloc : `tests/en-attente/20261221120000_ainterexpo_plan_questions.mjs`.
+
+## Appliquées (sorties de ce dossier)
+
+- `20261220230000_pack_digital_espace_avant_accord.sql` : appliquée en production le 20/12/2026 sur l'accord de Morgan.
