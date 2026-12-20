@@ -83,6 +83,7 @@
   if (/[?&]bureau\b/.test(Q)) { X.moi.type = 'bureau'; X.moi.prenom = 'Laure'; X.moi.fonction = 'Trésorière'; X.equipe = null; X.postes = []; X.moi.missions = []; }
   if (/[?&]sansequipe\b/.test(Q)) { X.equipe = null; X.postes = []; }
   if (/[?&]sansinfos\b/.test(Q)) X.infos = {};
+  if (/[?&]candidat\b/.test(Q)) { X.moi.statut = 'candidat'; X.equipe = null; X.postes = []; }   // ?demo&candidat : demande pas encore acceptée
   if (/[?&]complet\b/.test(Q)) {
     X.fiche = Object.assign(X.fiche, { urgence_nom: 'Paul Exemple', urgence_tel: '06 11 22 33 44', image_nom: true, image_photo: true, image_metier: false, image_instagram: false, image_signee_le: '2026-12-13T09:00:00Z' });
     X.convention = { version: 1, signee_version: 1, signee_le: '2026-12-13T09:05:00Z', nom: 'Camille Exemple', parent: null };
@@ -110,6 +111,8 @@
     if (f.getMonth() < n.getMonth() || (f.getMonth() === n.getMonth() && f.getDate() < n.getDate())) a--; return a; }
   function type() { return ROLES[D.moi.type] ? D.moi.type : 'benevole'; }
   function benevole() { return type() === 'benevole'; }
+  // Candidat : accès ouvert, pas encore accepté dans l'équipe (20/12) : sa fiche et ses échanges, rien d'autre
+  function candidat() { return D.moi.statut !== 'accepte'; }
   function mineur() { var a = age(D.fiche.date_naissance); return a != null && a < 18; }
   function convOk() { return D.convention.signee_version === D.convention.version; }
   function avecConvention() { return type() !== 'pro'; }
@@ -118,7 +121,7 @@
   function envies() { return D.moi.missions || []; }
   function dispoFestival() { return D.dispos.some(function (d) { return d.jour >= '2027-04-16'; }); }
   function infos() { return D.infos || {}; }
-  function role() { return ROLES[type()] + (D.moi.fonction ? ' · ' + D.moi.fonction : ''); }
+  function role() { return candidat() ? 'Demande en cours' : ROLES[type()] + (D.moi.fonction ? ' · ' + D.moi.fonction : ''); }
   function aFaire() {
     var F = D.fiche, M = D.moi, L = [
       ['photo', 'Ta photo', 'Pour que l\'équipe te reconnaisse le jour J', !!(F.photo || photoUrl), 'fiche'],
@@ -135,6 +138,13 @@
   // ------------------------------------------------------------------ Écran
   function onglets() {
     var t = type(), L = [['accueil', 'Mon festival']];
+    if (candidat()) {
+      L.push(['fiche', 'Ma fiche']);
+      if (t === 'benevole' || t === 'comite') L.push(['envies', 'Mes envies']);
+      if (avecMoments()) L.push(['dispos', 'Mes moments']);
+      L.push(['infos', 'Infos pratiques'], ['papiers', 'Mes papiers'], ['echanges', 'Échanges']);
+      return L;
+    }
     if (t === 'comite' || t === 'bureau') L.push(['role', 'Mon rôle']);
     L.push(['fiche', 'Ma fiche']);
     if (t === 'benevole' || t === 'comite') L.push(['envies', 'Mes envies']);
@@ -164,7 +174,7 @@
     chargerPhoto();
     var nonLus = (D.messages || []).length && D.messages[D.messages.length - 1].auteur === 'flore' ? 1 : 0;
     document.title = M.prenom + ' · Espace équipe FLORE';
-    var accroche = faits === L.length ? { benevole: 'Ta fiche est complète. Ici, ton équipe, tes missions et tout ce qu\'il faut pour le jour J.', comite: 'Ta fiche est complète. Ici, ton rôle au comité et tout ce qu\'il faut pour le jour J.', bureau: 'Ta fiche est complète. Ici, ton rôle au bureau et tout ce qu\'il faut pour le jour J.', pro: 'Ta fiche est complète. Ici, tes missions et les infos du jour J.' }[type()]
+    var accroche = candidat() ? 'Ta demande est bien reçue. FLORE te répond très vite : en attendant, complète ta fiche.' : faits === L.length ? { benevole: 'Ta fiche est complète. Ici, ton équipe, tes missions et tout ce qu\'il faut pour le jour J.', comite: 'Ta fiche est complète. Ici, ton rôle au comité et tout ce qu\'il faut pour le jour J.', bureau: 'Ta fiche est complète. Ici, ton rôle au bureau et tout ce qu\'il faut pour le jour J.', pro: 'Ta fiche est complète. Ici, tes missions et les infos du jour J.' }[type()]
       : { benevole: 'Bienvenue dans l\'équipe ! Dis-nous ce que tu aimes faire et quand tu es là : on s\'occupe du reste.', comite: 'Bienvenue au comité ! Complète ta fiche en quelques minutes.', bureau: 'Bienvenue ! Complète ta fiche en quelques minutes.', pro: 'Bienvenue ! Complète ta fiche en quelques minutes.' }[type()];
     var h = '<section class="vip-hero"><div class="vip-hero-in">' + avatar() +
       '<div class="vip-hero-t"><span class="vip-badge">' + esc(role()) + '</span><h1>' + esc(M.prenom) + '</h1><p>' + esc(accroche) + '</p></div>' +
@@ -198,9 +208,14 @@
         return '<button type="button" class="vip-ligne mb-tache' + (x[3] ? ' fait' : '') + '" data-vue="' + x[4] + '"><span class="vip-ico' + (x[3] ? ' vip-ico-soleil' : ' mb-ico-vide') + '">' + (x[3] ? '✓' : '') + '</span><div><b>' + esc(x[1]) + '</b><small>' + esc(x[2]) + '</small></div>' + (x[3] ? '' : '<span class="mb-go">Faire</span>') + '</button>';
       }).join('') + '</div></section>';
     var billet = P.length ? '<section class="vip-billet"><div><span class="vip-sur" style="color:var(--encre)">Ta première mission · ' + esc(JOURS[P[0].jour] || P[0].jour) + '</span><h3>' + esc(P[0].nom) + '</h3><p>' + esc(hh(P[0].debut)) + ' à ' + esc(hh(P[0].fin)) + (P[0].lieu ? ' · ' + esc(P[0].lieu) : '') + '</p></div><div class="vip-billet-n"><b style="font-size:24px">' + esc(P[0].debut.replace(':', 'h')) + '</b><span>début</span></div></section>' : '';
+    if (candidat()) return '<div class="vip-deux"><div class="vip-pile">' + carteDemande() + liste + '</div><div class="vip-pile">' + frise() + carteEssentiel() + '</div></div>';
     var gauche = (type() === 'comite' || type() === 'bureau' ? carteRole(true) : '') + liste + billet + (benevole() ? carteContreparties() : '');
     var droite = (benevole() || D.equipe ? carteEquipe(true) : '') + frise() + carteEssentiel();
     return '<div class="vip-deux"><div class="vip-pile">' + gauche + '</div><div class="vip-pile">' + droite + '</div></div>';
+  }
+  function carteDemande() {
+    return '<section class="vip-carte vip-carte-soleil"><span class="vip-sur">Ta demande</span><h2>En cours</h2>' +
+      '<p class="vip-intro" style="margin:8px 0 0">L\'équipe FLORE revient vers toi très vite, ici dans Échanges. En attendant, complète ta fiche : elle nous aide à te proposer la bonne mission.</p></section>';
   }
   function carteEssentiel() {
     return '<section class="vip-carte mb-essentiel"><span class="vip-sur">L\'essentiel</span><h2>Samedi 17 avril 2027</h2>' +
@@ -215,7 +230,7 @@
   }
   function frise() {
     var P = D.postes || [], t = type(), fiche = aFaire().every(function (x) { return x[3]; });
-    var etapes = [{ date: (D.moi.statut_le || D.moi.depuis || '').slice(0, 10), titre: t === 'benevole' ? 'Bienvenue dans l\'équipe' : 'Bienvenue dans ton espace', etat: 'fait' },
+    var etapes = [{ date: (D.moi.statut_le || D.moi.depuis || '').slice(0, 10), titre: candidat() ? 'Demande reçue' : t === 'benevole' ? 'Bienvenue dans l\'équipe' : 'Bienvenue dans ton espace', etat: 'fait' },
                   { date: '2027-01-31', titre: 'Fiche complète', sous: t === 'benevole' ? 'Photo, envies, moments et papiers' : 'Photo, papiers et moments', etat: fiche ? 'fait' : 'cours' }];
     if (t === 'comite') etapes.push({ date: '2027-03-31', titre: 'Fiches exposants figées', sous: 'Dernière relecture des dossiers dans le Dashboard', etat: 'avenir' });
     else etapes.push({ date: '2027-03-15', titre: 'Équipes et missions', sous: P.length ? P.length + ' mission' + (P.length > 1 ? 's' : '') + ' déjà prévue' + (P.length > 1 ? 's' : '') : 'Ton équipe et tes missions arrivent ici', etat: P.length ? 'fait' : 'avenir' });

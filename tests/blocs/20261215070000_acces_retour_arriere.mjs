@@ -71,10 +71,12 @@ export default async function ({ q, comme, erreur, vrai }) {
     // ---------------------------------------------------------------- 1. Équipe : retirer puis remettre
     const re = (await comme('ra-eq@test.fr', () => q(`select public.espace_acces_donner('equipe', 'tom@ra.test', 'Tom', 'Essai', null, null, 'bureau') r`)))[0].r;
     await comme('ra-eq@test.fr', () => q(`select public.espace_acces_retirer($1)`, [re.demande]));
-    vrai((await q(`select statut from public.personnes where id = $1`, [re.cible]))[0].statut === 'retire' && !(await hook('tom@ra.test')), 'équipe : personne retirée, plus de création de compte');
+    // Depuis le 20/12, ouvrir l'accès ne vaut pas acceptation : Tom est candidat, le retrait coupe l'accès sans toucher à sa candidature
+    vrai((await q(`select statut from public.personnes where id = $1`, [re.cible]))[0].statut === 'candidat' && !(await hook('tom@ra.test'))
+      && (await q(`select statut from public.demandes_acces where id = $1`, [re.demande]))[0].statut === 'retiree', 'équipe : accès retiré, plus de création de compte, candidature intacte');
     await comme('ra-eq@test.fr', () => q(`select public.espace_acces_reexaminer($1)`, [re.demande]));
     vrai((await erreur('ra-eq@test.fr', () => q(`select public.espace_acces_valider($1)`, [re.demande]))) === null
-      && (await q(`select statut from public.personnes where id = $1`, [re.cible]))[0].statut === 'accepte' && (await hook('tom@ra.test')), 'équipe : demande réexaminée puis validée, la personne revient');
+      && (await q(`select statut from public.personnes where id = $1`, [re.cible]))[0].statut === 'candidat' && (await hook('tom@ra.test')), 'équipe : demande réexaminée puis validée, l\'accès revient (toujours candidat)');
     await comme('ra-eq@test.fr', () => q(`select public.benevole_decider($1, 'retire')`, [re.cible]));
     await comme('ra-eq@test.fr', () => q(`select public.benevole_decider($1, 'accepte')`, [re.cible]));
     vrai((await q(`select statut from public.personnes where id = $1`, [re.cible]))[0].statut === 'accepte' && (await hook('tom@ra.test')), 'équipe : « Remettre dans l\'équipe », code de nouveau possible');

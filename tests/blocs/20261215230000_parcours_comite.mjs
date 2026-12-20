@@ -265,8 +265,12 @@ export default async function ({ db, q, comme, erreur, vrai }) {
     }
     await comme(EQ, () => q(`select public.espace_acces_reexaminer($1)`, [dC.id]));
     await comme(EQ, () => q(`select public.espace_acces_valider($1, null, 'comite')`, [dC.id]));
+    // Depuis le 20/12, revalider l'accès ne vaut pas acceptation : comité de nouveau « en attente », sans espace, puis accepté dans l'Organigramme
+    vrai((await q(`select statut, type from public.personnes where id = $1`, [vC.cible]))[0].statut === 'en_attente'
+      && (await comme(CLAIRE, () => q(`select public.benevole_espace_lire() r`)))[0].r === null, 'accès revalidé : même fiche, en attente, pas encore d\'espace');
+    await comme(EQ, () => q(`select public.benevole_decider($1, 'accepte')`, [vC.cible]));
     vrai((await q(`select statut, type from public.personnes where id = $1`, [vC.cible]))[0].statut === 'accepte'
-      && (await comme(CLAIRE, () => q(`select public.benevole_espace_lire() r`)))[0].r.moi.id === vC.cible, 'remise dans l\'équipe : même fiche, espace équipe rouvert');
+      && (await comme(CLAIRE, () => q(`select public.benevole_espace_lire() r`)))[0].r.moi.id === vC.cible, 'remise dans l\'équipe (Organigramme) : même fiche, espace équipe rouvert');
     vrai((await q(`select actif from public.membres where email = $1`, [CLAIRE]))[0].actif === false && (await nb(CLAIRE, 'public.exposants')) === 0,
       'la remise dans l\'équipe ne réactive pas le Dashboard');
     await comme(ADMIN, () => q(`update public.membres set actif = true where email = $1`, [CLAIRE]));
