@@ -1166,7 +1166,8 @@
     var c = document.createElement('canvas'); c.width = AFF_W; c.height = AFF_H;
     var x = c.getContext('2d');
     x.drawImage(fond, 0, 0, AFF_W, AFF_H);
-    var y0 = hautBande(x), hb = AFF_H - y0, m = 150, pad = Math.max(60, Math.round(hb * 0.13));
+    // Marges calées sur l'affiche : à gauche, le cadre de flore-festival.fr (7 %) ; à droite, les pastilles partenaires (8,2 %)
+    var y0 = hautBande(x), hb = AFF_H - y0, m = Math.round(AFF_W * 0.07), md = Math.round(AFF_W * 0.082), pad = Math.max(60, Math.round(hb * 0.13));
     var s = Math.min(hb - 2 * pad, 380), yc = y0 + hb / 2, gauche = m, R = 28;
     // Logo de l'exposant dans une case blanche arrondie, à gauche
     if (logoUrl) {
@@ -1178,7 +1179,7 @@
       } catch (err) { /* logo indisponible : le texte prend la place */ }
     }
     // QR code de la billetterie dans une case blanche, à droite, avec « Vos billets » dessous
-    var qx = AFF_W - m - s, ql = 46, qmarge = 12, qt = s - 2 * qmarge - ql;
+    var qx = AFF_W - md - s, ql = 46, qmarge = 12, qt = s - 2 * qmarge - ql;
     x.fillStyle = '#FFFFFF'; rectArrondi(x, qx, yc - s / 2, s, s, R); x.fill();
     window.FLORE_QR.dessiner(x, SITE_FLORE + '/billetterie/', qx + (s - qt) / 2, yc - s / 2 + qmarge, qt, AFF_BLEU, '#FFFFFF');
     x.fillStyle = AFF_BLEU; x.font = '800 38px Telegraf, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
