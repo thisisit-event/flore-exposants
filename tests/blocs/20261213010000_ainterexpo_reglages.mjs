@@ -92,7 +92,10 @@ export default async function ({ db, q, comme, erreur, vrai, A }) {
   vrai(p1 && p1.libelle === null && p1.enseigne === null && p1.type === 'partenaire' && p1.attribue === true, 'stand partenaire : ni libellé ni enseigne');
   vrai(!JSON.stringify(plan).includes('SECRET'), 'le nom d\'un partenaire n\'apparaît nulle part dans la réponse');
   const nomA = (await q(`select nom_affiche from public.exposants where id = $1`, [A.id]))[0].nom_affiche;
-  vrai(e1 && e1.libelle === '3 × 2' && e1.enseigne === nomA, 'stand exposant : libellé et enseigne gardés');
+  // Depuis 20261221120000 (en attente) : l'enseigne d'un exposant ne sort plus pour le site
+  const enseigneCachee = (await q(`select count(*)::int n from pg_proc where proname = 'ainterexpo_plan_cad'`))[0].n > 0;
+  vrai(e1 && e1.libelle === '3 × 2' && e1.enseigne === (enseigneCachee ? null : nomA),
+       enseigneCachee ? 'stand exposant : libellé gardé, enseigne cachée au site' : 'stand exposant : libellé et enseigne gardés');
   vrai((await comme('equipe@test.fr', () => q(`select * from public.ainterexpo_plan()`))).length === 0, 'plan toujours vide sans la rubrique');
 
   // 5. Le site ne lit toujours aucun prix exposant ni aucune autre table nouvelle

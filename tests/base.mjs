@@ -2157,7 +2157,10 @@ console.log('\nEspace Ainterexpo : boutique, questions, plan d\'exploitation (20
   const plan = await comme('site@test.fr', () => q(`select * from public.ainterexpo_plan()`));
   const a90 = plan.find(p => p.num === 'A90');
   const nomA = (await q(`select nom_affiche from public.exposants where id = $1`, [A.id]))[0].nom_affiche;
-  vrai(a90 && a90.enseigne === nomA && a90.attribue === true, 'plan : un emplacement attribué montre le nom d\'enseigne');
+  // Depuis 20261221120000 (en attente) : l'enseigne ne sort plus que pour l'admin complet, le site ne voit aucun exposant
+  const enseigneCachee = (await q(`select count(*)::int n from pg_proc where proname = 'ainterexpo_plan_cad'`))[0].n > 0;
+  vrai(a90 && a90.attribue === true && (enseigneCachee ? a90.enseigne === null : a90.enseigne === nomA),
+       enseigneCachee ? 'plan : un emplacement attribué, sans le nom de l\'exposant pour le site' : 'plan : un emplacement attribué montre le nom d\'enseigne');
   vrai(a90 && !['email', 'emails_acces', 'telephone', 'responsable', 'note', 'exposant_id', 'prix_ht'].some(k => k in a90), 'plan : ni contact, ni note, ni identifiant exposant, ni montant');
   vrai((await comme('equipe@test.fr', () => q(`select * from public.ainterexpo_plan()`))).length === 0, 'plan d\'exploitation vide pour qui n\'a pas la rubrique');
 
