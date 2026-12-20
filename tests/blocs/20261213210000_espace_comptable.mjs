@@ -11,7 +11,9 @@ export default async function ({ q, comme, erreur, vrai }) {
   vrai((await comme('cpt@test.fr', () => q(`select num from public.questions_compta`))).length === 2, 'la comptable lit les questions');
   vrai((await comme('sans@test.fr', () => q(`select num from public.questions_compta`))).length === 0, 'un membre sans la rubrique ne lit rien');
   vrai((await comme('a@test.fr', () => q(`select num from public.questions_compta`))).length === 0, 'un exposant ne lit rien');
-  const pa = (await q(`select has_table_privilege('anon', 'public.questions_compta', 'select') s, has_function_privilege('anon', 'public.compta_repondre(integer, text, text)', 'execute') f`))[0];
+  // compta_repondre a pris un 4e paramètre (p_mode) avec 20261221090000 : on vérifie la signature présente
+  const sig = (await q(`select coalesce(to_regprocedure('public.compta_repondre(integer, text, text, text)'), to_regprocedure('public.compta_repondre(integer, text, text)'))::text s`))[0].s;
+  const pa = (await q(`select has_table_privilege('anon', 'public.questions_compta', 'select') s, has_function_privilege('anon', $1, 'execute') f`, [sig]))[0];
   vrai(!pa.s && !pa.f && (await erreur(null, () => q(`select num from public.questions_compta`))) !== null, 'anonyme : aucun droit (table et fonction)');
   vrai((await comme('cpt@test.fr', () => q(`select count(*)::int n from public.exposants`)))[0].n === 0, 'la comptable ne voit aucun exposant');
 
