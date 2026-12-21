@@ -33,6 +33,16 @@ Leur bloc de tests est rangé à part (`tests/en-attente/`), pour la même raiso
   « offert » à « a_faire » et retire les accréditations. (3) Mise à jour immédiate de la source « exposants ». Aucune place
   offerte en production au 21/12 : rien ne change à l'application tant qu'il n'y en a pas. Bloc :
   `tests/en-attente/20261221130000_accreditations_exposants_offerts.mjs`.
+- `20261221140000_espace_comptable_dossiers.sql` : Espace comptable, dossier « Formulaire M0 à valider » (demande de Morgan
+  du 21/12 : formulaire modifiable, contacts et historique sur l'espace de Clara). (1) Table `compta_dossiers` : formulaire
+  par cadres, valeurs, contacts, échanges, journal, PDF à jour ; lecture par la comptable et l'admin complet, écriture
+  directe par l'admin complet seulement. (2) `compta_dossier_enregistrer(code, valeurs)` : seuls les champs du formulaire,
+  types et longueurs vérifiés, PDF marqué « à régénérer », validation retirée si un champ change, auteur et nom notés.
+  (3) `compta_dossier_valider(code, pour)` : date et auteur ; l'admin complet peut noter « validé par Clara en
+  rendez-vous ». (4) Bucket privé `comptable` (PDF, PNG, JPEG, 20 Mo), lecture comptable et admin, dépôt par l'admin dans
+  `dossiers/`. Après application : `python3 -I iCloud/FLORE/outils/compta_dossier_m0.py --initialiser` (remplit le dossier
+  et régénère le PDF) ; la tâche du Mac `fr.flore.compta-dossiers` refait ensuite le PDF toutes les 2 minutes après une
+  modification. Bloc : `tests/en-attente/20261221140000_espace_comptable_dossiers.mjs` (41 vérifications, 3058 OK avec).
 
 ## Appliquées (sorties de ce dossier)
 
