@@ -3791,11 +3791,14 @@
         h('input', { type: 'checkbox', id: 'rester', checked: etat.rester, onchange: function (ev) { etat.rester = ev.target.checked; } }),
         h('span', null, 'Rester connecté 30 jours sur cet appareil', h('span', { class: 'discret', style: 'display:block', text: 'À décocher sur un ordinateur partagé.' }))),
       bouton, msg);
+    // Adresse sans doute mal tapée (gmail.fr, hotmial.com…) : « Vouliez-vous dire … ? » sous le champ (assets/demande-acces.js)
+    var sugg = window.FLORE_ADRESSE ? window.FLORE_ADRESSE.brancher(email) : null;
     form.addEventListener('submit', async function (ev) {
       ev.preventDefault();
       var v = email.value.trim().toLowerCase();
       remplacer(msg);
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { remplacer(msg, h('div', { class: 'message message-alerte', role: 'alert', text: 'Saisissez une adresse e-mail valide.' })); return; }
+      if (sugg && sugg.retenir()) { remplacer(msg, h('div', { class: 'message message-alerte', role: 'alert', text: 'Vérifiez votre adresse e-mail : corrigez-la avec la suggestion, ou envoyez de nouveau pour la garder.' })); return; }
       bouton.disabled = true; bouton.textContent = 'Envoi du code…';
       try {
         await api.envoyerCode(v);
@@ -3804,6 +3807,7 @@
         bouton.disabled = false; bouton.textContent = 'Recevoir mon code';
         var texte = /rate|too many|security purposes/i.test(e.message || '') || e.status === 429
           ? 'Trop de demandes de code. Patientez une minute, puis réessayez.'
+          : /error sending .*e-?mail|recipient address rejected|does not accept mail/i.test(e.message || '') ? 'Le mail n\'a pas pu être livré à cette adresse. Vérifiez-la (faute de frappe, par exemple gmail.fr au lieu de gmail.com).'
           : /fetch|network|load failed/i.test(e.message || '') ? 'Connexion impossible. Vérifiez votre réseau et réessayez.'
           : 'Cette adresse n\'est pas reconnue. Écrivez-nous à ' + C.contact + '.';
         if (/pas reconnue/.test(texte) && window.FLORE_DEMANDE) texte = 'Cette adresse n\'a pas encore d\'accès. Demandez-le ci-dessous : FLORE valide et vous envoie votre code.';

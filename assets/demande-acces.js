@@ -2,6 +2,7 @@
 // L'adresse n'a pas encore d'accès : la personne laisse son nom, FLORE valide dans le Dashboard et le code part de là.
 // La base n'accepte la demande que si Morgan a ouvert la fenêtre (parametres.demandes_acces_ouvertes) ;
 // sinon la personne voit l'adresse de contact. ?demo : rien n'est envoyé.
+// Adresse sans doute mal tapée (gmail.fr, hotmial.com…) : FLORE_ADRESSE propose la bonne avant l'envoi (21/12/2026), aussi sur les pages de connexion.
 (function () {
   'use strict';
   var C = window.FLORE_CONFIG, DEMO = /[?&]demo\b/.test(location.search), client = null;
@@ -23,6 +24,72 @@
   var ROLES = ['Bénévole', 'Membre du comité', 'Membre du bureau'];
   var CATEGORIES = [['alimentaire_sg', 'Aliments sans gluten sous votre marque'], ['alimentaire', 'Autres produits alimentaires'], ['boisson', 'Boissons'],
     ['sante', 'Santé, bien-être'], ['cosmetique', 'Cosmétique, hygiène'], ['service', 'Service, application, média'], ['autre', 'Autre']];
+
+  var FLORE_ADRESSE = (function () {
+    var FAUX = {}, FOURNIS = ['gmail.com', 'hotmail.com', 'hotmail.fr', 'outlook.com', 'outlook.fr', 'live.com', 'live.fr', 'yahoo.com', 'yahoo.fr',
+      'icloud.com', 'orange.fr', 'wanadoo.fr', 'laposte.net', 'free.fr', 'sfr.fr', 'msn.com', 'aol.com'];
+    function ajouter(bon, liste) { liste.split(' ').forEach(function (d) { if (d && d !== bon && FOURNIS.indexOf(d) < 0) FAUX[d] = bon; }); }
+    ajouter('gmail.com', 'gmial.com gmal.com gmaill.com gamil.com gmai.com gmil.com gnail.com gmali.com gmaio.com gmsil.com gmaul.com gmail.fr gmail.net gmail.co gmail.c gmail.co.fr gmial.fr gmai.fr gamil.fr');
+    ajouter('hotmail.com', 'hotmial.com hotmal.com hotmai.com hotmil.com hotmaill.com hotamil.com homail.com hotnail.com hormail.com htmail.com hotmsil.com');
+    ajouter('hotmail.fr', 'hotmial.fr hotmal.fr hotmai.fr hotmil.fr hotmaill.fr hotamil.fr homail.fr hotnail.fr hormail.fr htmail.fr hotmsil.fr');
+    ajouter('outlook.com', 'outlok.com outloo.com outllok.com outook.com oulook.com otlook.com outlookk.com outlool.com');
+    ajouter('outlook.fr', 'outlok.fr outloo.fr outllok.fr outook.fr oulook.fr otlook.fr outlool.fr');
+    ajouter('yahoo.com', 'yaho.com yahooo.com yhoo.com yhaoo.com yahou.com');
+    ajouter('yahoo.fr', 'yaho.fr yahooo.fr yhoo.fr yhaoo.fr yahou.fr');
+    ajouter('icloud.com', 'icloud.fr icloud.net iclou.com icoud.com iclod.com icluod.com icould.com iclould.com icloude.com');
+    ajouter('orange.fr', 'orage.fr ornage.fr oragne.fr ornge.fr');
+    ajouter('wanadoo.fr', 'wanado.fr wanadou.fr wannadoo.fr wanaddo.fr');
+    ajouter('laposte.net', 'lapost.net lapsote.net lapostte.net');
+    // Fin d'adresse mal tapée chez un fournisseur connu : gmail.con, orange.frr, laposte.ne…
+    var FIN = { com: 'con cmo ocm vom xom cpm coom comm clm cim col cm om', fr: 'frr fe ft rf fd', net: 'ne nte met bet nett' };
+    FOURNIS.forEach(function (d) { var i = d.lastIndexOf('.'), base = d.slice(0, i); FIN[d.slice(i + 1)].split(' ').forEach(function (x) { if (!FAUX[base + '.' + x]) FAUX[base + '.' + x] = d; }); });
+    function suggestion(email) {
+      var e = String(email || '').trim().toLowerCase().replace(/\.+$/, ''), i = e.lastIndexOf('@');
+      if (i < 1) return null;
+      var dom = e.slice(i + 1), bon = FAUX[dom];
+      if (!bon && /,/.test(dom)) { var v = dom.replace(/,/g, '.'); bon = FAUX[v] || (FOURNIS.indexOf(v) >= 0 ? v : null); }
+      return bon ? { tape: dom, domaine: bon, email: e.slice(0, i + 1) + bon } : null;
+    }
+    // Champ d'adresse : « Vouliez-vous dire …@gmail.com ? » sous le champ, qui corrige d'un clic.
+    // Montré en quittant le champ (pas pendant la frappe : « gmail.co » est un passage normal vers « gmail.com ») ou à l'envoi.
+    // retenir() : vrai au premier envoi d'une adresse suspecte (la suggestion s'affiche) ; renvoyer la même adresse passe.
+    function brancher(champ, o) {
+      o = o || {};
+      if (!champ) return { retenir: function () { return false; } };
+      var apres = o.apres || champ.closest('label') || champ, z = document.createElement('div'), garde = null;
+      z.className = 'da-sugg'; z.hidden = true; z.setAttribute('role', 'status');
+      apres.insertAdjacentElement('afterend', z);
+      function peindre(montrer) {
+        var sg = suggestion(champ.value);
+        if (!sg) { z.hidden = true; z.innerHTML = ''; return null; }
+        if (!montrer && z.hidden) return sg;
+        z.innerHTML = '<button type="button">' + (o.tu ? 'Voulais-tu dire ' : 'Vouliez-vous dire ') + '<b>' + esc(sg.email) + '</b>\u00a0?</button>' +
+          '<small>«\u00a0' + esc(sg.tape) + '\u00a0» est sans doute une faute de frappe.</small>';
+        z.hidden = false;
+        return sg;
+      }
+      z.addEventListener('click', function (ev) {
+        if (!ev.target.closest('button')) return;
+        var sg = suggestion(champ.value); if (!sg) return;
+        champ.value = sg.email; z.hidden = true; z.innerHTML = '';
+        champ.dispatchEvent(new Event('input', { bubbles: true })); champ.focus();
+        if (o.corrige) o.corrige(sg.email);
+      });
+      champ.addEventListener('input', function () { peindre(false); });
+      champ.addEventListener('change', function () { peindre(true); });
+      champ.addEventListener('blur', function () { peindre(true); });
+      if (champ.value) peindre(true);
+      return {
+        retenir: function () {
+          var v = champ.value.trim().toLowerCase();
+          if (!suggestion(v) || garde === v) return false;
+          garde = v; peindre(true); champ.focus(); return true;
+        }
+      };
+    }
+    return { suggestion: suggestion, brancher: brancher, grandPublic: function (dom) { return FOURNIS.indexOf(dom) >= 0 || !!FAUX[dom]; } };
+  })();
+  window.FLORE_ADRESSE = FLORE_ADRESSE;
 
   async function envoyer(espace, d) {
     if (DEMO) return { ok: true };
@@ -61,7 +128,7 @@
       '<button type="submit" class="' + esc(o.bouton || '') + '">Envoyer ma demande</button>' +
       '<p class="da-msg" role="status"></p>' +
       (o.retour ? '<button type="button" class="da-lien" data-da-retour>J\'ai déjà un accès : recevoir mon code</button>' : '') + '</form>';
-    var f = conteneur.querySelector('form'), m = f.querySelector('.da-msg');
+    var f = conteneur.querySelector('form'), m = f.querySelector('.da-msg'), sugg = FLORE_ADRESSE.brancher(f.email, { tu: o.tu });
     var r = f.querySelector('[data-da-retour]'); if (r) r.addEventListener('click', o.retour);
     // Comité ou bureau : ni « Ce que vous aimeriez faire » ni « Ce qui vous donne envie » (ils les règlent dans leur espace)
     function selonRole() { var x = f.querySelector('[name="role"]:checked'), ben = !x || x.value === 'Bénévole';
@@ -78,6 +145,7 @@
       if (role && role.value !== 'Bénévole') d.message = ('Rôle demandé : ' + role.value + (d.message ? '\n' + d.message : '')).slice(0, 1000);
       m.className = 'da-msg da-err';
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) { m.textContent = V('Saisissez une adresse e-mail valide.', 'Saisis une adresse e-mail valide.'); return; }
+      if (sugg.retenir()) { m.textContent = V('Vérifiez votre adresse e-mail : corrigez-la avec la suggestion, ou envoyez de nouveau pour la garder.', 'Vérifie ton adresse e-mail : corrige-la avec la suggestion, ou envoie de nouveau pour la garder.'); return; }
       if (!d.prenom || !d.nom || (f.structure && !d.structure) || (f.categorie && !d.categorie) || (T.msgRequis && !d.message)) { m.textContent = 'Merci de remplir les champs obligatoires.'; return; }
       if (f.accord && !f.accord.checked) { m.textContent = V('Cochez la case d\'accord pour envoyer votre demande.', 'Coche la case d\'accord pour envoyer ta demande.'); return; }
       if (/[<>]/.test(d.prenom + d.nom + d.structure + d.message)) { m.textContent = 'Les signes < et > ne sont pas acceptés.'; return; }

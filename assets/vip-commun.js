@@ -58,6 +58,7 @@
     if (/fetch|network|load failed/i.test(m)) return T('Connexion impossible. Vérifiez votre réseau et réessayez.', 'Connexion impossible. Vérifie ton réseau et réessaie.');
     if (/expired|invalid/i.test(m) && /token|otp|code/i.test(m)) return T('Ce code n\'est pas valable ou a expiré. Demandez-en un nouveau.', 'Ce code n\'est pas valable ou a expiré. Demandes-en un nouveau.');
     if (/rate|seconds/i.test(m)) return T('Patientez une minute avant de demander un nouveau code.', 'Patiente une minute avant de demander un nouveau code.');
+    if (/error sending .*e-?mail|recipient address rejected|does not accept mail/i.test(m)) return T('Le mail n\'a pas pu être livré à cette adresse. Vérifiez-la (faute de frappe, par exemple gmail.fr au lieu de gmail.com).', 'Le mail n\'a pas pu être livré à cette adresse. Vérifie-la (faute de frappe, par exemple gmail.fr au lieu de gmail.com).');
     if (/not allowed|reconnue|403|hook/i.test(m)) return T('Cette adresse n\'est pas reconnue. Écrivez-nous à contact@flore-festival.fr.', 'Cette adresse n\'est pas reconnue. Écris-nous à contact@flore-festival.fr.');
     return m || T('Une erreur est survenue. Réessayez.', 'Une erreur est survenue. Réessaie.');
   }
@@ -139,8 +140,11 @@
       '<button class="vip-btn" type="submit">Recevoir mon code</button><p class="vip-msg' + (msg ? ' err' : '') + '" role="status">' + esc(msg || '') + '</p></form>' +
       (ESPACE_DEMANDE && window.FLORE_DEMANDE ? '<p class="da-entre">' + T('Pas encore d\'accès ?', 'Pas encore d\'accès ?') + ' <button type="button" class="da-lien" id="vip-demander">Demander l\'accès</button></p>'
         : opts.candidature ? '<p class="da-entre">' + esc(opts.candidature.texte) + ' <a class="da-lien" href="' + esc(opts.candidature.lien) + '">' + esc(opts.candidature.bouton) + '</a></p>' : ''));
-    document.getElementById('vip-f-email').addEventListener('submit', async function (ev) {
-      ev.preventDefault(); var b = this.querySelector('button'), m = this.querySelector('.vip-msg');
+    // Adresse sans doute mal tapée (gmail.fr, hotmial.com…) : « Vouliez-vous dire … ? » sous le champ (assets/demande-acces.js)
+    var fe = document.getElementById('vip-f-email'), sugg = window.FLORE_ADRESSE ? window.FLORE_ADRESSE.brancher(fe.email, { tu: !!opts.tu }) : null;
+    fe.addEventListener('submit', async function (ev) {
+      ev.preventDefault(); var b = this.querySelector('button[type="submit"]'), m = this.querySelector('.vip-msg');
+      if (sugg && sugg.retenir()) { m.className = 'vip-msg err'; m.textContent = T('Vérifiez votre adresse e-mail : corrigez-la avec la suggestion, ou envoyez de nouveau pour la garder.', 'Vérifie ton adresse e-mail : corrige-la avec la suggestion, ou envoie de nouveau pour la garder.'); return; }
       email = this.email.value.trim().toLowerCase(); b.disabled = true; m.className = 'vip-msg'; m.textContent = 'Envoi du code…';
       try { if (!DEMO) { var r = await client.auth.signInWithOtp({ email: email, options: { shouldCreateUser: true } }); if (r.error) throw r.error; } ecranCode(); }
       catch (e) {

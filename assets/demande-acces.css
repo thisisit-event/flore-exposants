@@ -30,3 +30,11 @@
 
 /* Comité ou bureau : champs bénévole masqués */
 .da-form [hidden] { display: none !important; }
+
+/* Adresse sans doute mal tapée (21/12/2026) : « Vouliez-vous dire …@gmail.com ? », corrige d'un clic (FLORE_ADRESSE) */
+.da-sugg { display: grid; gap: 2px; justify-items: start; margin: 6px 0 0; padding: 8px 12px; border-left: 3px solid var(--soleil-fonce); border-radius: var(--rayon-petit); background: var(--soleil-voile); text-align: left; }
+.da-sugg[hidden] { display: none; }
+.da-sugg button { min-height: 32px; padding: 2px 0; border: 0; background: none; color: var(--marine); font: inherit; font-size: 15px; font-weight: 500; text-align: left; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; cursor: pointer; }
+.da-sugg button b { font-weight: 700; }
+.da-sugg small { font-size: 13px; line-height: 1.4; color: var(--encre-douce); }
+@media (max-width: 760px) { .da-sugg button { min-height: 44px; } }
