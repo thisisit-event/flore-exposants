@@ -19,7 +19,7 @@ Leur bloc de tests est rangé à part (`tests/en-attente/`), pour la même raiso
 
 ## En attente
 
-(aucune)
+- `20261221180000_ainterexpo_article_texte.sql` (bloc `tests/en-attente/20261221180000_ainterexpo_article_texte.mjs`) : le site (Lény) corrige le nom et la description d'une option depuis sa fiche, dans l'onglet Options refait en magasin. Fonction `ainterexpo_article_texte` seulement : ni table ni colonne, ni prix ni statut ni option exposant touchés, chaque champ journalisé. Sans elle, l'écran garde nom et description en lecture pour le site. Suite avec elle : 3 134 OK, 0 échec.
 
 ## Appliquées (sorties de ce dossier)
 
