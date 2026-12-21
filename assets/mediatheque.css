@@ -10,6 +10,9 @@
 .md-vignette.md-photo { padding: 0; }
 .md-vignette.md-photo img { width: 100%; height: 112px; max-height: none; object-fit: cover; }
 .md-vignette.md-sombre { background: var(--marine-fonce); border-color: var(--marine-fonce); }
+.md-vignette.md-cliche { height: auto; aspect-ratio: 4 / 5; }
+.md-vignette.md-cliche img { height: 100%; object-position: 50% 20%; }
+.md-vignette.md-cliche.md-large img { object-fit: contain; object-position: 50% 50%; }
 .md-format { font: 700 15px var(--police); letter-spacing: .08em; color: var(--marine); background: var(--marine-voile); }
 .md-format.md-sombre { color: #fff; }
 .md-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -29,4 +32,5 @@
   .md-cat { padding: 12px; }
   .md-grille { grid-template-columns: 1fr; }
   .md-act .md-btn { min-height: 44px; }
+  .md-vignette.md-cliche { aspect-ratio: 1 / 1; }
 }

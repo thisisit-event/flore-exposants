@@ -21,6 +21,14 @@
     { titre: 'Affiche officielle 2027', categorie: 'affiche', statut: 'a_venir', description: 'En haute définition, à imprimer et à partager', v: TOUS },
     { titre: 'Dossier de présentation', categorie: 'dossiers', statut: 'pret', format: 'PDF', url: '/presentation/', apercu: '/presentation/pages/page-01.jpg', description: 'Le festival en quelques pages, toujours à jour', version: 3, v: TOUS },
     { titre: 'Dossier de presse', categorie: 'dossiers', statut: 'pret', format: 'PDF', url: '/presse/dossier/', apercu: '/presse/dossier/pages/page-01.jpg', description: 'Le festival, ses chiffres et ses contacts presse', v: ['presse', 'partenaire'] },
+    // Photos du kit presse (mêmes images que le site public, pour que l'aperçu ?demo montre le vrai rendu)
+    { titre: 'Morgan Spirli, directeur général de FLORE', categorie: 'photos', statut: 'pret', format: 'JPG 1333 × 2000', url: 'https://enjoylife.b-cdn.net/Flore/Presse/portrait-morgan-spirli-flore-festival.jpg', apercu: 'https://enjoylife.b-cdn.net/Flore/Presse/portrait-morgan-spirli-flore-festival.jpg', credit: 'MG Entertainment', description: 'Portrait', version: 1, v: ['presse'] },
+    { titre: 'Une partie de l\'équipe bénévole de MG Entertainment', categorie: 'photos', statut: 'pret', format: 'JPG 2000 × 1500', url: 'https://enjoylife.b-cdn.net/Flore/Presse/equipe-mg-entertainment-flore-festival.jpg', apercu: 'https://enjoylife.b-cdn.net/Flore/Presse/equipe-mg-entertainment-flore-festival.jpg', credit: 'MG Entertainment', description: 'À ENJOYLIFE et la Nuit des Amateurs, double événement de l\'association à Villieu-Loyes-Mollon', version: 1, v: ['presse'] },
+    { titre: 'Artiste à l\'affiche · ESTL', categorie: 'photos', statut: 'pret', format: 'JPG 1600 × 2000', url: 'https://flore-festival.fr/assets/artistes/estl-flore-festival.jpg', apercu: 'https://flore-festival.fr/assets/artistes/estl-flore-festival.jpg', credit: 'Clara Ruby', description: 'Photo officielle d\'ESTL, celle du site flore-festival.fr, à l\'affiche de FLORE le samedi 17 avril 2027. Crédit à mentionner.', version: 1, v: ['presse'] },
+    { titre: 'Artiste à l\'affiche · Kristina Moe Hals', categorie: 'photos', statut: 'pret', format: 'JPG 5002 × 7499', url: 'https://enjoylife.b-cdn.net/Flore/web/kristina-moe-hals-flore-festival.webp', apercu: 'https://enjoylife.b-cdn.net/Flore/web/kristina-moe-hals-flore-festival.webp', credit: 'Golden Productions', description: 'Photo officielle de Kristina Moe Hals, celle du site flore-festival.fr, à l\'affiche de FLORE le samedi 17 avril 2027. Crédit à mentionner.', version: 1, v: ['presse'] },
+    { titre: 'Artiste à l\'affiche · Lily', categorie: 'photos', statut: 'pret', format: 'JPG 1600 × 2000', url: 'https://flore-festival.fr/assets/artistes/lily-flore-festival.jpg', apercu: 'https://flore-festival.fr/assets/artistes/lily-flore-festival.jpg', credit: 'DR, photo transmise par l\'artiste', description: 'Photo officielle de Lily, celle du site flore-festival.fr, à l\'affiche de FLORE le samedi 17 avril 2027. Crédit à mentionner.', version: 1, v: ['presse'] },
+    { titre: 'Artiste à l\'affiche · Margo', categorie: 'photos', statut: 'pret', format: 'JPG 2513 × 3770', url: 'https://enjoylife.b-cdn.net/Flore/web/margo-flore-festival.webp', apercu: 'https://enjoylife.b-cdn.net/Flore/web/margo-flore-festival.webp', credit: 'DR, photo transmise par l\'artiste', description: 'Photo officielle de Margo, celle du site flore-festival.fr, à l\'affiche de FLORE le samedi 17 avril 2027. Crédit à mentionner.', version: 1, v: ['presse'] },
+    { titre: 'Artiste à l\'affiche · Rayann', categorie: 'photos', statut: 'pret', format: 'JPG 4000 × 6000', url: 'https://enjoylife.b-cdn.net/Flore/web/rayann-flore-festival.webp', apercu: 'https://enjoylife.b-cdn.net/Flore/web/rayann-flore-festival.webp', credit: 'DR, photo transmise par l\'artiste', description: 'Photo officielle de Rayann, celle du site flore-festival.fr, à l\'affiche de FLORE le samedi 17 avril 2027. Crédit à mentionner.', version: 1, v: ['presse'] },
     { titre: 'Photos HD', categorie: 'photos', statut: 'a_venir', description: 'Ambiance, lieu et équipe, avec leurs crédits', v: ['presse', 'partenaire', 'club'] },
     { titre: 'Gabarits post et story', categorie: 'gabarits', statut: 'a_venir', description: 'Aux couleurs de FLORE, prêts à publier', v: ['exposant', 'partenaire', 'club', 'equipe'] },
     { titre: 'Charte courte', categorie: 'charte', statut: 'a_venir', description: 'Couleurs, typographie et usages du logo', v: TOUS }
@@ -28,7 +36,7 @@
   function demo(espace) {
     return DEMO.filter(function (x) { return x.v.indexOf(espace) >= 0; }).map(function (x, i) {
       var o = { id: 'demo-' + i, titre: x.titre, categorie: x.categorie, statut: x.statut, description: x.description };
-      if (x.statut === 'pret') { o.format = x.format; o.url = x.url; o.apercu = x.apercu; o.version = x.version; o.fichier = null; o.credit = null; }
+      if (x.statut === 'pret') { o.format = x.format; o.url = x.url; o.apercu = x.apercu; o.version = x.version; o.fichier = null; o.credit = x.credit || null; }
       return o;
     });
   }
@@ -44,7 +52,9 @@
     var sombre = /blanc/i.test(x.titre || '');
     if (x.apercu && SUR.test(x.apercu)) {
       var photo = x.categorie === 'dossiers' || x.categorie === 'photos' || x.categorie === 'affiche';
-      return '<span class="md-vignette' + (sombre ? ' md-sombre' : '') + (photo ? ' md-photo' : '') + '"><img src="' + esc(x.apercu) + '" alt="" loading="lazy"></span>';
+      // Photos : cadre vertical calé en haut, pour garder les visages ; une photo en largeur reste entière (format « JPG 2000 × 1500 »)
+      var d = /(\d{3,5})\s*[×x]\s*(\d{3,5})/.exec(x.format || ''), cliche = x.categorie === 'photos' ? ' md-cliche' + (d && +d[1] > +d[2] ? ' md-large' : '') : '';
+      return '<span class="md-vignette' + (sombre ? ' md-sombre' : '') + (photo ? ' md-photo' : '') + cliche + '"><img src="' + esc(x.apercu) + '" alt="" loading="lazy"></span>';
     }
     return '<span class="md-vignette md-format' + (sombre ? ' md-sombre' : '') + '">' + esc((x.format || 'Fichier').slice(0, 6)) + '</span>';
   }
