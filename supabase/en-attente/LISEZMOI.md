@@ -26,6 +26,13 @@ Leur bloc de tests est rangé à part (`tests/en-attente/`), pour la même raiso
   réponse : colonne `questions_site.piece_path`, dossier `questions/<num>/`, fonction `ainterexpo_question_piece` ; le site ne
   supprime plus que dans `articles/` et `questions/`. Deux assertions existantes (base.mjs, bloc 20261213010000) s'adaptent
   seules selon que la migration est appliquée. Bloc : `tests/en-attente/20261221120000_ainterexpo_plan_questions.mjs`.
+- `20261221130000_accreditations_exposants_offerts.sql` : accréditations des exposants à place offerte (oui de Morgan du
+  21/12 pour la préparer, question 43). (1) `droits.accreditations_voulues` : une place offerte (`facture_ticket = 'offert'`,
+  Cocon seulement) donne les mêmes accréditations qu'une place payée ; reste de la fonction identique à la production
+  (empreinte vérifiée le 21/12). (2) Le déclencheur `accreditations_exposants` suit aussi `espace` : quitter le Cocon remet
+  « offert » à « a_faire » et retire les accréditations. (3) Mise à jour immédiate de la source « exposants ». Aucune place
+  offerte en production au 21/12 : rien ne change à l'application tant qu'il n'y en a pas. Bloc :
+  `tests/en-attente/20261221130000_accreditations_exposants_offerts.mjs`.
 
 ## Appliquées (sorties de ce dossier)
 
