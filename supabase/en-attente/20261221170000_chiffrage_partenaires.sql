@@ -114,6 +114,60 @@ begin
   end loop;
 end $$;
 
+-- Validation : seul l'admin complet valide un chiffrage (ou le note envoyé) ; la base note qui et quand.
+-- Un chiffrage validé ou envoyé est gelé : on peut seulement changer son statut ou ses notes internes ;
+-- pour le modifier, on le repasse en brouillon (la validation tombe) ou on le duplique en nouvelle version.
+create or replace function droits.chiffrage_statut()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_cle boolean := coalesce(current_setting('role', true), '') = 'service_role';
+begin
+  if new.statut in ('valide', 'envoye') and (tg_op = 'INSERT' or old.statut is distinct from new.statut) then
+    if not (v_cle or public.est_admin_complet()) then
+      raise exception 'Seul l''admin complet valide un chiffrage ou le note envoyé.' using errcode = '42501';
+    end if;
+    if new.statut = 'valide' or new.valide_le is null then
+      new.valide_par := coalesce(public.email_connecte(), new.valide_par, 'claude');
+      new.valide_le  := now();
+    end if;
+  elsif new.statut in ('brouillon', 'a_valider') then
+    new.valide_par := null;
+    new.valide_le  := null;
+  end if;
+  if tg_op = 'UPDATE' and old.statut in ('valide', 'envoye') and not v_cle
+     and (new.titre, new.espace, new.coef_defaut, new.hypotheses, new.version, new.partenaire_id)
+         is distinct from (old.titre, old.espace, old.coef_defaut, old.hypotheses, old.version, old.partenaire_id) then
+    raise exception 'Chiffrage validé : repassez-le en brouillon ou dupliquez-le pour le modifier.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+create trigger chiffrages_statut before insert or update on public.chiffrages
+  for each row execute function droits.chiffrage_statut();
+
+create or replace function droits.chiffrage_lignes_gel()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if coalesce(current_setting('role', true), '') <> 'service_role'
+     and exists (select 1 from public.chiffrages c
+                  where c.id in (coalesce(new.chiffrage_id, old.chiffrage_id), coalesce(old.chiffrage_id, new.chiffrage_id))
+                    and c.statut in ('valide', 'envoye')) then
+    raise exception 'Chiffrage validé : repassez-le en brouillon ou dupliquez-le pour modifier ses lignes.' using errcode = '42501';
+  end if;
+  return coalesce(new, old);
+end;
+$$;
+revoke all on function droits.chiffrage_statut(), droits.chiffrage_lignes_gel() from public, anon, authenticated;
+create trigger chiffrage_lignes_gel before insert or update or delete on public.chiffrage_lignes
+  for each row execute function droits.chiffrage_lignes_gel();
+
 -- ===========================================================================
 -- 2. Qui peut quoi (RLS) : partenaires sans cible, suppression par l'admin complet
 -- ===========================================================================
@@ -196,6 +250,9 @@ begin
   end if;
   if not exists (select 1 from public.chiffrages where id = p_chiffrage) then
     raise exception 'Chiffrage introuvable.' using errcode = 'P0002';
+  end if;
+  if exists (select 1 from public.chiffrages where id = p_chiffrage and statut in ('valide', 'envoye')) then
+    raise exception 'Chiffrage validé : ses prix ne bougent plus. Dupliquez-le pour l''actualiser.' using errcode = '42501';
   end if;
   -- 1. Les prix reliés à une option Ainterexpo reprennent le coût de l'option (prix du site pour FLORE)
   update public.chiffrage_prix p

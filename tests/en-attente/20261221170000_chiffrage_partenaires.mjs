@@ -91,9 +91,38 @@ export default async function ({ q, comme, erreur, vrai }) {
   vrai(cp.version === 2 && cp.statut === 'brouillon' && cp.n === 4, 'dupliquer : version 2 en brouillon, 4 lignes');
   vrai(!!(await erreur(L, () => q(`select public.chiffrage_dupliquer($1)`, [ch.id]))), 'lecture seule : ne duplique pas');
 
-  // Suppression par l'admin complet ; les lignes partent avec
-  await comme(ADMIN, () => q(`delete from public.chiffrages where id = any($1)`, [[ch.id, copie]]));
-  vrai((await q(`select count(*)::int n from public.chiffrage_lignes where chiffrage_id = any($1)`, [[ch.id, copie]]))[0].n === 0, 'admin complet : supprime, les lignes partent avec');
+  // Validation : l'admin complet seul ; la base note qui et quand ; un chiffrage validé est gelé
+  vrai(!!(await erreur(E, () => q(`update public.chiffrages set statut = 'valide' where id = $1`, [ch.id]))), 'écriture : ne valide pas (admin complet seul)');
+  vrai(!!(await erreur(E, () => q(`insert into public.chiffrages (partenaire_id, titre, statut) values ($1, 'Déjà validé', 'valide')`, [p.id]))), 'écriture : ne crée pas un chiffrage déjà validé');
+  await comme(E, () => q(`update public.chiffrages set statut = 'a_valider', valide_par = 'faux@test.fr', valide_le = now() where id = $1`, [ch.id]));
+  let [v] = await q(`select statut, valide_par, valide_le from public.chiffrages where id = $1`, [ch.id]);
+  vrai(v.statut === 'a_valider' && v.valide_par === null && v.valide_le === null, 'à valider : aucune validation inventée');
+  await comme(ADMIN, () => q(`update public.chiffrages set statut = 'valide', valide_par = 'faux@test.fr' where id = $1`, [ch.id]));
+  [v] = await q(`select statut, valide_par, valide_le from public.chiffrages where id = $1`, [ch.id]);
+  vrai(v.statut === 'valide' && v.valide_par === ADMIN && v.valide_le !== null, 'admin complet : valide, la base note qui (' + v.valide_par + ') et quand');
+  vrai(!!(await erreur(E, () => q(`update public.chiffrage_lignes set quantite = 1 where chiffrage_id = $1 and ordre = 1`, [ch.id]))), 'chiffrage validé : lignes gelées');
+  vrai(!!(await erreur(ADMIN, () => q(`update public.chiffrage_lignes set quantite = 1 where chiffrage_id = $1 and ordre = 1`, [ch.id]))), 'chiffrage validé : lignes gelées, même pour l\'admin complet');
+  vrai(!!(await erreur(E, () => q(`insert into public.chiffrage_lignes (chiffrage_id, poste, designation, unite, cout_unitaire_ht) values ($1, 'divers', 'Ajout tardif', 'forfait', 10)`, [ch.id]))), 'chiffrage validé : pas de ligne ajoutée');
+  vrai(!!(await erreur(E, () => q(`delete from public.chiffrage_lignes where chiffrage_id = $1`, [ch.id]))), 'chiffrage validé : pas de ligne supprimée');
+  vrai(!!(await erreur(E, () => q(`update public.chiffrages set coef_defaut = 2 where id = $1`, [ch.id]))), 'chiffrage validé : coefficient gelé');
+  vrai(!(await erreur(E, () => q(`update public.chiffrages set notes = 'Relance prévue' where id = $1`, [ch.id]))), 'chiffrage validé : notes internes modifiables');
+  vrai(!!(await erreur(E, () => q(`select public.chiffrage_actualiser($1)`, [ch.id]))), 'chiffrage validé : pas d\'actualisation des prix');
+  vrai(!!(await erreur(E, () => q(`update public.chiffrages set statut = 'envoye' where id = $1`, [ch.id]))), 'écriture : ne note pas envoyé');
+  await comme(ADMIN, () => q(`update public.chiffrages set statut = 'envoye' where id = $1`, [ch.id]));
+  [v] = await q(`select statut, valide_par from public.chiffrages where id = $1`, [ch.id]);
+  vrai(v.statut === 'envoye' && v.valide_par === ADMIN, 'admin complet : noté envoyé, la validation reste');
+  const [{ id: copie3 }] = await comme(E, () => q(`select public.chiffrage_dupliquer($1) id`, [ch.id]));
+  vrai((await q(`select statut, valide_par from public.chiffrages where id = $1`, [copie3]))[0].statut === 'brouillon', 'dupliquer un chiffrage envoyé : nouvelle version en brouillon, modifiable');
+  vrai(!(await erreur(E, () => q(`update public.chiffrage_lignes set quantite = 3 where chiffrage_id = $1 and ordre = 2`, [copie3]))), 'nouvelle version : lignes modifiables');
+  await comme(E, () => q(`update public.chiffrages set statut = 'brouillon' where id = $1`, [ch.id]));
+  [v] = await q(`select statut, valide_par, valide_le from public.chiffrages where id = $1`, [ch.id]);
+  vrai(v.statut === 'brouillon' && v.valide_par === null && v.valide_le === null, 'repassé en brouillon : la validation tombe');
+  vrai(!(await erreur(E, () => q(`update public.chiffrage_lignes set quantite = 99 where chiffrage_id = $1 and ordre = 1`, [ch.id]))), 'brouillon : lignes de nouveau modifiables');
+  await comme(ADMIN, () => q(`update public.chiffrages set statut = 'valide' where id = $1`, [ch.id]));
+
+  // Suppression par l'admin complet (même validé) ; les lignes partent avec
+  await comme(ADMIN, () => q(`delete from public.chiffrages where id = any($1)`, [[ch.id, copie, copie3]]));
+  vrai((await q(`select count(*)::int n from public.chiffrage_lignes where chiffrage_id = any($1)`, [[ch.id, copie, copie3]]))[0].n === 0, 'admin complet : supprime, les lignes partent avec');
   vrai((await q(`select count(*)::int n from public.journal where section = 'chiffrage_lignes'`))[0].n > 0, 'journal : les changements de lignes sont notés');
 
   await q(`delete from public.chiffrage_prix where code like 'essai_%'`);
