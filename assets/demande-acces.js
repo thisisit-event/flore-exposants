@@ -43,10 +43,31 @@
     // Fin d'adresse mal tapée chez un fournisseur connu : gmail.con, orange.frr, laposte.ne…
     var FIN = { com: 'con cmo ocm vom xom cpm coom comm clm cim col cm om', fr: 'frr fe ft rf fd', net: 'ne nte met bet nett' };
     FOURNIS.forEach(function (d) { var i = d.lastIndexOf('.'), base = d.slice(0, i); FIN[d.slice(i + 1)].split(' ').forEach(function (x) { if (!FAUX[base + '.' + x]) FAUX[base + '.' + x] = d; }); });
+    // Une seule lettre de travers dans le nom d'un grand fournisseur, même fin d'adresse (hotmaim.com, gmqil.com, outlool.fr…) (22/12/2026).
+    // Seulement les noms de 5 lettres ou plus, jamais un vrai fournisseur voisin (mail.com, ymail.com, email.com…), et rien si deux fournisseurs sont possibles.
+    var VRAIS = ['mail.com', 'ymail.com', 'email.com', 'cloud.com', 'orange.com', 'laposte.fr', 'gmx.com', 'gmx.fr'];
+    function unePres(a, b) { // une lettre changée, ajoutée, retirée, ou deux lettres voisines inversées
+      if (a === b || Math.abs(a.length - b.length) > 1) return false;
+      var i = 0; while (i < a.length && a[i] === b[i]) i++;
+      if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+      return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+    }
+    function proche(dom) {
+      var j = dom.lastIndexOf('.');
+      if (j < 1 || VRAIS.indexOf(dom) >= 0 || FOURNIS.indexOf(dom) >= 0) return null;
+      var base = dom.slice(0, j), fin = dom.slice(j), trouve = null;
+      for (var k = 0; k < FOURNIS.length; k++) {
+        var f = FOURNIS[k], fj = f.lastIndexOf('.'), fb = f.slice(0, fj);
+        if (fb.length < 5 || f.slice(fj) !== fin || !unePres(base, fb)) continue;
+        if (trouve && trouve !== f) return null;
+        trouve = f;
+      }
+      return trouve;
+    }
     function suggestion(email) {
       var e = String(email || '').trim().toLowerCase().replace(/\.+$/, ''), i = e.lastIndexOf('@');
       if (i < 1) return null;
-      var dom = e.slice(i + 1), bon = FAUX[dom];
+      var dom = e.slice(i + 1), bon = FAUX[dom] || proche(dom);
       if (!bon && /,/.test(dom)) { var v = dom.replace(/,/g, '.'); bon = FAUX[v] || (FOURNIS.indexOf(v) >= 0 ? v : null); }
       return bon ? { tape: dom, domaine: bon, email: e.slice(0, i + 1) + bon } : null;
     }
@@ -87,7 +108,7 @@
         }
       };
     }
-    return { suggestion: suggestion, brancher: brancher, grandPublic: function (dom) { return FOURNIS.indexOf(dom) >= 0 || !!FAUX[dom]; } };
+    return { suggestion: suggestion, brancher: brancher, grandPublic: function (dom) { return FOURNIS.indexOf(dom) >= 0 || !!FAUX[dom] || !!proche(dom); } };
   })();
   window.FLORE_ADRESSE = FLORE_ADRESSE;
 
