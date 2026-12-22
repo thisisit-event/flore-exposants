@@ -21634,3 +21634,538 @@ revoke all on function public.compta_decider(integer, text) from public, anon;
 grant execute on function public.compta_repondre(integer, text, text, text) to authenticated;
 grant execute on function public.compta_decider(integer, text) to authenticated;
 
+-- ======================================================================
+-- 20261221120000_ainterexpo_plan_questions.sql
+-- ======================================================================
+-- Espace Ainterexpo : plan de masse dessiné depuis le plan maître, sans nom d'exposant ; photo jointe à une réponse.
+-- EN ATTENTE de l'accord de Morgan : rangée dans supabase/en-attente/, jamais appliquée sans son oui.
+--
+--   1. ainterexpo_plan_cad() : le compte du site (rubrique ainterexpo) lit la copie du plan que l'écran admin publie
+--      dans outils_docs (outil implantcad, chemin ainterexpo, doc plan). Il ne lit jamais l'outil implantcad lui-même
+--      (rubrique plan). La fonction ne laisse sortir que les champs de dessin d'une liste fermée : jamais le prix,
+--      le prix au m², le partenaire ni le libellé d'un stand, même si une copie mal filtrée était publiée.
+--      Les noms de partenaires et d'exposants cités dans les notes sont remplacés par l'écran admin avant publication.
+--   2. ainterexpo_plan() renvoyait l'enseigne (nom affiché de l'exposant) des emplacements attribués au compte du site :
+--      elle ne sort plus que pour l'admin complet. Le site n'a besoin que du numéro, du type, des dimensions, kW et eau.
+--   3. Photo jointe à une réponse : colonne questions_site.piece_path, dossier questions/<num>/ du bucket ainterexpo
+--      (envoi permis à qui écrit dans la rubrique, pour une question qui existe), fonction ainterexpo_question_piece
+--      (chemin vérifié, fichier réellement envoyé, auteur et journal comme les autres réponses).
+--      Le site ne supprime plus que dans ses dossiers articles/ et questions/ (avant : tout le bucket, image du plan comprise).
+-- Rien n'est envoyé à personne, aucun accès n'est ouvert.
+
+-- ===========================================================================
+-- 1. Plan pour le site : copie publiée par l'admin, champs de dessin seulement
+-- ===========================================================================
+create or replace function droits.ainterexpo_objet_site(p_o jsonb)
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(jsonb_object_agg(e.k, e.v), '{}'::jsonb)
+    from jsonb_each(p_o) as e(k, v)
+   where e.k = any (array['id', 'type', 'layer', 'x', 'y', 'w', 'h', 'rot', 'pts', 'label', 'sub', 'text', 'size', 'num',
+                          'kw', 'eau', 'gaz', 'fill', 'sym', 'zkind', 'hatch', 'lstyle', 'thick', 'shape', 'nofill',
+                          'dash', 'face', 'door'])
+     -- Un stand ne garde ni son libellé ni sa mention (souvent le nom de l'occupant), seulement « module … »
+     and not (coalesce(p_o ->> 'layer', '') = 'stands'
+              and (e.k = 'label' or (e.k = 'sub' and coalesce(e.v #>> '{}', '') !~ '^module')))
+$$;
+revoke execute on function droits.ainterexpo_objet_site(jsonb) from public, anon, authenticated;
+
+create or replace function public.ainterexpo_plan_cad()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case when public.peut('ainterexpo', 'lecture') then (
+    select jsonb_build_object(
+             'version',     d.donnees -> 'version',
+             'source',      d.donnees -> 'source',
+             'rev',         d.donnees -> 'rev',
+             'source_maj',  d.donnees -> 'source_maj',
+             'fond_maj',    d.donnees -> 'fond_maj',
+             'site',        d.donnees -> 'site',
+             'fond',        case when jsonb_typeof(d.donnees -> 'fond') = 'array' then d.donnees -> 'fond' else '[]'::jsonb end,
+             'fond_textes', case when jsonb_typeof(d.donnees -> 'fond_textes') = 'array' then d.donnees -> 'fond_textes' else '[]'::jsonb end,
+             'objets',      coalesce((
+                              select jsonb_agg(droits.ainterexpo_objet_site(t.o) order by t.i)
+                                from jsonb_array_elements(case when jsonb_typeof(d.donnees -> 'objets') = 'array'
+                                                               then d.donnees -> 'objets' else '[]'::jsonb end)
+                                     with ordinality as t(o, i)
+                               where jsonb_typeof(t.o) = 'object'), '[]'::jsonb),
+             'maj_le',      d.maj_le)
+      from public.outils_docs d
+     where d.outil = 'implantcad' and d.chemin = 'ainterexpo' and d.doc_id = 'plan'
+  ) end
+$$;
+revoke execute on function public.ainterexpo_plan_cad() from public, anon;
+grant execute on function public.ainterexpo_plan_cad() to authenticated;
+comment on function public.ainterexpo_plan_cad() is
+  'Plan de masse pour l''espace Ainterexpo : copie publiée par l''écran admin (implantcad / ainterexpo / plan), champs de dessin d''une liste fermée, sans prix ni partenaire ni libellé de stand. Null sans la rubrique ou sans copie.';
+
+-- ===========================================================================
+-- 2. ainterexpo_plan : l'enseigne (nom de l'exposant) pour l'admin complet seulement
+-- ===========================================================================
+create or replace function public.ainterexpo_plan()
+returns table (num text, hall text, type text, libelle text, largeur numeric, profondeur numeric, surface numeric,
+               phase text, eau boolean, kw numeric, x numeric, y numeric, rotation numeric, attribue boolean, enseigne text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select e.num, e.hall, e.type,
+         case when e.type in ('partenaire', 'activation') then null else e.libelle end,
+         e.largeur, e.profondeur, e.surface, e.phase, e.eau, e.kw,
+         e.x, e.y, e.rotation, (e.statut = 'attribue'),
+         case when e.statut = 'attribue' and e.type not in ('partenaire', 'activation') and public.est_admin_complet()
+              then x.nom_affiche end
+    from public.emplacements e
+    left join public.exposants x on x.id = e.exposant_id
+   where e.statut <> 'retire'
+     and public.peut('ainterexpo', 'lecture')
+   order by e.hall, e.num
+$$;
+revoke execute on function public.ainterexpo_plan() from public, anon;
+grant execute on function public.ainterexpo_plan() to authenticated;
+
+-- ===========================================================================
+-- 3. Photo jointe à une réponse
+-- ===========================================================================
+alter table public.questions_site
+  add column piece_path text check (char_length(piece_path) <= 300);
+comment on column public.questions_site.piece_path is
+  'Photo jointe par le site à sa réponse : bucket ainterexpo, questions/<num>/<fichier>. Écrite seulement par ainterexpo_question_piece.';
+
+-- Envoi et remplacement : articles/<code existant>/ comme avant, ou questions/<num existant>/
+alter policy "flore_ainterexpo_envoi" on storage.objects
+  with check (bucket_id = 'ainterexpo'
+              and (select public.peut('ainterexpo', 'ecriture'))
+              and (((storage.foldername(name))[1] = 'articles'
+                    and exists (select 1 from public.ainterexpo_articles a where a.code = (storage.foldername(name))[2]))
+                or ((storage.foldername(name))[1] = 'questions'
+                    and exists (select 1 from public.questions_site q where q.num::text = (storage.foldername(name))[2]))));
+alter policy "flore_ainterexpo_modif" on storage.objects
+  using (bucket_id = 'ainterexpo' and (select public.peut('ainterexpo', 'ecriture')))
+  with check (bucket_id = 'ainterexpo'
+              and (select public.peut('ainterexpo', 'ecriture'))
+              and (((storage.foldername(name))[1] = 'articles'
+                    and exists (select 1 from public.ainterexpo_articles a where a.code = (storage.foldername(name))[2]))
+                or ((storage.foldername(name))[1] = 'questions'
+                    and exists (select 1 from public.questions_site q where q.num::text = (storage.foldername(name))[2]))));
+
+-- Suppression : le site ne supprime que dans ses dossiers (articles/, questions/), jamais l'image du plan ni le reste
+alter policy "flore_ainterexpo_suppr" on storage.objects
+  using (bucket_id = 'ainterexpo'
+         and (select public.peut('ainterexpo', 'ecriture'))
+         and ((storage.foldername(name))[1] in ('articles', 'questions') or (select public.est_admin_complet())));
+
+-- Joindre (ou retirer, p_chemin null) la photo d'une réponse ; le fichier doit être déjà envoyé dans questions/<num>/
+create or replace function public.ainterexpo_question_piece(p_num integer, p_chemin text)
+returns public.questions_site
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_qui text := droits.ainterexpo_ecrire();
+  v_c   text := nullif(btrim(coalesce(p_chemin, '')), '');
+  v_q   public.questions_site;
+begin
+  if not exists (select 1 from public.questions_site q where q.num = p_num) then
+    raise exception 'Question introuvable.';
+  end if;
+  if v_c is not null and not (
+       char_length(v_c) <= 300
+       and v_c like 'questions/' || p_num || '/%'
+       and v_c !~ '\.\.'
+       and exists (select 1 from storage.objects o where o.bucket_id = 'ainterexpo' and o.name = v_c)) then
+    raise exception 'Photo introuvable : envoyez-la d''abord.';
+  end if;
+  perform set_config('flore.qui', v_qui, true);
+  update public.questions_site set piece_path = v_c where num = p_num
+  returning * into v_q;
+  return v_q;
+end;
+$$;
+revoke execute on function public.ainterexpo_question_piece(integer, text) from public, anon;
+grant execute on function public.ainterexpo_question_piece(integer, text) to authenticated;
+
+-- ======================================================================
+-- 20261221130000_accreditations_exposants_offerts.sql
+-- ======================================================================
+-- Accréditations des exposants à place offerte (accord de Morgan du 21/12/2026, Tableau de bord, question 43).
+-- Une place offerte (« offert », Cocon seulement, sans facture) est confirmée par FLORE comme une place payée :
+-- ses personnes déclarées reçoivent leurs accréditations de la même façon, au même moment.
+-- 1. droits.accreditations_voulues : la source « exposants » prend facture_ticket in ('payee', 'offert').
+--    Le reste de la fonction est repris à l'identique de 20261212010000_qg_equipes (vérifié sur la production le 21/12).
+-- 2. Déclencheur accreditations_exposants : suit aussi la colonne espace. Quitter le Cocon remet « offert » à
+--    « a_faire » (prive.exposants_statut) sans que facture_ticket soit dans l'UPDATE : sans espace dans la liste,
+--    les accréditations resteraient.
+-- 3. Mise à jour immédiate de la source « exposants ».
+
+create or replace function droits.accreditations_voulues(p_source text)
+returns table (source text, source_id text, source_cle text, type text, nom text, structure text, role text, zones text[])
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  -- Artistes confirmés : l'artiste, puis chaque accompagnant nommé (onglet Artistes, logistique)
+  select 'artistes', a.id::text, 'artiste', 'artiste', left(btrim(a.nom), 160), null::text, 'Artiste',
+         droits.accreditations_zones(array['type:artiste'])
+    from public.artistes a
+   where p_source = 'artistes' and a.statut in ('confirme', 'contrat_signe')
+  union all
+  select distinct on (x.artiste_id, x.cle) 'artistes', x.artiste_id::text, x.cle, 'artiste', x.nom, x.artiste, x.role,
+         droits.accreditations_zones(array['accompagnant:' || x.zone])
+    from (select a.id artiste_id, left(btrim(a.nom), 200) artiste,
+                 'accompagnant:' || left(lower(btrim(p.v ->> 'nom')), 160) cle,
+                 left(btrim(p.v ->> 'nom'), 160) nom,
+                 left(nullif(btrim(p.v ->> 'role'), ''), 120) role,
+                 case when p.v ->> 'zone' in ('loges', 'backstage', 'scene') then p.v ->> 'zone' else 'loges' end zone
+            from public.artistes a
+            join public.artistes_logistique l on l.artiste_id = a.id
+           cross join lateral jsonb_array_elements(l.accompagnants_liste) as p(v)
+           where p_source = 'artistes' and a.statut in ('confirme', 'contrat_signe')
+             and jsonb_typeof(p.v) = 'object' and nullif(btrim(p.v ->> 'nom'), '') is not null) x
+  union all
+  -- Équipes, tables natives (après la bascule) : les personnes acceptées seulement, quel que soit leur type.
+  -- Zones : type, rôle (statut:Bureau…), équipe de la personne et équipe de chacun de ses postes (codes stables).
+  select 'equipes', pn.id::text, 'personne', pn.acc_type, pn.nom_complet, left(e.nom, 200), pn.role,
+         droits.accreditations_zones(array['type:' || pn.acc_type, 'statut:' || pn.role, 'equipe:' || coalesce(e.code, '')]
+           || array(select 'equipe:' || pe.code
+                      from public.affectations af
+                      join public.postes po on po.id = af.poste_id
+                      join public.equipes pe on pe.id = po.equipe_id
+                     where af.personne_id = pn.id))
+    from (select x.id, x.equipe_id,
+                 case when x.type = 'benevole' then 'benevole' else 'equipe' end acc_type,
+                 left(btrim(concat_ws(' ', x.prenom, x.nom)), 160) nom_complet,
+                 droits.personne_role(x.type) role
+            from public.personnes x
+           where p_source = 'equipes' and droits.equipes_natives() and droits.personne_active(x.statut)) pn
+    left join public.equipes e on e.id = pn.equipe_id
+  union all
+  -- Équipes, ancien outil (outils_docs), tant que la reprise n'a pas eu lieu : chaque profil, zones selon son statut,
+  -- son équipe et ses postes
+  select 'equipes', pr.doc_id, 'profil', pr.type, pr.nom, left(e.donnees ->> 'nom', 200), pr.statut,
+         droits.accreditations_zones(array['type:' || pr.type, 'statut:' || coalesce(pr.statut, ''), 'equipe:' || coalesce(pr.equipe, '')]
+           || array(select 'equipe:' || (po.donnees ->> 'equipeId')
+                      from public.outils_docs po
+                     where po.outil = 'equipes' and po.chemin = 'postes'
+                       and jsonb_typeof(po.donnees -> 'profilIds') = 'array'
+                       and po.donnees -> 'profilIds' ? pr.doc_id))
+    from (select d.doc_id,
+                 case when btrim(d.donnees ->> 'statut') ilike 'b_n_vole' then 'benevole' else 'equipe' end type,
+                 left(btrim(concat_ws(' ', nullif(btrim(d.donnees ->> 'prenom'), ''), nullif(btrim(d.donnees ->> 'nom'), ''))), 160) nom,
+                 left(nullif(btrim(d.donnees ->> 'statut'), ''), 120) statut,
+                 nullif(d.donnees ->> 'equipeId', '') equipe
+            from public.outils_docs d
+           where p_source = 'equipes' and not droits.equipes_natives() and d.outil = 'equipes' and d.chemin = 'profils') pr
+    left join public.outils_docs e on e.outil = 'equipes' and e.chemin = 'equipes' and e.doc_id = pr.equipe
+   where pr.nom <> ''
+  union all
+  -- Exposants dont la place est confirmée, payée ou offerte (Cocon) : une accréditation par personne déclarée sur le stand
+  select distinct on (x.exposant_id, x.cle) 'exposants', x.exposant_id::text, x.cle, 'exposant', x.nom, x.structure, x.role,
+         droits.accreditations_zones(array['type:exposant'])
+    from (select e.id exposant_id,
+                 'personne:' || left(lower(btrim(concat_ws(' ', nullif(btrim(p.v ->> 'prenom'), ''), nullif(btrim(p.v ->> 'nom'), '')))), 160) cle,
+                 left(btrim(concat_ws(' ', nullif(btrim(p.v ->> 'prenom'), ''), nullif(btrim(p.v ->> 'nom'), ''))), 160) nom,
+                 left(coalesce(nullif(btrim(e.nom_affiche), ''), nullif(btrim(e.raison_sociale), ''), e.slug), 200) structure,
+                 case when nullif(btrim(e.numero_emplacement), '') is not null then left('Stand ' || btrim(e.numero_emplacement), 120) else 'Exposant' end role
+            from public.exposants e
+           cross join lateral jsonb_array_elements(case when jsonb_typeof(e.equipe) = 'array' then e.equipe else '[]'::jsonb end) as p(v)
+           where p_source = 'exposants' and e.facture_ticket in ('payee', 'offert') and e.type_contact = 'exposant'
+             and e.etape not in ('refuse', 'desiste') and jsonb_typeof(p.v) = 'object') x
+   where x.nom <> ''
+$$;
+
+drop trigger if exists accreditations_exposants on public.exposants;
+create trigger accreditations_exposants
+  after insert or update of equipe, facture_ticket, etape, type_contact, nom_affiche, raison_sociale, numero_emplacement, espace or delete
+  on public.exposants
+  for each statement execute function droits.accreditations_suivre('exposants');
+
+select droits.accreditations_calculer('exposants');
+
+-- ======================================================================
+-- 20261221140000_espace_comptable_dossiers.sql
+-- ======================================================================
+-- FLORE 2027 · QG · Espace comptable : dossiers à valider avec la comptable (demande de Morgan du 21/12/2026 :
+-- « mettre le formulaire modifiable sur le dash de Clara » et « les contacts et mails qu'on a »).
+-- Premier dossier : le formulaire M0 association (cerfa 15909*02) à déposer au SIE après la validation de la comptable.
+--
+-- Une ligne de compta_dossiers = un dossier :
+--   formulaire  la liste des cadres et de leurs champs (libellé, type, options), lue par l'écran : aucun libellé
+--               ni aucune valeur dans le code public, tout vient de la base
+--   valeurs     les valeurs des champs { clé : valeur } ; texte, case cochée (vrai / faux) ou choix parmi des options
+--   contacts    les interlocuteurs utiles (service, adresse, e-mail, téléphone)
+--   echanges    l'historique daté, chaque élément avec sa pièce en aperçu (bucket privé « comptable »)
+--   pdf_path    le PDF à jour, régénéré par l'outil de Claude à partir des valeurs (jamais corrigé à la main)
+--   a_regenerer vrai quand une valeur a changé depuis le dernier PDF
+--   journal     qui a modifié quoi, quand, et qui a validé
+--
+-- La comptable (rubrique « comptable », écriture) et l'admin complet :
+--   compta_dossier_enregistrer(code, valeurs) : seulement des champs déclarés dans le formulaire, au bon type ;
+--     un changement retire la validation (le contenu validé n'est plus le même) et demande un nouveau PDF ;
+--   compta_dossier_valider(code, pour) : date et auteur de la validation ; l'admin complet peut noter, pendant le
+--     rendez-vous, la validation dite par la comptable (« Clara, en rendez-vous, noté par Morgan »).
+-- Les noms affichés viennent des fiches (membres, admins), l'e-mail reste noté pour la trace.
+-- Lecture : la rubrique comptable (lecture) et l'admin complet. Écriture directe sur la table : admin complet seul.
+-- Les fichiers du bucket « comptable » : lus par les mêmes, déposés par l'admin complet (ou l'outil de Claude).
+
+-- ===========================================================================
+-- 1. Table
+-- ===========================================================================
+create table public.compta_dossiers (
+  id            uuid primary key default gen_random_uuid(),
+  code          text not null unique check (code ~ '^[a-z0-9-]{2,40}$'),
+  titre         text not null check (char_length(btrim(titre)) between 2 and 160),
+  sous_titre    text check (char_length(sous_titre) <= 400),
+  question_num  integer references public.questions_compta (num) on delete set null,
+  ordre         integer not null default 0,
+  formulaire    jsonb not null default '[]'::jsonb check (jsonb_typeof(formulaire) = 'array'),
+  valeurs       jsonb not null default '{}'::jsonb check (jsonb_typeof(valeurs) = 'object'),
+  contacts      jsonb not null default '[]'::jsonb check (jsonb_typeof(contacts) = 'array'),
+  echanges      jsonb not null default '[]'::jsonb check (jsonb_typeof(echanges) = 'array'),
+  journal       jsonb not null default '[]'::jsonb check (jsonb_typeof(journal) = 'array'),
+  pdf_path      text check (pdf_path ~ '^dossiers/[a-z0-9-]+/[A-Za-z0-9._-]+\.pdf$'),
+  pdf_genere_le timestamptz,
+  a_regenerer   boolean not null default false,
+  modifie_le    timestamptz,
+  modifie_par   text,
+  modifie_par_nom text,
+  valide_le     timestamptz,
+  valide_par    text,
+  valide_par_nom text,
+  cree_le       timestamptz not null default now()
+);
+comment on table public.compta_dossiers is 'Espace comptable : dossiers à valider avec la comptable (formulaire modifiable, contacts, historique, PDF à jour).';
+
+alter table public.compta_dossiers enable row level security;
+create policy compta_dossiers_lecture on public.compta_dossiers for select to authenticated
+  using ((select public.peut('comptable', 'lecture')) or (select public.est_admin_complet()));
+create policy compta_dossiers_ajout on public.compta_dossiers for insert to authenticated
+  with check ((select public.est_admin_complet()));
+create policy compta_dossiers_modif on public.compta_dossiers for update to authenticated
+  using ((select public.est_admin_complet())) with check ((select public.est_admin_complet()));
+create policy compta_dossiers_suppr on public.compta_dossiers for delete to authenticated
+  using ((select public.est_admin_complet()));
+revoke all on public.compta_dossiers from anon;
+grant select, insert, update, delete on public.compta_dossiers to authenticated;
+grant all on public.compta_dossiers to service_role;
+
+-- Nom affiché d'un compte : sa fiche de membre, sinon sa fiche d'admin, sinon l'e-mail
+create or replace function droits.compta_nom(p_email text)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(nullif(btrim((select m.nom from public.membres m where lower(m.email) = lower(p_email) limit 1)), ''),
+                  nullif(btrim((select a.nom from public.admins a where lower(a.email) = lower(p_email) limit 1)), ''),
+                  p_email)
+$$;
+revoke all on function droits.compta_nom(text) from public, anon;
+
+-- ===========================================================================
+-- 2. Enregistrer des valeurs (comptable ou admin complet)
+-- ===========================================================================
+create or replace function public.compta_dossier_enregistrer(p_code text, p_valeurs jsonb)
+returns public.compta_dossiers
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_d       public.compta_dossiers;
+  v_qui     text := public.email_connecte();
+  v_nom     text;
+  v_cle     text;
+  v_val     jsonb;
+  v_champ   jsonb;
+  v_type    text;
+  v_max     integer;
+  v_change  text[] := '{}';
+  v_nouv    jsonb;
+begin
+  if not (public.peut('comptable', 'ecriture') or public.est_admin_complet()) then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  if p_valeurs is null or jsonb_typeof(p_valeurs) <> 'object' then raise exception 'Valeurs illisibles.'; end if;
+  if (select count(*) from jsonb_object_keys(p_valeurs)) > 200 then raise exception 'Trop de champs à la fois.'; end if;
+  select * into v_d from public.compta_dossiers where code = p_code for update;
+  if not found then raise exception 'Dossier introuvable.'; end if;
+  v_nouv := v_d.valeurs;
+
+  for v_cle, v_val in select key, value from jsonb_each(p_valeurs) loop
+    v_champ := jsonb_path_query_first(v_d.formulaire, '$[*].champs[*] ? (@.cle == $k)', jsonb_build_object('k', v_cle));
+    if v_champ is null or coalesce((v_champ ->> 'lecture_seule')::boolean, false) then
+      raise exception 'Champ non modifiable : %', left(v_cle, 80);
+    end if;
+    v_type := coalesce(v_champ ->> 'type', 'texte');
+    if jsonb_typeof(v_val) = 'null' then
+      null; -- champ vidé
+    elsif v_type = 'case' then
+      if jsonb_typeof(v_val) <> 'boolean' then raise exception 'Case attendue : %', v_champ ->> 'libelle'; end if;
+    elsif v_type = 'choix' then
+      if jsonb_typeof(v_val) <> 'string'
+         or not exists (select 1 from jsonb_array_elements(coalesce(v_champ -> 'options', '[]'::jsonb)) o where o ->> 'valeur' = v_val #>> '{}') then
+        raise exception 'Choix inconnu : %', v_champ ->> 'libelle';
+      end if;
+    else
+      if jsonb_typeof(v_val) <> 'string' then raise exception 'Texte attendu : %', v_champ ->> 'libelle'; end if;
+      v_max := least(coalesce((v_champ ->> 'max')::integer, case when v_type = 'long' then 1200 else 300 end), 2000);
+      if char_length(v_val #>> '{}') > v_max then
+        raise exception 'Texte trop long pour « % » (% caractères au plus).', v_champ ->> 'libelle', v_max;
+      end if;
+      if (v_val #>> '{}') ~ '[\x01-\x08\x0B\x0C\x0E-\x1F\x7F]' or (v_type <> 'long' and (v_val #>> '{}') ~ '[\r\n]') then
+        raise exception 'Caractère non accepté dans « % ».', v_champ ->> 'libelle';
+      end if;
+      v_val := to_jsonb(btrim(v_val #>> '{}'));
+    end if;
+    if (v_nouv -> v_cle) is distinct from v_val then
+      v_change := v_change || v_cle;
+      v_nouv := jsonb_set(v_nouv, array[v_cle], v_val, true);
+    end if;
+  end loop;
+
+  if cardinality(v_change) = 0 then return v_d; end if;
+  v_nom := droits.compta_nom(v_qui);
+  update public.compta_dossiers
+     set valeurs = v_nouv, a_regenerer = true, modifie_le = now(), modifie_par = v_qui, modifie_par_nom = v_nom,
+         valide_le = null, valide_par = null, valide_par_nom = null,
+         journal = (case when jsonb_array_length(journal) >= 300 then journal - 0 else journal end)
+                   || jsonb_build_array(jsonb_build_object('le', now(), 'par', v_qui, 'nom', v_nom, 'action', 'modifie', 'champs', to_jsonb(v_change)))
+   where id = v_d.id
+  returning * into v_d;
+  return v_d;
+end;
+$$;
+
+-- ===========================================================================
+-- 3. Valider (comptable ou admin complet)
+-- ===========================================================================
+create or replace function public.compta_dossier_valider(p_code text, p_pour text default null)
+returns public.compta_dossiers
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_d    public.compta_dossiers;
+  v_qui  text := public.email_connecte();
+  v_nom  text := droits.compta_nom(public.email_connecte());
+  v_pour text := nullif(btrim(coalesce(p_pour, '')), '');
+begin
+  if not (public.peut('comptable', 'ecriture') or public.est_admin_complet()) then
+    raise exception 'Accès refusé.' using errcode = '42501';
+  end if;
+  if v_pour is not null then
+    -- Validation dite en rendez-vous et notée par l'admin complet
+    if not public.est_admin_complet() then raise exception 'Accès refusé.' using errcode = '42501'; end if;
+    if char_length(v_pour) > 60 or v_pour ~ '[<>\r\n]' then raise exception 'Nom illisible.'; end if;
+    v_nom := v_pour || ', en rendez-vous (noté par ' || v_nom || ')';
+  end if;
+  update public.compta_dossiers
+     set valide_le = now(), valide_par = v_qui, valide_par_nom = v_nom,
+         journal = (case when jsonb_array_length(journal) >= 300 then journal - 0 else journal end)
+                   || jsonb_build_array(jsonb_build_object('le', now(), 'par', v_qui, 'nom', v_nom, 'action', 'valide'))
+   where code = p_code
+  returning * into v_d;
+  if not found then raise exception 'Dossier introuvable.'; end if;
+  return v_d;
+end;
+$$;
+
+revoke all on function public.compta_dossier_enregistrer(text, jsonb) from public, anon;
+revoke all on function public.compta_dossier_valider(text, text) from public, anon;
+grant execute on function public.compta_dossier_enregistrer(text, jsonb) to authenticated;
+grant execute on function public.compta_dossier_valider(text, text) to authenticated;
+
+-- ===========================================================================
+-- 4. Bucket privé « comptable » : PDF des dossiers et pièces de l'historique
+-- ===========================================================================
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('comptable', 'comptable', false, 20971520, array['application/pdf', 'image/png', 'image/jpeg'])
+on conflict (id) do update
+  set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+create policy "flore_comptable_lecture" on storage.objects for select to authenticated
+  using (bucket_id = 'comptable' and ((select public.est_admin_complet()) or (select public.peut('comptable', 'lecture'))));
+create policy "flore_comptable_envoi" on storage.objects for insert to authenticated
+  with check (bucket_id = 'comptable' and (storage.foldername(name))[1] = 'dossiers' and (select public.est_admin_complet()));
+create policy "flore_comptable_modif" on storage.objects for update to authenticated
+  using (bucket_id = 'comptable' and (select public.est_admin_complet()))
+  with check (bucket_id = 'comptable' and (storage.foldername(name))[1] = 'dossiers' and (select public.est_admin_complet()));
+create policy "flore_comptable_suppr" on storage.objects for delete to authenticated
+  using (bucket_id = 'comptable' and (select public.est_admin_complet()));
+
+-- ======================================================================
+-- 20261221190000_espace_partenaire_telechargement.sql
+-- ======================================================================
+-- Espace partenaire : le partenaire télécharge vraiment les fichiers partagés avec lui.
+--
+-- La règle association_fichier_partenaire (20261214160000) cherchait le fichier dans association_docs avec les droits
+-- du partenaire connecté. Or le partenaire ne lit aucune ligne de association_docs (lecture réservée à l'équipe) :
+-- la recherche ne trouvait rien et le bouton « Télécharger » de son espace était toujours refusé.
+--
+-- La vérification passe désormais par une fonction security definer qui répond seulement oui ou non : le fichier
+-- est-il un document partagé du partenaire de la personne connectée ? Le partenaire ne lit toujours aucune ligne
+-- de association_docs, ni aucun autre fichier du bucket. Ni table ni colonne.
+
+create or replace function droits.partenaire_fichier_partage(p_nom text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.association_docs d
+     where d.chemin = p_nom and d.partage and d.partenaire_id is not null
+       and d.partenaire_id = droits.mon_partenaire_id())
+$$;
+
+revoke execute on function droits.partenaire_fichier_partage(text) from public, anon;
+grant execute on function droits.partenaire_fichier_partage(text) to authenticated;
+
+drop policy if exists association_fichier_partenaire on storage.objects;
+create policy association_fichier_partenaire on storage.objects for select to authenticated
+  using (bucket_id = 'association' and droits.partenaire_fichier_partage(name));
+
+-- ======================================================================
+-- 20261222180000_membres_derniere_connexion.sql
+-- ======================================================================
+-- 22/12/2026 (Morgan : « voir les gens qui se connectent, quand Lény s'est connecté pour la dernière fois »).
+-- L'onglet Accès du QG montre la dernière connexion de chaque membre et de chaque admin.
+-- Lecture seule de auth.users (adresse et date de dernière connexion), réservée à un administrateur complet.
+-- Ni table ni colonne, aucune écriture.
+
+create or replace function public.membres_connexions()
+returns table (email text, derniere_connexion timestamptz)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.est_admin_complet() then
+    raise exception 'Réservé à un administrateur complet.' using errcode = '42501';
+  end if;
+  return query
+    select lower(u.email)::text, u.last_sign_in_at
+    from auth.users u
+    where u.email is not null
+      and (exists (select 1 from public.membres m where lower(m.email) = lower(u.email))
+        or exists (select 1 from public.admins a where lower(a.email) = lower(u.email)));
+end
+$$;
+revoke execute on function public.membres_connexions() from public, anon;
+grant execute on function public.membres_connexions() to authenticated;
+
