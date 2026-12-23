@@ -123,8 +123,12 @@
   // Médiathèque FLORE (rangée dans le Dashboard) : dès qu'elle répond, elle remplace le kit d'avant
   var MEDIA = null;
   if (window.FLORE_MEDIA) FLORE_MEDIA.brancher(app, V.client);
+  // Les chiffres de FLORE (onglet visible seulement quand le robot en a publié, 23/12/2026)
+  var CHIFFRES = null;
+  function vChiffres() { return CHIFFRES ? FLORE_CHIFFRES.html(CHIFFRES, { pour: 'presse' }) : vAccueil(); }
   function rendre(d) {
     D = d; MEDIA = window.FLORE_MEDIA ? FLORE_MEDIA.suivre('presse', V, function () { if (D) rendre(D); }) : null;
+    CHIFFRES = window.FLORE_CHIFFRES ? FLORE_CHIFFRES.suivre(V.rpc, V.demo, function () { if (D) rendre(D); }) : null;
     if (vusAffiches === null) vusAffiches = (P() && P().communiques_vus_le) || '';
     var m = moi(), nonLu = (D.messages || []).length && D.messages[D.messages.length - 1].auteur === 'flore', n = nbNouveaux();
     document.title = (m.media || 'Espace presse') + ' · Espace presse FLORE';
@@ -133,13 +137,14 @@
       '<div class="vip-hero-t"><span class="vip-badge">Espace presse' + (m.fonction && FONCTIONS[m.fonction] ? ' · ' + esc(FONCTIONS[m.fonction]) : '') + '</span><h1>' + esc(nomComplet) + '</h1>' +
       '<p>' + esc([m.media, 'Samedi 17 avril 2027 · Ainterexpo, Bourg-en-Bresse'].filter(Boolean).join(' · ')) + '</p></div>' +
       '<div class="vip-j"><b>J-' + V.jMoins() + '</b><span>avant le festival</span></div></div></section>';
-    h += '<nav class="vip-onglets" aria-label="Sections">' + ONGLETS.map(function (o) {
+    var O = CHIFFRES ? ONGLETS.slice(0, 3).concat([['chiffres', 'Les chiffres']], ONGLETS.slice(3)) : ONGLETS;
+    h += '<nav class="vip-onglets" aria-label="Sections">' + O.map(function (o) {
       var pastille = o[0] === 'echanges' && nonLu && vue !== 'echanges' ? '<i>1</i>' : o[0] === 'communiques' && n && vue !== 'communiques' ? '<i>' + n + '</i>' : '';
       return '<button type="button" data-vue="' + o[0] + '"' + (vue === o[0] ? ' aria-current="page"' : '') + '>' + o[1] + pastille + '</button>';
     }).join('') + '</nav>';
     var T = TITRES[vue];
     h += '<div class="vip-corps">' + (T ? '<div class="px-titre"><h2>' + T[0] + '</h2><p>' + T[1] + '</p></div>' : '') +
-      ({ accueil: vAccueil, communiques: vCommuniques, festival: vFestival, ressources: vRessources, demandes: vDemandes, nouvelle: vNouvelle, echanges: vEchanges, profil: vProfil }[vue] || vAccueil)() + '</div>';
+      ({ accueil: vAccueil, communiques: vCommuniques, festival: vFestival, ressources: vRessources, demandes: vDemandes, nouvelle: vNouvelle, echanges: vEchanges, profil: vProfil, chiffres: vChiffres }[vue] || vAccueil)() + '</div>';
     app.innerHTML = h;
     if (vue === 'echanges') { var f = app.querySelector('.vip-fil'); if (f) f.scrollTop = f.scrollHeight; }
     if (vue === 'profil') brancherProfil();

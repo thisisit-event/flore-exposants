@@ -419,6 +419,7 @@
     { id: 'demandes', titre: 'Mes messages', groupe: 'aide' },
     { id: 'paiements', titre: 'Mes paiements', groupe: 'aide' },
     { id: 'kit', titre: 'Kit de communication', groupe: 'aide' },
+    { id: 'chiffres', titre: 'Les chiffres de FLORE', court: 'Les chiffres', groupe: 'aide' },
     // Anciennes adresses : #/signer et #/signer/<code> mènent à Mes engagements, #/ressources au guide
     { id: 'signer', titre: 'Mes engagements' },
     { id: 'ressources', titre: 'Guide exposant' }
@@ -1359,6 +1360,7 @@
     guide: 'M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 2h13v-4M8 7h7',
     infos: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01',
     kit: 'M4 4h16v12H4zM8 20h8M12 16v4M8 8h8M8 12h5',
+    chiffres: 'M3 20h18M6 20v-7M11 20V5M16 20v-10M21 20v-4',
     paiements: 'M3 6h18v12H3zM3 10h18M7 15h4'
   };
   // Titres de section : une icône choisie d'après le titre, pour repérer chaque bloc d'un coup d'œil
@@ -3566,6 +3568,18 @@
 
   // Infos pratiques : le jour J en ligne de temps, la liste du coffre à cocher, les interdits en tuiles
   function cleCoffre() { return 'flore-coffre-' + etat.fiche.exposant.id; }
+  // Les chiffres de FLORE (23/12/2026) : agrégés et anonymes, publiés par le robot le 1er et le 15 (table donnees_publiques).
+  // Le lien du menu n'apparaît que lorsqu'il y a des chiffres ; sinon la page renvoie à l'accueil.
+  function chiffresPrets() {
+    if (!window.FLORE_CHIFFRES) return false;
+    return !!window.FLORE_CHIFFRES.suivre(api.rpc, api.demo, function () { majOnglets(); if (pageCourante() === 'chiffres') afficher(true); });
+  }
+  function pageChiffres() {
+    if (!chiffresPrets()) return pageAccueil();
+    var zone = h('div', { class: 'carte chf-carte' });
+    zone.innerHTML = window.FLORE_CHIFFRES.html(window.FLORE_CHIFFRES.suivre(api.rpc, api.demo), { pour: 'exposant', sansTitre: true });
+    return h('div', { class: 'pile' }, heroFlore('Les chiffres de FLORE', 'Qui viendra à votre stand : le public de FLORE, en vrais chiffres, mis à jour tous les quinze jours.'), zone);
+  }
   function pageInfos() {
     var f = etat.fiche, p = f.parametres, e = f.exposant;
     var cuisine = CUISINE.indexOf(e.espace) >= 0;
@@ -3641,7 +3655,7 @@
   var RENDUS = {
     accueil: pageAccueil, kit: pageKit, paiements: pagePaiements, stand: pageStand, coordonnees: pageCoordonnees, communication: pageCommunication,
     produits: pageProduits, documents: pageDocuments, logistique: pageLogistique, demandes: function () { return window.FLORE_ECHANGES ? window.FLORE_ECHANGES.page() : pageDemandes(); }, infos: pageInfos,
-    engagements: pageEngagements, regles: pageRegles, guide: pageGuide, bienvenue: pageBienvenue,
+    engagements: pageEngagements, regles: pageRegles, guide: pageGuide, bienvenue: pageBienvenue, chiffres: pageChiffres,
     // Anciennes adresses, redirigées dans afficher()
     signer: pageEngagements, ressources: pageGuide
   };
@@ -3687,7 +3701,7 @@
       h('div', { class: 'lat-jauge', 'aria-hidden': 'true' }, h('span', { style: 'width:' + b.pourcent + '%' })),
       PAGES.filter(function (p) { return p.groupe === 'dossier'; }).map(lien),
       h('div', { class: 'lat-groupe' }, h('span', { text: 'Ressources' })),
-      PAGES.filter(function (p) { return p.groupe === 'aide' && p.id !== 'demandes' && p.id !== 'paiements' && (p.id !== 'guide' || avecGuide); }).map(lien),
+      PAGES.filter(function (p) { return p.groupe === 'aide' && p.id !== 'demandes' && p.id !== 'paiements' && (p.id !== 'guide' || avecGuide) && (p.id !== 'chiffres' || chiffresPrets()); }).map(lien),
       null);
     var nom = document.getElementById('lat-nom');
     if (nom) {

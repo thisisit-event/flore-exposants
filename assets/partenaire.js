@@ -96,13 +96,17 @@
   // Kit FLORE : la médiathèque rangée dans le Dashboard (onglet visible dès qu'elle répond, rien sinon)
   var MEDIA = null;
   if (window.FLORE_MEDIA) FLORE_MEDIA.brancher(app, V.client);
+  // Les chiffres de FLORE (onglet visible seulement quand le robot en a publié, 23/12/2026)
+  var CHIFFRES = null;
+  function vChiffres() { return CHIFFRES ? FLORE_CHIFFRES.html(CHIFFRES, { pour: 'partenaire' }) : ''; }
   function vKit() {
     return '<div class="vip-pile"><p class="vip-intro" style="margin:0">Logos, visuels et dossiers de FLORE, toujours à jour : pour vos publications et vos supports.</p>' + FLORE_MEDIA.html(MEDIA) + '</div>';
   }
   function rendre(d) {
     D = d; MEDIA = window.FLORE_MEDIA ? FLORE_MEDIA.suivre('partenaire', V, function () { if (D) rendre(D); }) : null;
+    CHIFFRES = window.FLORE_CHIFFRES ? FLORE_CHIFFRES.suivre(V.rpc, V.demo, function () { if (D) rendre(D); }) : null;
     var disc = enDiscussion();
-    var O = (disc ? ONGLETS_DISCUSSION : ONGLETS).concat(MEDIA ? [['kit', 'Kit FLORE']] : []);
+    var O = (disc ? ONGLETS_DISCUSSION : ONGLETS).concat(MEDIA ? [['kit', 'Kit FLORE']] : []).concat(CHIFFRES ? [['chiffres', 'Les chiffres']] : []);
     if (!O.some(function (o) { return o[0] === vue; }) || (disc && VERROUS[vue])) vue = 'accueil';
     var P = D.partenaire, L = D.livrables || [], fait = L.filter(function (l) { return l.statut === 'fait'; }).length, q = P.invitations_quota;
     document.title = P.nom + ' · Espace partenaire FLORE';
@@ -123,7 +127,7 @@
     h += '<nav class="vip-onglets" aria-label="Sections">' + O.map(function (o) {
       var n = o[0] === 'contreparties' ? L.length - fait : 0, ferme = disc && VERROUS[o[0]];
       return '<button type="button" data-vue="' + o[0] + '"' + (vue === o[0] ? ' aria-current="page"' : '') + (ferme ? ' disabled' : '') + '>' + o[1] + (n ? '<i>' + n + '</i>' : '') + '</button>';
-    }).join('') + '</nav>' + (disc && vue === 'accueil' ? vAccueilDiscussion() : ({ accueil: vAccueil, contreparties: vContreparties, documents: vDocuments, echanges: vEchanges, invitations: vInvitations, marque: vMarque, kit: vKit }[vue])()) + '</div>';
+    }).join('') + '</nav>' + (disc && vue === 'accueil' ? vAccueilDiscussion() : ({ accueil: vAccueil, contreparties: vContreparties, documents: vDocuments, echanges: vEchanges, invitations: vInvitations, marque: vMarque, kit: vKit, chiffres: vChiffres }[vue] || vAccueil)()) + '</div>';
     app.innerHTML = h;
     if (vue === 'echanges' || (disc && vue === 'accueil')) { var fil = app.querySelector('.vip-fil'); if (fil) fil.scrollTop = fil.scrollHeight; }
   }
