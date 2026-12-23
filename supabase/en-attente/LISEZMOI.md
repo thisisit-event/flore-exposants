@@ -28,6 +28,7 @@ Leur bloc de tests est rangé à part (`tests/en-attente/`), pour la même raiso
 
 ## Appliquées (sorties de ce dossier)
 
+- `20261223120000_donnees_publiques.sql` : appliquée en production le 23/12/2026 sur l'accord de Morgan (onglet « Les chiffres » des espaces exposant, partenaire et presse ; suite 3 146 OK, 0 échec ; simulation : elle seule ; verifier-anon : aucune ligne).
 - `20261221190000_espace_partenaire_telechargement.sql` : appliquée en production le 21/12/2026 vers 15 h sur l'accord de Morgan (correction du téléchargement des fichiers partagés dans l'espace partenaire ; suite 3 129 OK, 0 échec ; dry-run : celle-ci seule ; verifier-anon : aucune ligne ; partenaire de test vérifié en base : ses deux fichiers partagés seulement).
 - `20261220230000_pack_digital_espace_avant_accord.sql` : appliquée en production le 20/12/2026 sur l'accord de Morgan.
 - `20261221090000_espace_comptable_reunion.sql` : appliquée en production le 21/12/2026 sur l'accord de Morgan (Espace comptable, version rendez-vous).
