@@ -181,7 +181,7 @@
       '<div class="vip-j"><b>J-' + V.jMoins() + '</b><span>avant le 17 avril</span></div></div></section>';
     var nDispo = D.dispos.filter(function (x) { return x.jour >= '2027-04-16'; }).length;
     h += '<div class="vip-corps"><div class="vip-stats">' +
-      '<div class="vip-stat vip-stat-anneau">' + V.anneau(faits, L.length) + '<div><b style="font-size:18px;color:#fff">ta fiche</b><span>' + (faits === L.length ? 'complète' : (L.length - faits) + ' chose' + (L.length - faits > 1 ? 's' : '') + ' à faire') + '</span></div></div>' +
+      '<div class="vip-stat vip-stat-anneau">' + V.anneau(faits, L.length) + '<div><b style="font-size:18px;color:#fff">Ta fiche</b><span>' + (faits === L.length ? 'complète' : (L.length - faits) + ' chose' + (L.length - faits > 1 ? 's' : '') + ' à faire') + '</span></div></div>' +
       (benevole() ? '<div class="vip-stat"><b>' + envies().length + '</b><span>envie' + (envies().length > 1 ? 's' : '') + ' de mission</span></div>' : '<div class="vip-stat"><b>' + esc(type() === 'comite' ? 'Comité' : type() === 'bureau' ? 'Bureau' : 'Prod') + '</b><span>ton rôle</span></div>') +
       (avecMoments() ? '<div class="vip-stat"><b>' + nDispo + '</b><span>moment' + (nDispo > 1 ? 's' : '') + ' du festival</span></div>' : '<div class="vip-stat"><b>' + (D.postes || []).length + '</b><span>mission' + ((D.postes || []).length > 1 ? 's' : '') + '</span></div>') +
       '<div class="vip-stat"><b>' + (avecConvention() ? (convOk() ? '✓' : '1') : (imageOk() ? '✓' : '1')) + '</b><span>' + (avecConvention() ? (convOk() ? 'convention signée' : 'convention à signer') : (imageOk() ? 'droit à l\'image signé' : 'papier à signer')) + '</span></div></div>';
@@ -207,7 +207,7 @@
       '<div class="vip-liste mb-taches">' + L.map(function (x) {
         return '<button type="button" class="vip-ligne mb-tache' + (x[3] ? ' fait' : '') + '" data-vue="' + x[4] + '"><span class="vip-ico' + (x[3] ? ' vip-ico-soleil' : ' mb-ico-vide') + '">' + (x[3] ? '✓' : '') + '</span><div><b>' + esc(x[1]) + '</b><small>' + esc(x[2]) + '</small></div>' + (x[3] ? '' : '<span class="mb-go">Faire</span>') + '</button>';
       }).join('') + '</div></section>';
-    var billet = P.length ? '<section class="vip-billet"><div><span class="vip-sur" style="color:var(--encre)">Ta première mission · ' + esc(JOURS[P[0].jour] || P[0].jour) + '</span><h3>' + esc(P[0].nom) + '</h3><p>' + esc(hh(P[0].debut)) + ' à ' + esc(hh(P[0].fin)) + (P[0].lieu ? ' · ' + esc(P[0].lieu) : '') + '</p></div><div class="vip-billet-n"><b style="font-size:24px">' + esc(P[0].debut.replace(':', 'h')) + '</b><span>début</span></div></section>' : '';
+    var billet = P.length ? '<section class="vip-billet"><div><span class="vip-sur" style="color:var(--encre)">Ta première mission · ' + esc(JOURS[P[0].jour] || P[0].jour) + '</span><h3>' + esc(P[0].nom) + '</h3><p>' + esc(hh(P[0].debut)) + ' à ' + esc(hh(P[0].fin)) + (P[0].lieu ? ' · ' + esc(P[0].lieu) : '') + '</p></div><div class="vip-billet-n"><b style="font-size:17px;white-space:nowrap">' + esc(P[0].debut.replace(':', 'h')) + '</b><span>début</span></div></section>' : '';
     if (candidat()) return '<div class="vip-deux"><div class="vip-pile">' + carteDemande() + liste + '</div><div class="vip-pile">' + frise() + carteEssentiel() + '</div></div>';
     var gauche = (type() === 'comite' || type() === 'bureau' ? carteRole(true) : '') + liste + billet + (benevole() ? carteContreparties() : '');
     var droite = (benevole() || D.equipe ? carteEquipe(true) : '') + frise() + carteEssentiel();

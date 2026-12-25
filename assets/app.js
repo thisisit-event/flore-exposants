@@ -17,13 +17,19 @@
   window.FLORE_ESPACE = { etat: etat, afficher: function (g) { afficher(g); }, toast: function (t) { toast(t); }, formulaire: function () { return formulaire(); } };
 
   // ================================================================== Outils
+  // Typographie (25/12/2026) : espace insécable avant « ? ! : ; » et entre un nombre et son unité, pour ne jamais laisser un signe
+  // ou un « h » seul à la ligne. Affichage seulement : jamais dans une zone de saisie ni une option (leur texte est aussi leur valeur).
+  function fine(t) {
+    return typeof t === 'string' ? t.replace(/ ([?!:;»€%])/g, '\u00a0$1').replace(/« /g, '«\u00a0').replace(/(\d) (h|min|m|cm|kg|W|kW|A|V)(?![\wÀ-ÿ])/g, '$1\u00a0$2') : t;
+  }
+  function saisie(el) { return el.tagName === 'TEXTAREA' || el.tagName === 'OPTION'; }
   function h(tag, attrs) {
     var el = document.createElement(tag);
     if (attrs) Object.keys(attrs).forEach(function (k) {
       var v = attrs[k];
       if (v === null || v === undefined || v === false) return;
       if (k === 'class') el.className = v;
-      else if (k === 'text') el.textContent = v;
+      else if (k === 'text') el.textContent = saisie(el) ? v : fine(v);
       else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
       else if (k === 'value') el.value = v;
       else if (k === 'checked') el.checked = !!v;
@@ -38,7 +44,7 @@
   function ajouter(el, c) {
     if (c === null || c === undefined || c === false) return;
     if (Array.isArray(c)) { c.forEach(function (x) { ajouter(el, x); }); return; }
-    el.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
+    el.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(saisie(el) ? String(c) : fine(String(c))) : c);
   }
   // Vide un élément puis y place des contenus (nœuds, textes ou tableaux)
   function remplacer(el) {
@@ -1385,7 +1391,9 @@
     [/à faire/i, 'M5 12l5 5L20 7'],
     [/parcours/i, PICTO.bienvenue],
     [/règle/i, 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01'],
-    [/donnée|image|autorisation|document|condition|déclaration|charte|engagement/i, 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6']
+    [/donnée|image|autorisation|document|condition|déclaration|charte|engagement/i, 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6'],
+    [/vente|dégustation/i, 'M5 8h14l1 12H4zM9 8V6a3 3 0 0 1 6 0v2'],
+    [/espace/i, PICTO['votre-stand']]
   ];
   function decorerTitres(racine) {
     racine.querySelectorAll('.carte > h2:first-child').forEach(function (t) {

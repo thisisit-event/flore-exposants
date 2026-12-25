@@ -210,10 +210,19 @@ window.FLORE_ECHANGES = (function () {
     L.sort(function (a, b) { return String(a.le || '').localeCompare(String(b.le || '')); });
     return L;
   }
+  // Téléphone et tablette (24/12/2026) : le bouton vit dans l'en-tête, à côté de « Menu » ; en bas de l'écran il cachait le texte et les boutons des cartes
+  var TEL = window.matchMedia ? window.matchMedia('(max-width: 899px)') : { matches: false };
+  function placerLanceur() {
+    if (!chat) return;
+    var menu = TEL.matches && document.querySelector('.entete-in .bouton-menu');
+    chat.lanceur.classList.toggle('dans-tete', !!menu);
+    if (menu) menu.parentNode.insertBefore(chat.lanceur, menu); else chat.racine.appendChild(chat.lanceur);
+  }
+  if (TEL.addEventListener) TEL.addEventListener('change', placerLanceur);
   function rendreChat() {
     var S = E(), f = S && S.etat.fiche;
     var visible = !!f && !S.etat.apercu && !S.etat.equipe;
-    if (!visible) { if (chat) chat.racine.hidden = true; return; }
+    if (!visible) { if (chat) { chat.racine.hidden = true; chat.lanceur.hidden = true; } return; }
     if (!chat) {
       var racine = h('div', { class: 'chat' });
       var lanceur = h('button', { type: 'button', class: 'chat-lanceur', 'aria-expanded': 'false', 'aria-controls': 'chat-panneau' });
@@ -235,6 +244,7 @@ window.FLORE_ECHANGES = (function () {
       racine.appendChild(panneau); racine.appendChild(lanceur);
       document.body.appendChild(racine);
       chat = { racine: racine, lanceur: lanceur, badge: badge, sr: sr, corps: corps, zone: zone, panneau: panneau, info: info };
+      placerLanceur();
       lanceur.addEventListener('click', function () { basculer(!ouvert); });
       zone.addEventListener('input', function () { brouillonChat = zone.value; zone.style.height = 'auto'; zone.style.height = Math.min(zone.scrollHeight, 120) + 'px'; });
       zone.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); envoyer.click(); } });
@@ -251,7 +261,7 @@ window.FLORE_ECHANGES = (function () {
         envoyer.disabled = false; zone.focus();
       });
     }
-    chat.racine.hidden = false;
+    chat.racine.hidden = false; chat.lanceur.hidden = false;
     var n = nonLus(f);
     chat.badge.textContent = n ? String(n) : '';
     chat.badge.hidden = !n;

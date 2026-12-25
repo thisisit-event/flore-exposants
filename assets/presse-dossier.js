@@ -106,7 +106,7 @@
       ['1\u00a0000', 'préventes', 'Billets vendus au 20 novembre 2026'],
       ['91\u00a0%', 'de femmes', 'Dans la communauté Instagram de FLORE, cœur de cible 25-45 ans'],
       ['6', 'univers', 'Scène, Jardin des Saveurs, Boutique, Causeries, Salon, Cocon'],
-      ['50\u00a0min', 'de Lyon', '1h15 de Genève, parking gratuit de 5\u00a0000 places']
+      ['50\u00a0min', 'de Lyon', '1h15 de Genève, parking gratuit de plus de 2\u00a0000 places']
     ];
     return '<section class="dp-section" id="chiffres">' + surtitre('02', 'Chiffres repères') +
       '<h2>FLORE en quelques repères</h2>' +
@@ -179,9 +179,9 @@
       ['Lieu', 'Ainterexpo, 25 avenue du Maréchal Juin, 01000 Bourg-en-Bresse. Site couvert, de plain-pied.'],
       ['Horaires', 'Samedi 17 avril 2027, de 11h à 22h. Pass Journée (11h-22h) ou Pass Soirée (18h-22h).'],
       ['Billetterie', 'Sur flore-festival.fr. Tarif Enfant de 6 à 14 ans, gratuit pour les moins de 6 ans.'],
-      ['En voiture', 'A40/A39, sortie 7 : 50 min depuis Lyon, 1h15 depuis Genève. Parking gratuit sur place, 5\u00a0000 places, aire de covoiturage.'],
+      ['En voiture', 'A40/A39, sortie 7 : 50 min depuis Lyon, 1h15 depuis Genève. Parking gratuit sur place, plus de 2\u00a0000 places, aire de covoiturage.'],
       ['En train', 'Gare de Bourg-en-Bresse, à quelques minutes du site : Lyon en TER, Paris en TGV (1h50).'],
-      ['En avion', 'Lyon-Saint Exupéry et Genève, à environ 1h du site.'],
+      ['En avion', 'Lyon-Saint Exupéry à environ 50 min du site, Genève à environ 1h15.'],
       ['En bus et à vélo', 'Réseau Rubis, lignes 2 et 6, depuis la gare ou le centre-ville. Rubis\'Vélo et parking vélo à l\'entrée.'],
       ['Accessibilité', 'Accès PMR, cheminements adaptés, sanitaires accessibles, places dédiées. Le Cocon, zone calme, toute la journée.'],
       ['Sécurité', 'Tolérance zéro pour les violences et le harcèlement sexistes et sexuels : équipe formée et point d\'écoute identifiable.']

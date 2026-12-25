@@ -154,7 +154,7 @@
   function vAccueil() {
     var L = D.demandes || [], A = accreditation(), pts = pointsProfil(), faits = pts.filter(function (x) { return x[1]; }).length, C = communiques();
     var h = '<div class="vip-stats">' +
-      '<div class="vip-stat vip-stat-anneau"><div style="font:800 34px/1 var(--titre)">' + (A ? A.places : '0') + '</div><div><b style="font-size:18px">' + (A ? (A.places > 1 ? 'places accréditées' : 'place accréditée') : 'Accréditation') + '</b><span>' + (A ? 'pour le 17 avril' : accredEnCours() ? 'demande en cours' : 'pas encore demandée') + '</span></div></div>' +
+      '<div class="vip-stat vip-stat-anneau">' + (A ? '<div style="font:800 34px/1 var(--titre)">' + A.places + '</div>' : '') + '<div><b style="font-size:18px">' + (A ? (A.places > 1 ? 'places accréditées' : 'place accréditée') : 'Accréditation') + '</b><span>' + (A ? 'pour le 17 avril' : accredEnCours() ? 'demande en cours' : 'pas encore demandée') + '</span></div></div>' +
       '<div class="vip-stat"><b>' + C.length + '</b><span>communiqué' + (C.length > 1 ? 's' : '') + '</span></div>' +
       '<div class="vip-stat"><b>' + L.length + '</b><span>demande' + (L.length > 1 ? 's' : '') + '</span></div>' +
       '<div class="vip-stat"><b>' + (P() ? faits + '/' + pts.length : '0') + '</b><span>profil</span></div></div>';
@@ -170,7 +170,7 @@
       (L.length ? '<ul class="vip-liste">' + L.slice(0, 3).map(function (d) {
         var s = ST[d.statut] || ST.nouvelle;
         return '<li class="vip-ligne"><div><b>' + esc(d.objets.map(function (o) { return OBJETS[o] || o; }).join(' · ')) + '</b><small>Envoyée le ' + V.court(d.cree_le) + '</small></div><span class="vip-pill ' + s[1] + '">' + s[0] + '</span></li>';
-      }).join('') + '</ul>' : '<p class="vip-intro" style="margin:0">Accréditation pour le 17 avril, interview, visuels : l\'équipe presse vous répond ici.</p>') +
+      }).join('') + '</ul>' : '<p class="vip-intro" style="margin:0">Accréditation pour le 17 avril, interview, visuels\u00a0: l\'équipe presse vous répond ici.</p>') +
       '<button type="button" class="vip-btn" data-vue="nouvelle" style="margin-top:12px">Faire une demande</button></section>';
     h += carteContact() + '</div></div>';
     return h;
@@ -224,13 +224,14 @@
   // ---------- Le festival
   function vFestival() {
     var Ar = D.artistes, Pa = D.partenaires;
-    var h = '<div class="px-chiffres"><div><b>17.04.27</b><span>Samedi, 11h à 22h</span></div><div><b>1<sup>re</sup></b><span>édition</span></div><div><b>4</b><span>univers</span></div><div><b>2</b><span>pass : Journée, Soirée</span></div></div>';
+    var h = '<div class="px-chiffres"><div><b>17.04.27</b><span>Samedi, 11h à 22h</span></div><div><b>1<sup>re</sup></b><span>édition</span></div><div><b>6</b><span>univers</span></div><div><b>2</b><span>pass : Journée, Soirée</span></div></div>';
     h += '<div class="vip-deux"><div class="vip-pile">';
     h += '<section class="vip-carte vip-carte-nuit"><span class="vip-sur">L\'essentiel</span><h2 style="margin:6px 0 8px">Le premier festival sans gluten et sans lactose de France</h2>' +
       '<p style="color:var(--nuit-texte);margin:0">Une journée de fête autour de la gastronomie, de la musique et des rencontres, ouverte à tous. Le Jardin des Saveurs est entièrement sans gluten et sans lactose.</p></section>';
     h += '<section class="vip-carte"><header><h2>Au programme</h2></header><ul class="vip-liste">' +
       [['Jardin des Saveurs', 'Restauration sur place, entièrement sans gluten et sans lactose'], ['Boutique', 'Marques et artisans, produits à emporter'],
-        ['Concerts', 'Une scène jusqu\'à 22h'], ['Causeries', 'Conférences et rencontres autour de l\'alimentation et de la santé']].map(function (u, i) {
+        ['Concerts', 'Une scène jusqu\'à 22h'], ['Causeries', 'Conférences et rencontres autour de l\'alimentation et de la santé'],
+        ['Salon', 'Un coin plus calme pour manger et discuter entre deux concerts'], ['Cocon', 'Une zone calme, à l\'écart du bruit et de la foule']].map(function (u, i) {
         return '<li class="vip-ligne"><span class="vip-ico vip-ico-soleil">' + (i + 1) + '</span><div><b>' + u[0] + '</b><small>' + u[1] + '</small></div></li>';
       }).join('') + '</ul><p class="px-discret" style="margin-top:10px">Horaires de passage annoncés plus près du festival.</p></section>';
     h += '<section class="vip-carte"><header><h2>Artistes annoncés</h2>' + (Ar && Ar.length ? '<span class="px-discret">' + Ar.length + '</span>' : '') + '</header>' +

@@ -327,12 +327,12 @@
           return '<li><a class="vip-ligne" href="' + SITE + '/' + l[0] + '/" target="_blank" rel="noopener"><div><b>' + l[1] + '</b><small>' + l[2] + '</small></div><span aria-hidden="true">↗</span></a></li>';
         }).join('') + '</ul></section></div>' +
       '<div class="vip-pile"><section class="vip-carte"><span class="vip-sur">Venir</span><h2 style="margin:6px 0 12px">Accès</h2><ul class="cl-acces">' +
-        '<li><b>Voiture</b><span>A40 / A39, sortie 7 : 50 min depuis Lyon, 1h15 depuis Genève. Parking gratuit sur place, 5 000 places.</span></li>' +
+        '<li><b>Voiture</b><span>A40 / A39, sortie 7 : 50 min depuis Lyon, 1h15 depuis Genève. Parking gratuit sur place, plus de 2 000 places.</span></li>' +
         '<li><b>Train</b><span>Gare de Bourg-en-Bresse, à quelques minutes du site. Lyon en TER, Genève et Paris en TGV. <a href="https://www.sncf-connect.com/" target="_blank" rel="noopener">SNCF Connect</a></span></li>' +
         '<li><b>Bus</b><span>Réseau Rubis, lignes 2 et 6, depuis la gare ou le centre-ville. <a href="https://www.rubis.grandbourg.fr/" target="_blank" rel="noopener">Rubis</a></span></li>' +
         '<li><b>Covoiturage</b><span>Aire de covoiturage sur place. <a href="https://www.blablacar.fr/" target="_blank" rel="noopener">BlaBlaCar</a></span></li>' +
         '<li><b>Vélo</b><span>Rubis\'Vélo dans toute la ville, parking vélo à l\'entrée du site.</span></li>' +
-        '<li><b>Avion</b><span>Lyon-Saint Exupéry et Genève, à environ 1h du site.</span></li></ul></section>' +
+        '<li><b>Avion</b><span>Lyon-Saint Exupéry à environ 50 min du site, Genève à environ 1h15.</span></li></ul></section>' +
       '<section class="vip-carte"><span class="vip-sur">Une question ?</span><p style="margin:8px 0 0;font-size:15px">Écris-nous à <a href="mailto:contact@flore-festival.fr" style="color:var(--marine);font-weight:600">contact@flore-festival.fr</a>, on te répond vite.</p></section></div></div>';
   }
 

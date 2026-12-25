@@ -49,7 +49,8 @@
   function court(s) { return s ? dateDe(s).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : ''; }
   function heure(s) { var d = new Date(s); return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); }
   function aujourdhui() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
-  function jMoins() { return Math.max(0, Math.ceil((new Date('2027-04-17T11:00:00+02:00') - new Date()) / 864e5)); }
+  // Jours du calendrier, comme l'espace exposant et le Dashboard (avant, le matin affichait un jour de trop)
+  function jMoins() { var a = new Date(); a.setHours(0, 0, 0, 0); return Math.max(0, Math.round((new Date(2027, 3, 17) - a) / 864e5)); }
   function nombre(n) { return new Intl.NumberFormat('fr-FR').format(Number(n || 0)); }
   // Le Club et l'espace équipe tutoient, les autres vouvoient : tout le parcours garde le même registre (13/12/2026)
   function T(vous, tu) { return opts && opts.tu ? tu : vous; }

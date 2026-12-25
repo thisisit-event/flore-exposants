@@ -260,6 +260,7 @@ input:disabled, select:disabled, textarea:disabled { background: var(--zone); co
 .allergenes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 12px; }
 @media (min-width: 600px) { .allergenes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 details.repli summary { cursor: pointer; font-weight: 500; font-size: 15px; color: var(--marine); padding: 4px 0; }
+@media (pointer: coarse) { details.repli > summary { padding: 11px 0; } }
 details.repli[open] summary { margin-bottom: 8px; }
 
 /* ---------- Fichiers ---------- */
@@ -486,6 +487,8 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .sig-accueil > h2:first-child { display: flex; align-items: center; gap: 10px; }
 .sig-nb { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--alerte); color: #fff; font: 600 12px/22px var(--police-chiffres); text-align: center; font-variant-numeric: tabular-nums; }
 .sig-liste a[aria-current="true"] { color: var(--marine); box-shadow: inset 3px 0 0 var(--marine); padding-left: 10px; }
+/* Une liste ne colle jamais au paragraphe qui l'introduit */
+.carte > p + .fichiers, .carte > p + .sig-liste { margin-top: 12px; }
 .sig-liste-titre { display: flex; flex-direction: column; min-width: 0; }
 .sig-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .sig-texte { max-height: min(60vh, 560px); overflow-y: auto; padding: 14px 16px; background: var(--zone); border: 1px solid var(--ligne); border-radius: var(--rayon-petit); }
@@ -546,6 +549,7 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .bienvenue-regles { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 3px; }
 .bienvenue-regles li::marker { color: var(--marine); }
 .bienvenue .actions .bouton-principal { min-width: 180px; }
+@media (max-width: 599px) { .bienvenue .actions .bouton { flex: 1 1 100%; } }
 
 /* Mon profil : champs à la largeur de leur contenu */
 .grille-form { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
@@ -657,9 +661,9 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 @media (min-width: 1180px) { body.avec-laterale main[data-page="stand"] + .pied, body.avec-laterale main[data-page="communication"] + .pied { max-width: 1160px; } }
 .bouton-suite .txt-court { display: none; }
 @media (max-width: 559px) {
-  .barre-enregistrer { gap: 8px; padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
-  .barre-enregistrer > .bouton { flex: 1 1 0; min-width: 0; padding: 0 8px; font-size: 14px; white-space: nowrap; }
-  .barre-enregistrer > .bouton-principal { flex-grow: 1.45; }
+  .barre-enregistrer { align-items: stretch; gap: 8px; padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .barre-enregistrer > .bouton { flex: 1 1 auto; min-width: 0; padding: 6px 10px; font-size: 14px; line-height: 1.25; white-space: normal; text-align: center; }
+  .barre-enregistrer > .bouton-principal { flex: 2 1 auto; }
   .bouton-suite .txt-long { display: none; }
   .bouton-suite .txt-court { display: inline; }
 }
@@ -766,7 +770,7 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .etiq-autre { align-self: flex-start; cursor: pointer; font-size: 14px; }
 /* Reste disponible chez Ainterexpo (options_restantes) */
 .option-dispo { color: #B54708; font-weight: 600; }
-.produit-option.epuise { opacity: .6; }
+.produit-option.epuise { opacity: .85; }
 .produit-option.epuise .option-dispo { color: var(--gris, #667085); }
 
 /* ---------- Logistique : demande d'une personne ou d'un véhicule de plus ---------- */
@@ -782,7 +786,7 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 @media (max-width: 599px) { .ligne-lien { grid-template-columns: 1fr; } .ligne-lien .bouton-danger { justify-self: start; } }
 
 /* ---------- Discussion avec FLORE : bulle en bas à droite, plein écran sur téléphone ---------- */
-.chat[hidden], .chat-panneau[hidden], .chat-badge[hidden] { display: none; }
+.chat[hidden], .chat-lanceur[hidden], .chat-panneau[hidden], .chat-badge[hidden] { display: none; }
 .chat-lanceur { position: fixed; right: 20px; bottom: 20px; z-index: 60; width: 58px; height: 58px; border-radius: 50%; border: 0; background: var(--marine); color: var(--soleil); display: grid; place-items: center; cursor: pointer; box-shadow: 0 6px 20px rgba(18, 38, 61, .28); }
 .chat-lanceur:hover { transform: translateY(-1px); }
 .chat-lanceur:focus-visible { outline: 3px solid var(--soleil); outline-offset: 3px; }
@@ -805,13 +809,15 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .chat-info { font-size: 13px; color: var(--alerte); padding: 0 14px; }
 .chat-info:empty { display: none; }
 .chat-saisie { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px; border-top: 1px solid var(--ligne); }
-.chat-saisie textarea { flex: 1 1 auto; resize: none; min-height: 42px; max-height: 120px; border: 1px solid var(--ligne-forte); border-radius: 20px; padding: 10px 14px; font: inherit; font-size: 15px; }
+.chat-saisie textarea { flex: 1 1 auto; resize: none; min-height: 42px; max-height: 120px; border: 1px solid var(--ligne-forte); border-radius: 20px; padding: 10px 14px; font: inherit; font-size: 16px; }
 .chat-envoyer { flex: none; min-height: 42px; padding: 0 16px; border-radius: 20px; border: 0; background: var(--soleil); color: var(--encre); font: 600 15px var(--police); cursor: pointer; }
 .chat-envoyer:disabled { opacity: .6; }
 .chat-histo { display: block; text-align: center; font-size: 13px; padding: 0 0 10px; color: var(--marine); }
 .lat-nouveau { margin-left: auto; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--soleil); color: var(--encre); font: 700 12px/22px var(--police); text-align: center; }
+.chat-lanceur.dans-tete { position: relative; right: auto; bottom: auto; z-index: auto; flex: none; width: 44px; height: 44px; margin-left: auto; box-shadow: none; }
+.chat-lanceur.dans-tete svg { width: 22px; height: 22px; }
 @media (max-width: 599px) {
-  .chat-lanceur { right: 14px; bottom: 14px; }
+  .chat-lanceur:not(.dans-tete) { right: 14px; bottom: 14px; }
   .chat-panneau { inset: 0; width: auto; height: auto; border-radius: 0; border: 0; }
   body.chat-ouvert { overflow: hidden; }
   body.chat-ouvert .chat-lanceur { display: none; }
@@ -908,14 +914,16 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .dossier-liste { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px; }
 .dossier-ligne { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--ligne); border-radius: var(--rayon); background: var(--blanc); color: var(--encre); text-decoration: none; min-height: 48px; }
 .dossier-ligne:hover { border-color: var(--marine); }
-.dossier-ligne b { font-weight: 600; }
-.dossier-etat { margin-left: auto; font-size: var(--t3); color: var(--encre-douce); text-align: right; }
+.dossier-ligne b { font-weight: 600; min-width: 0; }
+.dossier-etat { flex: none; margin-left: auto; white-space: nowrap; font-size: var(--t3); color: var(--encre-douce); text-align: right; }
 .dossier-ligne.fait { background: var(--zone); }
 .dossier-ligne.fait .etape-num { background: var(--ok); border-color: var(--ok); color: #fff; }
 .dossier-ligne.fait .dossier-etat { color: var(--ok); font-weight: 600; }
 .dossier-ligne.sans { opacity: .6; }
 .dates-intro { margin: 0 0 10px; }
 .aide-accueil { margin: 4px 0 0; font-size: var(--t3); color: var(--encre-douce); text-align: center; }
+.aide-accueil a { white-space: nowrap; }
+@media (pointer: coarse) { .aide-accueil { line-height: 2.6; } }
 .dossier-ligne .etape-num { width: 28px; height: 28px; font-size: 13px; background: var(--blanc); color: var(--encre); border: 1px solid var(--ligne-forte); }
 .prod-pourquoi { flex-basis: 100%; margin: 2px 0 0; font-size: var(--t3); color: var(--encre-douce); line-height: 1.45; }
 .bonus { padding: 12px 14px; border: 1px dashed var(--ligne-forte); border-radius: var(--rayon); background: transparent; display: flex; flex-direction: column; gap: 8px; }
@@ -969,10 +977,6 @@ fieldset.groupe > legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
   body.avec-laterale main, body.avec-laterale .pied { max-width: 1100px; }
   body.avec-laterale main[data-page="stand"], body.avec-laterale main[data-page="communication"],
   body.avec-laterale main[data-page="stand"] + .pied, body.avec-laterale main[data-page="communication"] + .pied { max-width: 1240px; }
-}
-/* Téléphone : la bulle de discussion passe au-dessus de la barre « Enregistrer » au lieu de cacher ses boutons */
-@media (max-width: 719px) {
-  body:has(.barre-enregistrer) .chat-lanceur { bottom: calc(86px + env(safe-area-inset-bottom)); width: 50px; height: 50px; right: 14px; }
 }
 /* Photo d'étiquette : l'appareil photo dit tout de suite ce qu'on attend */
 .ingr-bouton { display: inline-flex; align-items: center; gap: 6px; }
@@ -1090,8 +1094,9 @@ p.quiz-confirmer { font-size: 14px; color: var(--alerte); font-weight: 600; }
 /* Mon parcours, dans l'accueil */
 .parcours-tete { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 .parcours-tete h2 { margin: 0; }
+.parcours-tete + .situation { margin-top: 12px; }
 .situation-tete h3 { margin: 0; font-size: 16px; }
-.situation .dossier-liste { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); margin-top: 4px; }
+.situation .dossier-liste { width: 100%; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); margin-top: 4px; }
 
 /* Dossier de présentation intégré */
 .presentation-cadre { width: 100%; height: calc(100vh - 230px); min-height: 560px; border: 1px solid var(--ligne); border-radius: var(--rayon); background: var(--blanc); }
@@ -1332,8 +1337,13 @@ body.mode-porte .pied { text-align: center; padding-top: 24px; }
 
 /* ---------- Au doigt : zones de toucher d'au moins 44 px sur les écrans tactiles, sans déplacer la mise en page ---------- */
 @media (pointer: coarse) {
-  .marque, .regles-filtre { min-height: 44px; }
+  .marque, .regles-filtre, .bouton-menu, .bouton-sortie { min-height: 44px; }
+  .quantite button, .teinte, .prod-pastille, .ligne-saisie .bouton-danger { min-height: 44px; min-width: 44px; }
   .bouton-lien, .lien-bouton, .vip-lien, .da-lien, .porte-logo, .vip .mb-plage button { position: relative; }
   .bouton-lien::before, .lien-bouton::before, .vip-lien::before, .da-lien::before, .porte-logo::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
   .vip .mb-plage button::before { content: ''; position: absolute; inset: -9px; }
+  .sig-accepte { min-height: 44px; }
+  .lien-guide { padding: 11px 0; margin: -11px 0; }
 }
+.entete-in .bouton-menu { min-height: 44px; }
+@media (pointer: coarse) { .ech-ligne > a.ech-lien { display: inline-flex; align-items: center; min-height: 44px; } }

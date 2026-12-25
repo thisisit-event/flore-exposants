@@ -120,7 +120,8 @@
     h += '<div class="vip-corps"><div class="vip-stats">' + (disc
       ? '<div class="vip-stat vip-stat-anneau"><div><b>' + (digitalEtude() ? 'Demande à l\'étude' : etapeDiscussion(P.statut) ? 'Proposition sur mesure' : 'Premier échange') + '</b><span>étape en cours</span></div></div>' +
         ['Contreparties', 'Invitations', 'Annonce publique'].map(function (t) { return '<div class="vip-stat vip-verrou"><b>' + t + '</b><span>' + (digitalEtude() ? 'après notre accord' : 'à la signature') + '</span></div>'; }).join('')
-      : '<div class="vip-stat vip-stat-anneau">' + V.anneau(fait, L.length) + '<div><b>' + fait + ' / ' + L.length + '</b><span>contreparties livrées</span></div></div>' +
+      : (L.length ? '<div class="vip-stat vip-stat-anneau">' + V.anneau(fait, L.length) + '<div><b>' + fait + ' / ' + L.length + '</b><span>contrepartie' + (L.length > 1 ? 's' : '') + ' livrée' + (L.length > 1 ? 's' : '') + '</span></div></div>'
+        : '<div class="vip-stat vip-stat-anneau"><div><b>À venir</b><span>contreparties</span></div></div>') +
         '<div class="vip-stat"><b>' + (P.statut === 'signe' ? 'Signé' : 'En cours') + '</b><span>' + (P.signe_le ? 'depuis le ' + V.court(P.signe_le) : 'votre partenariat') + '</span></div>' +
         '<div class="vip-stat"><b>' + (q ? places(D) + ' / ' + q : 'À venir') + '</b><span>invitations attribuées</span></div>' +
         '<div class="vip-stat"><b>' + (P.annonce_publique ? 'En ligne' : 'Bientôt') + '</b><span>annonce publique</span></div>') + '</div>';

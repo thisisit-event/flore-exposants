@@ -148,6 +148,7 @@ body.vip { background: var(--fond); }
 .vip-billet { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; padding: 16px 18px; border-radius: var(--rayon); background: var(--blanc); border: 1px solid var(--ligne); box-shadow: inset 3px 0 0 var(--marine); color: var(--encre); overflow: hidden; }
 .vip-billet::before, .vip-billet::after { content: ''; position: absolute; right: 99px; width: 18px; height: 18px; border-radius: 50%; background: var(--fond); border: 1px solid var(--ligne); }
 .vip-billet::before { top: -10px; } .vip-billet::after { bottom: -10px; }
+.vip-ligne small:has(.vip-lien) { line-height: 1.9; }   /* deux liens l'un sous l'autre ne se touchent plus */
 .vip-billet h3 { font-size: 18px; margin-top: 2px; }
 .vip-billet p { font-size: 15px; margin-top: 4px; color: var(--encre-douce); }
 .vip-billet-n { display: grid; place-items: center; align-content: center; width: 84px; padding-left: 14px; border-left: 1px dashed var(--ligne-forte); text-align: center; }
@@ -182,11 +183,11 @@ body.vip { background: var(--fond); }
   .vip-deux, .vip-champs { grid-template-columns: minmax(0, 1fr); }
   .vip-m { max-width: 92%; }
   .vip-saisie { flex-direction: column; align-items: stretch; }
-  .vip-billet::before, .vip-billet::after { right: 85px; }
-  .vip-billet-n { width: 70px; padding-left: 12px; }
+  .vip-billet::before, .vip-billet::after { right: 95px; }
+  .vip-billet-n { width: 80px; padding-left: 12px; }
   .vip-ligne { flex-wrap: wrap; }
   .vip-ligne > div { flex: 1 1 calc(100% - 60px); }
-  .vip-ligne > .vip-btn, .vip-ligne > .vip-pill { margin-left: 52px; }
+  .vip-ligne > .vip-ico ~ .vip-btn, .vip-ligne > .vip-ico ~ .vip-pill { margin-left: 52px; }   /* aligné sous le texte ; sans pictogramme, au bord comme lui */
 }
 @media (max-width: 520px) {
   .vip-hero { padding: 12px; }
@@ -204,8 +205,29 @@ body.vip { background: var(--fond); }
 .vip-stat.vip-verrou b { color: var(--encre-douce); opacity: .7; }
 .vip .lat-lien.lat-ferme { cursor: default; color: rgba(255, 255, 255, .42); }
 .vip .lat-lien.lat-ferme:hover { background: none; }
-.vip .lat-cle { flex: none; font-size: 11px; font-weight: 500; letter-spacing: .02em; white-space: nowrap; color: rgba(255, 255, 255, .42); }
+.vip .lat-cle { flex: none; font-size: 12px; font-weight: 500; letter-spacing: .02em; white-space: nowrap; color: rgba(255, 255, 255, .42); }
 @media (max-width: 860px) {
   .vip-stat.vip-verrou { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 8px 12px; }
   .vip-stat.vip-verrou b { font-size: 15px; }
 }
+
+/* Au millimètre (25/12/2026) : une adresse ou un nom très long passe à la ligne, il n'élargit plus le formulaire ni la page */
+.vip-form { grid-template-columns: minmax(0, 1fr); }
+.vip-champs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vip-form > *, .vip-champs > *, .px-image-t { min-width: 0; overflow-wrap: anywhere; }
+.vip-champs input, .vip-champs select, .vip-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .vip-form textarea { max-width: 100%; }
+.vip-stat span { overflow-wrap: anywhere; }
+.vip-stat.vip-verrou b { opacity: 1; }
+.vip-badge { line-height: 22px; }
+@media (max-width: 860px) { .vip-champs { grid-template-columns: minmax(0, 1fr); } }
+@media (pointer: coarse) { .vip-ligne > .mb-appel, .mb-plage > button, .mb-conv-d > summary, .px-noms > a { min-height: 44px; } }
+.px-enregistrer { flex-wrap: wrap; }
+.px-enregistrer > * { min-width: 0; }
+/* Jamais un mot coupé en deux dans un compteur ou une ligne */
+.vip-stat b, .vip-stat span { overflow-wrap: normal; }
+@media (min-width: 861px) and (max-width: 1180px) { .vip-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 430px) { .vip-stats { gap: 6px; } .vip-stat { padding: 10px 7px; } .vip-stat b { font-size: 15px; } .vip-stat span { font-size: 12.5px; } }
+.vip-ligne { flex-wrap: wrap; } .vip-ligne > div { flex: 1 1 150px; }
+@media (max-width: 760px) { .vip-ligne > div { flex: 1 1 calc(100% - 64px); } }
+.vip-ico { width: auto; min-width: 40px; padding: 0 5px; white-space: nowrap; box-sizing: border-box; }
+@media (pointer: coarse) { .cl-liens > a { display: inline-flex; align-items: center; min-height: 44px; } }
