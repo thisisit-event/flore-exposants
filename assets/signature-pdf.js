@@ -11,10 +11,12 @@
   };
   var MARINE = [21, 57, 91], ENCRE = [18, 38, 61], DOUX = [78, 95, 114], TRAIT = [201, 193, 177];
 
+  // Empreintes : si le fichier extérieur change d'un seul octet, le navigateur le refuse
+  var EMPREINTES = { 'jspdf.umd.min.js': 'sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk', 'pdf-lib.min.js': 'sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI' };
   function chargerScript(src) {
     chargerScript.cache = chargerScript.cache || {};
     if (!chargerScript.cache[src]) chargerScript.cache[src] = new Promise(function (ok, ko) {
-      var s = document.createElement('script'); s.src = src; s.onload = ok;
+      var s = document.createElement('script'); s.src = src; s.integrity = EMPREINTES[src.split('/').pop()] || ''; s.crossOrigin = 'anonymous'; s.onload = ok;
       s.onerror = function () { delete chargerScript.cache[src]; ko(new Error('Le générateur de PDF ne répond pas. Vérifiez votre connexion et réessayez.')); };
       document.head.appendChild(s);
     });

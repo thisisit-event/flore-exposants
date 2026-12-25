@@ -93,6 +93,8 @@
     if (/Token has expired or is invalid|invalid.*otp|otp.*(expired|invalid)/i.test(m)) return 'Ce code est incorrect ou a expiré. Vérifiez-le ou demandez-en un nouveau.';
     if (/JWT|session.*(missing|expired)|refresh token/i.test(m)) return 'Votre session a expiré. Reconnectez-vous.';
     if (/fetch|network|load failed/i.test(m)) return 'Connexion impossible. Vérifiez votre réseau et réessayez.';
+    // La base garde l'ancienne phrase tant que sa migration n'est pas passée : on dit la règle de la charte
+    if (/Avec un atelier partagé, ce produit/.test(m)) return 'Produits non enregistrés : du gluten entre dans votre atelier. Sans analyse ni certification, un produit qui en sort ne se vend pas à FLORE. Vos produits viennent d\'un fabricant ? Écrivez-nous dans Mes messages.';
     if (/[àâéèêëîïôûùçœ]|\b(Vous|Votre|Cette|Chaque|Choisissez|Deux|Liste|Section|Trop|Un texte|Une de|Ce fichier|Format|Envoi|Connexion|Le SIRET|Indiquez|Au Jardin)\b/.test(m)) return m;
     return 'Une erreur est survenue. Réessayez, ou écrivez-nous à ' + C.contact + '.';
   }
@@ -126,8 +128,8 @@
     assurance: { titre: 'Assurance responsabilité civile', court: 'votre assurance', aide: 'Attestation d\'assurance responsabilité civile professionnelle couvrant le salon des 16 et 17 avril 2027, à déposer avant le 31 mars.' },
     kbis: { titre: 'Justificatif d\'existence', court: 'votre justificatif d\'existence', aide: 'Extrait Kbis de moins de 6 mois, ou avis de situation SIRENE.' },
     hygiene: { titre: 'Attestation d\'hygiène', court: 'votre attestation d\'hygiène', aide: 'Attestation de formation à l\'hygiène alimentaire (14 h), ou 3 ans d\'expérience dans l\'alimentaire du responsable du stand. Pour le Jardin des Saveurs.' },
-    certification: { titre: 'Analyse ou certification', court: 'votre certification', aide: 'Analyse ou certification sans gluten de vos produits, si vous en avez une.' },
-    autre: { titre: 'Autre document', court: 'le document', aide: 'Tout autre document utile.' },
+    certification: { titre: 'Analyse ou certification', court: 'votre certification', aide: 'Atelier qui travaille aussi du blé : une analyse (20 mg/kg au plus) ou une certification. Atelier entièrement sans gluten : une attestation sur l\'honneur, ou votre licence AFDIAG.' },
+    autre: { titre: 'Autre document', court: 'le document', aide: 'Par exemple : votre déclaration à la DDPP si vous fabriquez chez vous, ou la fiche du fabricant d\'un produit dont l\'étiquette manque.' },
     logo: { titre: 'Logo', court: 'votre logo' },
     photo: { titre: 'Photos', court: 'vos photos' },
     etiquette: { titre: 'Photos d\'étiquettes', court: 'vos étiquettes' },
@@ -143,7 +145,7 @@
     'Chaque produit affiche par écrit, sur votre stand, son nom, son prix et ses allergènes : c\'est votre responsabilité. FLORE ajoute un QR code tiré de votre fiche, qui ne remplace pas votre affichage.',
     LIEUX_CUISINE + ', tout est sans gluten et sans lactose, avec un plan de travail et une friteuse dédiés.',
     'Produits frais : votre propre froid (ou l\'option vitrine), thermomètre visible, +4' + NBSP + '°C au plus pour le frais et −18' + NBSP + '°C pour le surgelé : c\'est la loi.',
-    'Une pince par produit, mains lavées ou gel avant de servir.',
+    'Une pince par produit, mains lavées avant de servir (le gel vient en complément).',
     'Le comité FLORE passe sur les stands de 9 h à 11 h, puis pendant l\'ouverture : un produit non déclaré ou non conforme est retiré de la vente. Une erreur se corrige, une tromperie entraîne l\'exclusion.',
     'Décor autoporté et classé M1 : rien d\'accroché ni de suspendu aux structures du hall.',
     'Pas de vente de boissons sur les stands : les bars sont tenus par FLORE.',
@@ -304,6 +306,18 @@
   function atelierBesoin(prods) {
     var fm = (prods || []).filter(function (p) { return FAIT_MAISON.indexOf(p.fabrication) >= 0; });
     return { gluten: fm.filter(function (p) { return p.sans_gluten; }), lait: fm.filter(function (p) { return p.sans_lactose; }) };
+  }
+  // Atelier où entre aussi du gluten : une seule règle, celle de la charte (art. 4), dite partout avec les mêmes mots
+  var REGLE_ATELIER = 'une analyse (20 mg de gluten par kg au plus) ou une certification sans gluten';
+  function nomsProduits(L, max) {
+    var n = L.map(function (q) { return String(q.nom || '').trim() || 'un produit sans nom'; }), reste = max && n.length > max ? n.length - max : 0;
+    return reste ? n.slice(0, max).join(', ') + ' et ' + (reste > 1 ? reste + ' autres' : 'un autre') : n.join(', ');
+  }
+  // La preuve sans gluten attendue pour le dossier enregistré : 'analyse', 'attestation' ou rien
+  function preuveGluten(f) {
+    var L = atelierBesoin(f.produits).gluten, a = f.exposant.atelier_partage;
+    if (!L.length || (a !== true && a !== false)) return null;
+    return { type: a ? 'analyse' : 'attestation', noms: nomsProduits(L, 4), plusieurs: L.length > 1 };
   }
   function produitsCourants() { return etat.produitsEnCours || (etat.fiche && etat.fiche.produits) || []; }
   // Documents à signer (assets/signatures.js) : un document actif de ce code ?
@@ -2937,7 +2951,7 @@
     function alertes(p) {
       var a = [];
       if (m.atelier_partage === true && !m.analyse_ou_certification && p.sans_gluten && FAIT_MAISON.indexOf(p.fabrication) >= 0) {
-        a.push(['erreur', 'Avec un atelier partagé, ce produit ne peut pas être annoncé sans gluten, sauf analyse ou certification.']);
+        a.push(['erreur', 'Du gluten entre dans votre atelier : il faut ' + REGLE_ATELIER + '. Sans elle, ce produit ne se vend pas à FLORE.']);
       }
       if (cuisine && !(p.sans_gluten && p.sans_lactose)) {
         a.push(['alerte', LIEUX_CUISINE + ', chaque produit doit être sans gluten et sans lactose.']);
@@ -2945,6 +2959,9 @@
         a.push(['alerte', 'À FLORE, tout est sans gluten : ce produit ne peut être vendu qu\'avec la mention sans gluten.']);
       } else if (!cuisine && !p.sans_lactose && !p.emballe && p.nom) {
         a.push(['alerte', 'Avec du lactose, ce produit n\'est vendu qu\'emballé.']);
+      }
+      if ((p.allergenes || []).indexOf('gluten') >= 0) {
+        a.push(['alerte', 'Vous avez coché Gluten. Gardez cette case seulement pour de l\'avoine ou de l\'amidon de blé dont l\'étiquette dit « sans gluten ». Avec du gluten, ou des traces de gluten, ce produit ne se vend pas à FLORE.']);
       }
       return a.map(function (x) { return h('div', { class: 'message message-' + x[0], role: x[0] === 'erreur' ? 'alert' : null, text: x[1] }); });
     }
@@ -2956,9 +2973,13 @@
     // ---- Ingrédients : un par un, chacun avec la photo de son étiquette (le cœur du dossier)
     // Mot entier, accents compris (\b ne connaît pas Œ ni é)
     function mot(src) { return new RegExp('(?<!\\p{L})(' + src + ')(?!\\p{L})', 'iu'); }
+    // L'avoine est à part : acceptée si elle est sans gluten, et toujours nommée (charte, art. 4 ; décision du 15/12/2026)
+    var MOT_AVOINE = mot('avoine');
+    // Dérivés du blé hors étiquetage du gluten (règlement (UE) n° 1169/2011, annexe II, point 1)
+    var MOT_DERIVE = mot('glucose|dextrose|maltodextrines?');
     var MOTS_ALLERGENES = [
-      ['gluten', mot('bl[ée](?! noir)|seigle|orge|[ée]peautre|kamut|froment')], ['oeufs', mot('œufs?|oeufs?')],
-      ['lait', mot('lait|beurre|cr[èe]me|fromage|yaourt|lactos[ée]|lactos[ée]e|petit-lait|mascarpone|ricotta')],
+      ['gluten', mot('bl[ée](?! noir)|seigle|orge|[ée]peautre|kamut|froment|malt|boulgour|seitan')], ['oeufs', mot('œufs?|oeufs?')],
+      ['lait', mot('lait|beurre|ghee|cr[èe]me|fromage|yaourt|lactos[ée]|lactos[ée]e|petit-lait|mascarpone|ricotta')],
       ['fruits_a_coque', mot('noisettes?|amandes?|noix|pistaches?|cajou|p[ée]can|macadamia')], ['arachides', mot('arachides?|cacahu[èe]tes?')],
       ['soja', mot('soja')], ['sesame', mot('s[ée]same')], ['moutarde', mot('moutarde')], ['celeri', mot('c[ée]leri')],
       ['poissons', mot('poissons?|thon|saumon|anchois|cabillaud')], ['crustaces', mot('crevettes?|crabe|homard|langoustines?')],
@@ -3012,7 +3033,7 @@
         });
         remplacer(zone,
           h('div', { class: 'ingr-tete' }, h('b', { text: 'L\'étiquette du produit' })),
-          n ? null : h('p', { class: 'discret', text: 'Une photo de l\'étiquette suffit.' }),
+          n ? null : h('p', { class: 'discret', text: 'Une photo nette, de près : la liste des ingrédients, et la mention « sans gluten » si elle y est. L\'étiquette manque ? La fiche du fabricant la remplace.' }),
           n ? h('div', { class: 'etiq-photos' }, p.etiquettes.map(function (c, i) {
             return h('span', { class: 'etiq-photo' }, miniature(c, 'Étiquette ' + (i + 1)),
               lecture() ? null : h('button', { type: 'button', class: 'ingr-retirer', 'aria-label': 'Retirer cette photo', text: '\u00d7', onclick: function () { p.etiquettes.splice(i, 1); maj(); rendre(); } }));
@@ -3027,7 +3048,7 @@
       var zone = h('div', { class: 'ingr' });
       // Composition lisible, allergènes en MAJUSCULES comme sur une étiquette
       var compo = function () { return p.ingredients.map(function (g) {
-        var allergene = MOTS_ALLERGENES.some(function (a) { return a[1].test(g.nom); });
+        var allergene = MOT_AVOINE.test(g.nom) || MOTS_ALLERGENES.some(function (a) { return a[1].test(g.nom); });
         return (allergene ? g.nom.toUpperCase() : g.nom) + (g.marque ? ' (' + g.marque + ')' : '');
       }).join(', '); };
       function photoDe(g) {
@@ -3067,7 +3088,7 @@
         var idL = 'dl' + (++compteurId);
         var connus = ingredientsConnus(p);
         var nom = h('input', { type: 'text', maxlength: 120, list: idL, placeholder: 'Ingrédient (ex. : farine de riz)', 'aria-label': 'Nom de l\'ingrédient' });
-        var marque = h('input', { type: 'text', maxlength: 80, placeholder: 'Marque (facultatif)', 'aria-label': 'Marque de l\'ingrédient' });
+        var marque = h('input', { type: 'text', maxlength: 80, placeholder: 'Marque du paquet', 'aria-label': 'Marque de l\'ingrédient' });
         var liste = h('datalist', { id: idL }, connus.map(function (g) { return h('option', { value: g.nom }); }));
         var ajouter = function () {
           var n = nom.value.trim(); if (!n) { nom.focus(); return; }
@@ -3086,21 +3107,29 @@
       }
       function suggestions() {
         var txt = p.ingredients.map(function (g) { return g.nom; }).join(' ');
-        var manquants = MOTS_ALLERGENES.filter(function (a) { return a[1].test(txt) && p.allergenes.indexOf(a[0]) < 0; }).map(function (a) { return a[0]; });
-        if (!manquants.length || lecture()) return null;
-        return h('div', { class: 'ingr-suggestion' },
-          h('span', { text: 'D\'après vos ingrédients, vérifiez : ' + manquants.map(libelleAllergene).join(', ') + '.' }),
-          h('button', { type: 'button', class: 'bouton-lien', text: 'Cocher ' + (manquants.length > 1 ? 'ces allergènes' : 'cet allergène'), onclick: function () {
-            manquants.forEach(function (c) { if (p.allergenes.indexOf(c) < 0) p.allergenes.push(c); }); majAllergenes(); maj(); rendre();
-          } }));
+        // Le gluten n'est pas un allergène à cocher parmi d'autres : à FLORE, c'est l'ingrédient qu'il faut vérifier
+        var manquants = MOTS_ALLERGENES.filter(function (a) { return a[0] !== 'gluten' && a[1].test(txt) && p.allergenes.indexOf(a[0]) < 0; }).map(function (a) { return a[0]; });
+        if (lecture()) return null;
+        var motGluten = MOTS_ALLERGENES[0][1];
+        var gluten = p.ingredients.filter(function (g) { return motGluten.test(g.nom) && !MOT_DERIVE.test(g.nom); }).map(function (g) { return g.nom; });
+        var avoine = p.ingredients.some(function (g) { return MOT_AVOINE.test(g.nom); });
+        return [
+          gluten.length ? h('div', { class: 'ingr-suggestion' }, h('span', { text: '« ' + gluten.join(' », « ') + ' » : le blé, l\'orge, le seigle et le malt contiennent du gluten. Sans la mention « sans gluten » sur l\'étiquette de cet ingrédient, le produit ne se vend pas à FLORE.' })) : null,
+          avoine ? h('div', { class: 'ingr-suggestion' }, h('span', { text: 'Avoine : elle est acceptée si son étiquette dit « sans gluten ». Écrivez aussi « avoine » dans les allergènes affichés sur votre stand.' })) : null,
+          manquants.length ? h('div', { class: 'ingr-suggestion' },
+            h('span', { text: 'D\'après vos ingrédients, vérifiez : ' + manquants.map(libelleAllergene).join(', ') + '.' }),
+            h('button', { type: 'button', class: 'bouton-lien', text: 'Cocher ' + (manquants.length > 1 ? 'ces allergènes' : 'cet allergène'), onclick: function () {
+              manquants.forEach(function (c) { if (p.allergenes.indexOf(c) < 0) p.allergenes.push(c); }); majAllergenes(); maj(); rendre();
+            } })) : null];
       }
       function rendre() {
         if (p.ingredients.length) p.composition = compo();
         var n = p.ingredients.length, ph = p.ingredients.filter(function (g) { return g.etiquette; }).length;
         remplacer(zone,
           h('div', { class: 'ingr-tete' }, h('b', { text: 'Ses ingrédients' }),
-            n ? h('span', { class: 'ingr-compte' + (ph === n ? ' complet' : ''), text: ph === n ? '✓ Toutes les étiquettes sont là' : (n - ph) + ' photo' + (n - ph > 1 ? 's' : '') + ' d\'étiquette à ajouter' }) : null),
-          n ? null : h('p', { class: 'discret', text: 'Ajoutez les ingrédients un par un, comme sur une étiquette. Pour chacun, prenez en photo son étiquette : c\'est elle qui prouve ses mentions sans gluten et sans lactose. On ne vous demande jamais votre recette.' }),
+            n ? h('span', { class: 'ingr-compte' + (ph === n ? ' complet' : ''), text: ph === n ? '✓ Toutes les étiquettes sont là' : (n - ph) + ' ingrédient' + (n - ph > 1 ? 's' : '') + ' sans photo d\'étiquette' }) : null),
+          n ? null : h('p', { class: 'discret', text: 'Ajoutez les ingrédients un par un, comme sur une étiquette. On ne vous demande jamais votre recette. Exemple : « farine de riz », la marque du paquet, et une photo nette de sa liste d\'ingrédients.' }),
+          ph === n && n ? null : h('p', { class: 'discret', text: 'La photo prouve l\'ingrédient : farines, amidons, chocolat, levure, épices, sauces, avoine, laitages. Fruits, légumes, œufs, viande, poisson et riz nature : pas de photo à faire.' }),
           n ? h('ol', { class: 'ingr-liste' }, p.ingredients.map(ligne)) : null,
           lecture() ? null : formAjout(),
           n ? h('p', { class: 'ingr-compo' }, h('span', { text: 'Composition affichée : ' }), compo()) : null,
@@ -3112,11 +3141,11 @@
 
     // « Pourquoi on vous le demande » : une phrase qui change avec la réponse, pour comprendre au lieu de subir
     var POURQUOI_FAB = {
-      '': 'Pourquoi on le demande : le risque de traces de gluten ou de lait dépend de l\'endroit où le produit est fabriqué.',
+      '': 'Pourquoi on le demande : le risque de traces de gluten dépend de l\'endroit où le produit est fabriqué. Votre réponse dit quelle preuve il faut joindre.',
       atelier: 'Ce qu\'on travaille d\'autre dans votre atelier peut laisser des traces : c\'est l\'objet de « Là où vous fabriquez », juste après vos produits.',
       laboratoire: 'D\'autres y travaillent peut-être le blé ou le lait : c\'est l\'objet de « Là où vous fabriquez », juste après vos produits.',
       sur_place: 'Préparé sur le stand le jour J : FLORE vérifie votre cuisson, votre plan de travail et la séparation des ustensiles.',
-      fournisseur: 'Fabriqué par un autre : c\'est son étiquette ou sa fiche technique qui fait foi. Ajoutez-la en photo dans ce produit.' };
+      fournisseur: 'Fabriqué par un autre : c\'est son étiquette qui fait foi. Ajoutez-la en photo dans ce produit. Elle manque ? La fiche du fabricant la remplace.' };
     var POURQUOI_CONS = {
       '': 'Pourquoi on le demande : un produit frais qui reste trop longtemps hors du froid peut rendre malade.',
       ambiant: 'Rien de particulier à prévoir : il se garde à température ambiante.',
@@ -3148,7 +3177,7 @@
       var maj = function () { s.sauver(); majAlertes(); majPourquoi(); majFroid(); majAtelier(); };
       var resumeAll = h('span');
       var zoneAll = h('div', { class: 'allergenes' });
-      var majResume = function () { resumeAll.textContent = 'Allergènes présents (' + p.allergenes.length + ')'; };
+      var majResume = function () { resumeAll.textContent = p.allergenes.length ? 'Allergènes présents (' + p.allergenes.length + ')' : 'Allergènes : aucun coché'; };
       function rendreAllergenes() {
         remplacer(zoneAll, ALLERGENES.map(function (a) {
           return h('label', { class: 'case' }, h('input', { type: 'checkbox', checked: p.allergenes.indexOf(a[0]) >= 0, disabled: lecture(), onchange: function (ev) {
@@ -3227,8 +3256,10 @@
             h('option', { value: '', text: 'Choisir…' }),
             SOURCES.map(function (o) { var opt = h('option', { value: o[0], text: o[1] }); if (p.source === o[0]) opt.selected = true; return opt; }))),
         h('details', { class: 'repli', open: !p.emballe }, h('summary', null, resumeAll),
-          p.emballe ? h('p', { class: 'discret', text: 'Facultatif pour un produit emballé : son étiquette fait foi.' }) : null,
-          h('p', { class: 'discret', text: 'Un produit « sans lactose » peut contenir du lait délactosé : cochez alors Lait.' }),
+          h('p', { class: 'discret', text: p.emballe
+            ? 'Recopiez les allergènes de l\'étiquette (en gras ou en majuscules), et ceux annoncés en traces (« peut contenir »).'
+            : 'Cochez les allergènes de tous vos ingrédients, et ceux annoncés en traces (« peut contenir »).' }),
+          h('p', { class: 'discret', text: 'Lait délactosé, ou lactose ajouté dans un ingrédient : cochez Lait. Aucun de ces allergènes dans le produit : ne cochez rien.' }),
           zoneAll),
         zoneAlertes);
     }
@@ -3314,14 +3345,21 @@
     }
     // La conséquence de chaque réponse, écrite noir sur blanc
     function rendreAnalyse() {
-      var noms = atelierBesoin(m.produits).gluten.map(function (q) { return String(q.nom || '').trim() || 'un produit sans nom'; }).join(', ');
+      var L = atelierBesoin(m.produits).gluten, noms = nomsProduits(L, 4), pl = L.length > 1;
+      var piece = fichiersDe('certification').some(function (d) { return d.etat !== 'a_refaire'; });
+      var versDocuments = function () { return h('a', { href: '#/documents', text: 'Mes documents' }); };
       remplacer(zoneAnalyse,
-        m.atelier_partage === false ? h('div', { class: 'message message-ok', text: 'Pas de gluten dans votre lieu de fabrication : ' + noms + ' peu' + (noms.indexOf(',') >= 0 ? 'vent' : 't') + ' être annoncé' + (noms.indexOf(',') >= 0 ? 's' : '') + ' sans gluten.' }) : null,
+        m.atelier_partage === false && L.length ? h('div', { class: 'message message-ok' },
+          'Atelier entièrement sans gluten : pas d\'analyse à fournir. ',
+          piece ? ['Votre pièce est bien dans ', versDocuments(), '.']
+            : ['Déposez dans ', versDocuments(), ' une attestation sur l\'honneur, ou votre licence AFDIAG. Un exemple à recopier vous y attend.']) : null,
         m.atelier_partage === true ? h('div', { class: 'pile', style: 'gap:8px' },
-          caseACocher('J\'ai une analyse (moins de 20 mg de gluten par kg) ou une certification sans gluten pour ces produits.', m.analyse_ou_certification, function (v) { m.analyse_ou_certification = v; s.sauver(); rendreAnalyse(); rendreListe(); }),
-          m.analyse_ou_certification
-            ? h('div', { class: 'message message-ok' }, 'C\'est elle qui prouve l\'absence de traces : ces produits peuvent être annoncés sans gluten. Envoyez-la dans ', h('a', { href: '#/documents', text: 'Mes documents' }), ', rubrique « Analyse ou certification ».')
-            : h('div', { class: 'message message-erreur', role: 'alert', text: 'Sans analyse ni certification, rien ne prouve l\'absence de traces : ' + noms + ' ne peu' + (noms.indexOf(',') >= 0 ? 'vent' : 't') + ' pas être annoncé' + (noms.indexOf(',') >= 0 ? 's' : '') + ' sans gluten à FLORE. Ajoutez une analyse' + ', ou retirez ces produits : à FLORE, tout est sans gluten.' })) : null);
+          caseACocher('J\'ai ' + REGLE_ATELIER + ' pour ces produits.', m.analyse_ou_certification, function (v) { m.analyse_ou_certification = v; s.sauver(); rendreAnalyse(); rendreListe(); }),
+          !L.length ? null : m.analyse_ou_certification
+            ? (piece ? h('div', { class: 'message message-ok' }, 'Votre pièce est bien dans ', versDocuments(), '. FLORE la vérifie.')
+              : h('div', { class: 'message message-alerte' }, 'Il reste à la déposer dans ', versDocuments(), ', rubrique « Analyse ou certification ». Une bonne pièce montre le nom du produit, le laboratoire ou l\'organisme, la date et le résultat.'))
+            : h('div', { class: 'message message-erreur', role: 'alert' }, h('p', { text: 'Sans analyse ni certification, ' + noms + (pl ? ' ne se vendent pas' : ' ne se vend pas') + ' à FLORE : rien ne prouve l\'absence de traces.' }),
+              h('p', { text: 'Vous avez ce document ? Cochez la case ci-dessus. Vous ne l\'avez pas ? Retirez ' + (pl ? 'ces produits' : 'ce produit') + ', ou écrivez-nous dans Mes messages.' }))) : null);
     }
     var concerneG = h('p'), concerneL = h('p');
     var partG = h('div', { class: 'pile', style: 'gap:10px' },
@@ -3329,6 +3367,7 @@
       h('p', { class: 'prod-pourquoi', text: 'Pourquoi on le demande : la farine reste en suspension dans l\'air et se dépose partout, sur le plan de travail comme dans les bacs. Pour une personne cœliaque, une trace invisible suffit à la rendre malade.' }),
       concerneG,
       h('p', { class: 'etiquette' }, 'Dans ce lieu, travaille-t-on aussi du blé, de l\'orge, du seigle ou une farine avec gluten ?', lecture() ? null : marqueRequis()),
+      h('p', { class: 'prod-pourquoi', text: 'Répondez « Non » si aucun produit avec gluten n\'entre dans ce lieu, votre cuisine familiale comprise.' }),
       groupeRadios('atelier', [[true, 'Oui'], [false, 'Non']], m.atelier_partage, function (v) { m.atelier_partage = v; s.sauver(); rendreAnalyse(); rendreListe(); }),
       zoneAnalyse);
     var partL = h('div', { class: 'pile', style: 'gap:10px;margin-top:12px;padding-top:14px;border-top:1px solid var(--ligne)' },
@@ -3342,7 +3381,7 @@
     var signatureAtelier = '';
     function majAtelier() {
       var B = atelierBesoin(m.produits);
-      var nomsDe = function (L) { return L.map(function (q) { return String(q.nom || '').trim() || 'un produit sans nom'; }).join(', '); };
+      var nomsDe = nomsProduits;
       var sig = nomsDe(B.gluten) + '|' + nomsDe(B.lait);
       carteAtelier.hidden = !B.gluten.length && !B.lait.length;
       // .pile impose display:flex, plus fort que l'attribut hidden : on masque par le style
@@ -3390,7 +3429,10 @@
         caseACocher(DECLARATION, m.declaration_honneur, function (v) { m.declaration_honneur = v; s.sauver(); }),
         e.declaration_honneur && e.declaration_le ? h('p', { class: 'discret', text: 'Déclaration enregistrée le ' + dateCourte(e.declaration_le) + '.' }) : null]),
       barreEnregistrer('Enregistrer mes produits', function () {
-        if (bloquant()) throw new Error('Avec un atelier partagé, ce produit ne peut pas être annoncé sans gluten, sauf analyse ou certification.');
+        if (bloquant()) throw new Error('Produits non enregistrés : du gluten entre dans votre atelier. Vous avez une analyse ou une certification ? Cochez la case dans « Là où vous fabriquez ». Sinon, retirez le produit : sans cette preuve, il ne se vend pas à FLORE.');
+        // La base refuse aussi un produit dont on ignore l'atelier : on dit lequel, au lieu d'un refus sans explication
+        var sansLieu = m.atelier_partage === true && !m.analyse_ou_certification ? m.produits.filter(function (p) { return p.sans_gluten && !p.fabrication; }) : [];
+        if (sansLieu.length) throw new Error('Produits non enregistrés. Répondez à « Où est-il fabriqué ? » pour : ' + nomsProduits(sansLieu, 3) + '.');
         if (m.produits.some(function (p) { return !String(p.nom || '').trim(); })) throw new Error('Chaque produit doit avoir un nom. Complétez-le ou retirez le produit.');
         if (cuisine && m.produits.length && !m.produits.some(function (p) { return p.format_mini; })) throw new Error('Au Jardin des Saveurs, au moins un produit doit être en format mini à petit prix (la part, la mini-portion).');
         if (cuisine && m.produits.some(function (p) { return p.format_mini && (p.prix_public === '' || p.prix_public === null || p.prix_public === undefined); })) throw new Error('Indiquez le prix public de votre format mini.');
@@ -3404,12 +3446,22 @@
 
   function pageDocuments() {
     var raisonHygiene = hygieneRequise(etat.fiche);
-    var bloc = function (type, requis, aide) {
+    // La preuve sans gluten dépend de « Là où vous fabriquez » (Mes produits) : mêmes règles que la charte, art. 4
+    var preuve = preuveGluten(etat.fiche);
+    var aidePreuve = !preuve ? null : preuve.type === 'analyse'
+      ? 'Demandée pour ' + preuve.noms + ', car du gluten entre aussi dans votre atelier : ' + REGLE_ATELIER + '. Sans elle, ' + (preuve.plusieurs ? 'ces produits ne se vendent pas' : 'ce produit ne se vend pas') + ' à FLORE. Une bonne pièce montre le nom du produit, le laboratoire ou l\'organisme, la date et le résultat.'
+      : 'Demandée pour ' + preuve.noms + '. Votre atelier est entièrement sans gluten : une attestation sur l\'honneur suffit, ou votre licence AFDIAG. Pas d\'analyse à fournir.';
+    var modeleAttestation = preuve && preuve.type === 'attestation' && !fichiersDe('certification').length ? h('details', { class: 'repli' },
+      h('summary', { text: 'Un exemple d\'attestation à recopier' }),
+      h('p', { text: '« Je soussigné(e) (prénom et nom), responsable de (nom de l\'entreprise), atteste sur l\'honneur que mon atelier, situé (adresse), est entièrement sans gluten : aucun produit avec gluten n\'y entre. Fait le (date). » Puis votre signature.' }),
+      h('p', { class: 'discret', text: 'Sur papier, à la main ou à l\'ordinateur : une photo suffit.' })) : null;
+    var bloc = function (type, requis, aide, demandee) {
       var d = DOCS[type];
       return h('section', { class: 'carte' },
         h('div', { class: 'actions', style: 'justify-content:space-between' }, h('h2', null, d.titre, requis ? marqueRequis() : null),
-          requis ? pastille('alerte', 'Obligatoire') : pastille('neutre', 'Si concerné')),
+          requis ? pastille('alerte', 'Obligatoire') : demandee ? pastille('alerte', 'Demandée') : pastille('neutre', 'Si concerné')),
         h('p', { class: 'discret', text: aide || d.aide }),
+        type === 'certification' ? modeleAttestation : null,
         blocFichiers(type, fichiersDe(type).length ? 'Ajouter un autre fichier' : 'Choisir un fichier', { photo: true }));
     };
     return h('div', { class: 'pile' },
@@ -3419,7 +3471,7 @@
       bloc('assurance', true),
       bloc('kbis', true, 'Un extrait Kbis de moins de 6 mois, ou votre avis de situation SIRENE, gratuit et téléchargeable en une minute sur avis-situation-sirene.insee.fr avec votre SIRET. Il montre que votre activité est bien en cours. Association sans SIRET : votre récépissé de déclaration en préfecture.'),
       bloc('hygiene', !!raisonHygiene, raisonHygiene ? 'Obligatoire pour vous, car ' + raisonHygiene + ' : attestation de formation à l\'hygiène alimentaire (14 h), ou justificatif de 3 ans d\'expérience dans l\'alimentaire du responsable du stand, à déposer avant le 31 mars.' : 'Seulement pour les stands du Jardin des Saveurs.'),
-      bloc('certification', false),
+      bloc('certification', false, aidePreuve, !!preuve),
       bloc('autre', false));
   }
 

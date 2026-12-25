@@ -23,7 +23,7 @@
   function chargerScript(src) {
     return new Promise(function (ok, ko) {
       var s = document.createElement('script');
-      s.src = src; s.onload = ok; s.onerror = function () { ko(new Error('Conversion indisponible.')); };
+      s.src = src; s.integrity = 'sha384-OTofQ0MEeiSgh62havBcemCIK0gqj809wX6UA0uPISNMRnR6NZyCdGzX3SbLrgwL'; s.crossOrigin = 'anonymous'; s.onload = ok; s.onerror = function () { ko(new Error('Conversion indisponible.')); };
       document.head.appendChild(s);
     });
   }

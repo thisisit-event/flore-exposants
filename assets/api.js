@@ -394,8 +394,8 @@
           ['atelier_partage', 'analyse_ou_certification', 'declaration_honneur'].forEach(function (k) { if (k in d) e[k] = d[k]; });
           if (d.declaration_honneur && !e.declaration_le) e.declaration_le = new Date().toISOString();
           if (d.produits) fiche.produits = d.produits.map(function (p) { return Object.assign({ id: p.id || uuid() }, p); });
-          if (e.atelier_partage && !e.analyse_ou_certification && fiche.produits.some(function (p) { return p.sans_gluten; })) {
-            throw new Error('Avec un atelier partagé, ce produit ne peut pas être annoncé sans gluten, sauf analyse ou certification.');
+          if (e.atelier_partage && !e.analyse_ou_certification && fiche.produits.some(function (p) { return p.sans_gluten && ['sur_place', 'fournisseur'].indexOf(p.fabrication) < 0; })) {
+            throw new Error('Du gluten entre dans votre atelier : il faut une analyse (20 mg/kg au plus) ou une certification sans gluten. Sans elle, un produit qui en sort ne se vend pas à FLORE.');
           }
         } else if (section === 'document_ajouter') {
           var doc = { id: uuid(), type: d.type, chemin: d.chemin, nom_original: d.nom_original, taille: d.taille, format: d.format, etat: 'recu', commentaire_flore: null, cree_le: new Date().toISOString() };

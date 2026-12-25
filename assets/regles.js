@@ -2,6 +2,8 @@
 // Source : dossier d'inscription du 22/11/2026, mis à jour par les décisions 2027
 // (pas de food truck, dégustation autorisée en Boutique, emplacement nu à 99 € HT, options payantes),
 // puis par la relecture du 15/12/2026 (zéro gluten partout, gaz interdit, paiement en ligne, remboursement).
+// Alimentaire : mêmes règles que la charte alimentaire signée (articles 1 à 6). Une règle qui change se corrige ici,
+// dans la charte, dans le guide exposant et dans « Mes produits » (assets/app.js) en même temps.
 // confirmer : réponse pas encore confirmée par Ainterexpo (affichée comme « en cours de confirmation », hors quiz)
 // v : 'oui', 'non', 'si' (oui, à condition) ou 'info' (question ouverte) ; esp : espaces concernés (absent = tous) ; guide : ancre du guide exposant
 window.FLORE_REGLES = [
@@ -16,10 +18,14 @@ window.FLORE_REGLES = [
       r: 'Jamais. On vous demande la composition : les ingrédients avec leur marque, et les allergènes en MAJUSCULES. C\'est elle qui sert à l\'étiquette et à votre fiche sur le site.' },
     { q: 'Puis-je vendre un produit que je n\'ai pas déclaré ?', v: 'non',
       r: 'Seuls les produits et les marques déclarés dans Mes produits peuvent être vendus sur votre stand.' },
-    { q: 'Faut-il une certification sans gluten ?', v: 'non', guide: 'sans-gluten',
-      r: 'Elle n\'est pas obligatoire. On vous demande la photo des étiquettes de vos ingrédients à risque (farines, chocolat, levure, épices, sauces, avoine). Une analyse (moins de 20 ppm) ou une certification renforce votre dossier.' },
+    { q: 'Faut-il une analyse ou une certification sans gluten ?', v: 'info', guide: 'sans-gluten',
+      r: 'Seulement si votre atelier travaille aussi du blé : une analyse (20 mg/kg au plus) ou une certification est alors demandée. Atelier entièrement sans gluten : une attestation sur l\'honneur ou votre licence AFDIAG suffit. Dans tous les cas, on vous demande la photo des étiquettes de vos ingrédients à risque (farines, amidons, chocolat, levure, épices, sauces, avoine).' },
     { q: 'Je prépare dans un atelier qui travaille aussi le blé : c\'est possible ?', v: 'si', guide: 'contamination-croisee',
-      r: 'Possible, mais sans analyse ni certification, vous ne pouvez pas présenter vos produits comme sans gluten.' },
+      r: 'Il faut une analyse (20 mg/kg au plus) ou une certification sans gluten pour ces produits. Sans elle, ils ne se vendent pas à FLORE. Vous la déposez dans Mes documents.' },
+    { q: 'L\'étiquette dit « peut contenir des traces de gluten » : puis-je vendre le produit ?', v: 'non', guide: 'sans-gluten',
+      r: 'Les traces de gluten sont refusées partout à FLORE, dans un produit emballé comme dans un ingrédient de votre recette. Choisissez une autre marque. Les traces de lait sont acceptées, avec l\'allergène Lait affiché.' },
+    { q: 'L\'avoine est-elle acceptée ?', v: 'si', guide: 'sans-gluten',
+      r: 'Seulement certifiée sans gluten. Écrivez « avoine » dans la composition et dans les allergènes affichés sur votre stand : certaines personnes cœliaques ne la tolèrent pas, même sans gluten.' },
     { q: 'Puis-je afficher le logo de l\'épi de blé barré ?', v: 'non', guide: 'sans-gluten',
       r: 'L\'épi barré reste sur l\'emballage des produits qui le portent, jamais sur le stand ni sur les affiches.' },
     { q: 'Un format mini est-il obligatoire ?', v: 'oui', esp: ['jardin'], guide: 'bien-vendre',
@@ -33,7 +39,7 @@ window.FLORE_REGLES = [
     { q: 'Puis-je faire goûter mes produits en Boutique ?', v: 'si', esp: ['boutique'], guide: 'degustation',
       r: 'À trois conditions : vous servez à la pince, les produits à goûter sont sous une cloche ou un support fermé, et les produits frais restent en vitrine réfrigérée. Un produit déballé est sans gluten et sans lactose.' },
     { q: 'J\'ai des produits frais : que faut-il prévoir ?', v: 'info', guide: 'froid-et-hygiene',
-      r: 'Un frigo ou une vitrine branchés sur le stand, à +4 °C au plus (c\'est la loi), avec un thermomètre visible et vos relevés de température notés par écrit. La glacière ne sert qu\'au trajet. FLORE ne fournit ni chambre froide ni réfrigérateur : le vôtre, ou l\'option dans Mon stand.' },
+      r: 'Un frigo ou une vitrine branchés sur le stand, à +4 °C au plus (+3 °C pour une préparation faite à l\'avance, +2 °C pour la viande hachée et le poisson frais), avec un thermomètre visible et vos relevés de température notés par écrit. La glacière ne sert qu\'au trajet. FLORE ne fournit ni chambre froide ni réfrigérateur : le vôtre, ou l\'option dans Mon stand.' },
     { q: 'Puis-je servir du poisson cru ou de la viande crue ?', v: 'non', esp: ['jardin'], guide: 'froid-et-hygiene',
       r: 'Pas au Jardin des Saveurs en 2027. Et pour toute préparation à l\'œuf non cuite (mayonnaise, mousse, tiramisu), l\'œuf pasteurisé est obligatoire.' },
     { q: 'Je fabrique chez moi : c\'est possible ?', v: 'si', guide: 'froid-et-hygiene',
