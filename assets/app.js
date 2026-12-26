@@ -2862,7 +2862,7 @@
         h('h3', { text: 'Logo' }),
         blocFichiers('logo', logo ? 'Remplacer le logo' : 'Envoyer mon logo', { vignettes: true, imagesSeules: true, aide: 'Carré, 1 000 × 1 000 px. PNG transparent accepté.' }),
         h('h3', { text: 'Photos (de 1 à 4)' }),
-        blocFichiers('photo', 'Ajouter des photos', { vignettes: true, multiple: true, imagesSeules: true, photo: true, aide: 'Vos produits, votre stand, votre équipe. Horizontales, 2 000 × 1 500 px.' })]),
+        blocFichiers('photo', 'Ajouter des photos', { vignettes: true, multiple: true, imagesSeules: true, photo: true, aide: 'Vos produits, votre stand, votre équipe. Horizontales, 2 000 × 1 500 px. Ajoutez-en une verticale (1 600 × 2 000 px) d\'un produit, de près et sans texte : elle pourra servir à vous annoncer sur Instagram et Facebook.' })]),
       carte(null, [h('h2', { text: 'Photo de couverture (facultatif)' }),
         h('p', { class: 'discret', text: 'Le grand bandeau en haut de votre fiche. Idéalement une photo horizontale : votre vitrine, votre stand, vos produits. Sans photo, votre fiche prend un fond à vos couleurs.' }),
         couv ? h('div', { class: 'pile' }, couvChoix, couvInfo, couvApercus, h('ul', { class: 'fichiers' }, ligneFichier(couv)),
@@ -2883,7 +2883,7 @@
         c('contact_public_tel', { label: 'Téléphone affiché au public', type: 'tel', max: 30, inputmode: 'tel' }),
         c('contact_public_email', { label: 'E-mail affiché au public', type: 'email', max: 200 })), zoneLiens]),
       carte('Autorisation', h('label', { class: 'case' }, h('input', { type: 'checkbox', checked: m.autorisation_visuels, disabled: lecture(), onchange: function (ev) { m.autorisation_visuels = ev.target.checked; s.sauver(); } }),
-        h('span', null, 'J\'autorise MG Entertainment / FLORE à utiliser mon nom, mon logo et mes visuels pour la communication du festival : post collaboratif Instagram et Facebook, fiche sur le site, supports imprimés. Je garantis détenir les droits sur ces éléments.', marqueRequis()))),
+        h('span', null, 'J\'autorise MG Entertainment / FLORE à utiliser mon nom, mon logo et mes photos, y compris celles de mes produits, pour la communication du festival : post collaboratif Instagram et Facebook, fiche sur le site, supports imprimés. Je garantis détenir les droits sur ces éléments.', marqueRequis()))),
       etat.equipe || /[?&]equipe\b/.test(location.search) ? carteVisuels() : null);
 
     return h('div', { class: 'pile' },
@@ -3282,7 +3282,7 @@
         else cadre.appendChild(h('span', { text: 'Photo' }));
         remplacer(zone, cadre, h('div', { class: 'pile', style: 'gap:6px' },
           h('b', { text: 'Photo du produit' }),
-          h('span', { class: 'discret', text: message || 'Le produit seul, de face. Carrée, 1 200 × 1 200 px.' }),
+          h('span', { class: 'discret', text: message || 'Le produit seul, de face. Carrée, 1 200 × 1 200 px. Avec votre autorisation dans « Ma communication », elle pourra aussi servir à vous annoncer sur nos réseaux.' }),
           lecture() ? null : h('div', { class: 'actions' },
             input, h('label', { for: idF, class: 'bouton bouton-secondaire', text: doc ? 'Changer la photo' : 'Ajouter une photo' }),
             doc ? h('button', { type: 'button', class: 'bouton-lien', text: 'Retirer', onclick: function () {
