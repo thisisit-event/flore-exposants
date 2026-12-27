@@ -417,6 +417,6 @@
   });
 
   V.demarrer({ session: 'flore-club-session', titre: 'Club Influence', accroche: 'Ton espace Club Influence', lire: 'club_espace_lire', rendre: rendre, demo: demo, tu: true,
-    texteConnexion: 'Entre l\'adresse e-mail de ta demande : tu recevras un code de connexion à 6 chiffres.',
+    texteConnexion: 'Entre l\'adresse e-mail de ta demande : tu recevras un code de connexion.',
     texteFerme: 'Ton adresse est bien connectée, mais ton espace n\'est pas encore ouvert.' });
 })();

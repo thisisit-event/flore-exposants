@@ -453,6 +453,6 @@
   });
 
   V.demarrer({ session: 'flore-presse-session', titre: 'Espace presse', accroche: 'Votre espace presse', lire: 'presse_espace_lire', rendre: rendre, demo: demo,
-    texteConnexion: 'Saisissez votre adresse e-mail professionnelle : vous recevrez un code de connexion à 6 chiffres.',
+    texteConnexion: 'Saisissez votre adresse e-mail professionnelle : vous recevrez un code de connexion.',
     texteFerme: 'Votre adresse est bien connectée, mais l\'espace presse n\'est pas encore ouvert.' });
 })();

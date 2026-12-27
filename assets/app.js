@@ -3891,7 +3891,7 @@
     });
     remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:18px' },
       h('div', { class: 'titre-page' }, h('span', { class: 'surtitre', text: 'Connexion' }), h('h1', { text: 'Bienvenue sur votre espace' }),
-        h('p', { text: 'Saisissez l\'adresse e-mail que vous avez communiquée à FLORE. Vous recevez un code à 6 chiffres, puis vous arrivez directement dans votre espace.' })),
+        h('p', { text: 'Saisissez l\'adresse e-mail que vous avez communiquée à FLORE. Vous recevez un code de connexion, puis vous arrivez directement dans votre espace.' })),
       form,
       window.FLORE_DEMANDE ? h('p', { class: 'da-entre' }, 'Pas encore d\'accès ? ', h('button', { type: 'button', class: 'da-lien', text: 'Demander l\'accès', onclick: function () { etat.email = email.value.trim().toLowerCase(); ecranChoixDemande(false); } })) : null)));
     setTimeout(function () { email.focus(); }, 50);
@@ -3959,7 +3959,7 @@
     async function valider() {
       var v = code.value.replace(/\D/g, '');
       remplacer(msg);
-      if (v.length < 6) { remplacer(msg, h('div', { class: 'message message-alerte', role: 'alert', text: 'Saisissez les 6 chiffres du code.' })); return; }
+      if (v.length < 6) { remplacer(msg, h('div', { class: 'message message-alerte', role: 'alert', text: 'Saisissez tous les chiffres du code.' })); return; }
       bouton.disabled = true; bouton.textContent = 'Connexion…';
       try {
         await api.verifierCode(etat.email, v, etat.rester);
@@ -3973,7 +3973,7 @@
     form.addEventListener('submit', function (ev) { ev.preventDefault(); valider(); });
     code.addEventListener('input', function () {
       code.value = code.value.replace(/\D/g, '').slice(0, 8);
-      if (code.value.length === 6) valider();
+      if (code.value.length === 8) valider();   // code à 8 chiffres : envoi d'office ; plus court : le bouton
     });
     remplacer(app, h('div', { class: 'connexion' }, h('div', { class: 'carte pile', style: 'gap:18px' },
       h('div', { class: 'titre-page' }, h('span', { class: 'surtitre', text: 'Étape 2 sur 2' }), h('h1', { text: 'Saisissez votre code' }),

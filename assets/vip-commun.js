@@ -136,7 +136,7 @@
 
   function ecranEmail(msg) {
     sortie.classList.add('cache'); modeConnecte(false);
-    app.innerHTML = carteCx(titreCx(esc(opts.accroche || 'Bienvenue'), esc(opts.texteConnexion || 'Saisissez l\'adresse e-mail communiquée à FLORE. Vous recevrez un code de connexion à 6 chiffres.')) +
+    app.innerHTML = carteCx(titreCx(esc(opts.accroche || 'Bienvenue'), esc(opts.texteConnexion || 'Saisissez l\'adresse e-mail communiquée à FLORE. Vous recevrez un code de connexion.')) +
       '<form id="vip-f-email" class="vip-form"><label>Adresse e-mail<input type="email" name="email" autocomplete="email" required value="' + esc(email) + '"></label>' +
       '<button class="vip-btn" type="submit">Recevoir mon code</button><p class="vip-msg' + (msg ? ' err' : '') + '" role="status">' + esc(msg || '') + '</p></form>' +
       (ESPACE_DEMANDE && window.FLORE_DEMANDE ? '<p class="da-entre">' + T('Pas encore d\'accès ?', 'Pas encore d\'accès ?') + ' <button type="button" class="da-lien" id="vip-demander">Demander l\'accès</button></p>'
@@ -176,8 +176,8 @@
     window.FLORE_DEMANDE.monter(document.getElementById('vip-demande'), { espace: espace || ESPACE_DEMANDE, email: email, bouton: 'vip-btn', tu: !!opts.tu, note: typeof note === 'string' ? note : '', retour: function () { ecranEmail(); } });
   }
   function ecranCode() {
-    app.innerHTML = carteCx(titreCx(T('Votre code', 'Ton code'), 'Un code à 6 chiffres vient d\'être envoyé à <b>' + esc(email) + '</b>. ' + T('Pensez aux indésirables.', 'Pense à regarder tes indésirables.')) +
-      '<form id="vip-f-code" class="vip-form"><label>Code reçu<input name="code" class="vip-code-saisie" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>' +
+    app.innerHTML = carteCx(titreCx(T('Votre code', 'Ton code'), 'Un code vient d\'être envoyé à <b>' + esc(email) + '</b>. ' + T('Pensez aux indésirables.', 'Pense à regarder tes indésirables.')) +
+      '<form id="vip-f-code" class="vip-form"><label>Code reçu<input name="code" class="vip-code-saisie" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" maxlength="8" required></label>' +
       '<button class="vip-btn" type="submit">Me connecter</button><p class="vip-msg" role="status"></p><button type="button" class="vip-lien" id="vip-autre">Changer d\'adresse</button></form>');
     var f = document.getElementById('vip-f-code'); f.code.focus();
     document.getElementById('vip-autre').addEventListener('click', function () { ecranEmail(); });
