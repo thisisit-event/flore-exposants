@@ -14,6 +14,10 @@ await db.exec(`
   grant usage on schema public to anon, authenticated;
   -- Comme le projet réel : aucun droit automatique sur les nouvelles tables
   create schema auth; grant usage on schema auth to anon, authenticated, supabase_auth_admin;
+  -- Comptes, seconds codes et connexions : tables tenues par Supabase, réduites à ce que nos fonctions lisent (26/12/2026)
+  create table auth.users (id uuid primary key default gen_random_uuid(), email text, last_sign_in_at timestamptz);
+  create table auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid, status text);
+  create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid);
   create function auth.jwt() returns jsonb language sql stable as $$
     select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
   grant execute on function auth.jwt() to anon, authenticated, supabase_auth_admin;
