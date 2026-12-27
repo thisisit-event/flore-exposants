@@ -22288,3 +22288,221 @@ create trigger a_frein_formulaire before insert on public.partenaires_digital
 create trigger a_frein_formulaire before insert on public.demandes_acces
   for each row when (new.origine = 'site') execute function prive.formulaire_frein('acces');
 
+-- ======================================================================
+-- 20261225030000_deconnecter_partout.sql
+-- ======================================================================
+-- FLORE 2027 · Accès · « Déconnecter tous ses appareils » (téléphone ou ordinateur perdu)
+-- Repris TEL QUEL de la correction du 25/12/2026, revérifié le 26/12. PAS APPLIQUÉ. Attend l'accord de Morgan.
+--
+-- À QUOI ÇA SERT : fermer d'un coup toutes les connexions d'une adresse. Aujourd'hui une connexion n'a pas de fin côté serveur :
+-- les « 30 jours » du Dashboard sont comptés par l'appareil lui-même.
+-- Réservé à un administrateur complet, ou à Claude avec la clé du Trousseau. Un jeton déjà ouvert vit encore une heure au plus :
+-- pour couper tout de suite, retirer aussi l'accès de la personne.
+--
+-- COMMENT LE POSER
+--   1. Copier ce fichier dans /Users/morganspirli/Desktop/flore-exposants/supabase/migrations/
+--   2. cd /Users/morganspirli/Desktop/flore-exposants && ./scripts/appliquer-migrations.sh
+--      (essais et simulation : rien n'est modifié ; la liste ne doit citer que les fichiers attendus)
+--   3. La même commande avec --appliquer. Attendu à la fin : « Rien n'est ouvert aux visiteurs anonymes. »
+--   Avant l'étape 2, pour que les essais passent : poser une fois 0-bouchons-des-essais.diff (dossier des corrections), et
+--   copier le fichier .mjs du même nom que celui-ci dans flore-exposants/tests/blocs/.
+-- COMMENT S'EN SERVIR (Supabase > SQL Editor) : select public.acces_deconnecter('adresse de la personne');   la personne redemande un code.
+-- COMMENT VÉRIFIER : la réponse dit combien de connexions ont été fermées ; une ligne « deconnexion » apparaît dans le journal.
+-- COMMENT REVENIR EN ARRIÈRE : drop function public.acces_deconnecter(text);
+
+create or replace function public.acces_deconnecter(p_email text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_email text := lower(btrim(coalesce(p_email, '')));
+  v_n     int;
+begin
+  if not (public.est_admin_complet() or coalesce(current_setting('role', true), '') = 'service_role') then
+    raise exception 'Réservé à un administrateur complet.' using errcode = '42501';
+  end if;
+  if v_email = '' then raise exception 'Indiquez une adresse.' using errcode = '22023'; end if;
+  delete from auth.sessions s using auth.users u where u.id = s.user_id and lower(u.email) = v_email;
+  get diagnostics v_n = row_count;
+  insert into public.journal (qui, action, section, details)
+  values (coalesce(public.email_connecte(), 'claude'), 'deconnexion', 'acces', jsonb_build_object('email', v_email, 'sessions', v_n));
+  return jsonb_build_object('ok', true, 'sessions', v_n);
+end;
+$$;
+revoke execute on function public.acces_deconnecter(text) from public, anon;
+grant execute on function public.acces_deconnecter(text) to authenticated, service_role;
+
+-- ======================================================================
+-- 20261225040000_menage_droits.sql
+-- ======================================================================
+-- FLORE 2027 · Base · Ménage de droits inutiles (version du 26/12/2026, complète celle du 25/12)
+-- PRÉPARÉE, PAS APPLIQUÉE. Attend l'accord de Morgan.
+--
+-- À QUOI ÇA SERT : retirer aux comptes connectés des droits techniques dont aucune page ne se sert, et éviter qu'une
+-- fonction ajoutée demain soit ouverte à tout internet par simple oubli.
+--
+-- Ce n'est pas une porte ouverte aujourd'hui : l'adresse publique de la base ne sait pas vider une table, et les quatre
+-- fonctions citées en bas ne sont pas joignables de l'extérieur (contrôlé le 26/12). C'est une ceinture en plus.
+--
+-- COMMENT LE POSER
+--   1. Copier ce fichier dans /Users/morganspirli/Desktop/flore-exposants/supabase/migrations/
+--   2. cd /Users/morganspirli/Desktop/flore-exposants && ./scripts/appliquer-migrations.sh
+--      (essais et simulation : rien n'est modifié ; la liste ne doit citer que les fichiers attendus)
+--   3. La même commande avec --appliquer. Attendu à la fin : « Rien n'est ouvert aux visiteurs anonymes. »
+--   Avant l'étape 2, pour que les essais passent : poser une fois 0-bouchons-des-essais.diff (dossier des corrections), et
+--   copier le fichier .mjs du même nom que celui-ci dans flore-exposants/tests/blocs/.
+-- COMMENT VÉRIFIER : la requête de contrôle en bas de ce fichier rend 0, 0 et « non ».
+-- COMMENT REVENIR EN ARRIÈRE : les lignes « Retour en arrière » en bas de ce fichier.
+
+-- 1. Vider une table, y poser un déclencheur, une référence, ou lancer son entretien : inutile à un compte connecté.
+revoke truncate, references, trigger, maintain on all tables in schema public from authenticated;
+alter default privileges in schema public revoke truncate, references, trigger, maintain on tables from authenticated;
+
+-- 2. Une fonction neuve n'est plus appelable par tout le monde d'office : il faudra l'ouvrir exprès, par un « grant ».
+--    C'est déjà la règle écrite dans nos migrations (« revoke … from public » à chaque fonction) : ici, un oubli ne coûte plus rien.
+alter default privileges for role postgres revoke execute on functions from public;
+
+-- 3. Trois fonctions internes gardées ouvertes « à tous » par oubli, sans effet (elles sont dans des tiroirs fermés).
+revoke execute on function prive.fiche_json(uuid), droits.actions_maj(), droits.questions_compta_maj() from public;
+
+-- CONTRÔLE (lecture seule) :
+--   select
+--     (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+--       where n.nspname = 'public' and c.relkind = 'r'
+--         and has_table_privilege('authenticated', c.oid, 'TRUNCATE,REFERENCES,TRIGGER,MAINTAIN'))                as tables_encore_ouvertes,
+--     (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+--       where n.nspname in ('prive', 'droits') and has_function_privilege('anon', p.oid, 'EXECUTE'))              as fonctions_internes_ouvertes,
+--     case when exists (select 1 from pg_default_acl where defaclrole = 'postgres'::regrole and defaclnamespace = 0
+--       and defaclobjtype = 'f') then 'non' else 'oui' end                                                        as nouvelle_fonction_ouverte_a_tous;
+--
+-- Retour en arrière :
+--   grant truncate, references, trigger, maintain on all tables in schema public to authenticated;
+--   alter default privileges in schema public grant truncate, references, trigger, maintain on tables to authenticated;
+--   alter default privileges for role postgres grant execute on functions to public;
+--   grant execute on function prive.fiche_json(uuid), droits.actions_maj(), droits.questions_compta_maj() to public;
+
+-- ======================================================================
+-- 20261226210000_journal_profils_masques.sql
+-- ======================================================================
+-- FLORE 2027 · Journal · Les fiches des bénévoles et du comité n'y sont plus recopiées en clair
+-- PRÉPARÉE LE 26/12/2026, PAS APPLIQUÉE. Attend l'accord de Morgan. (Point NOUVEAU-base-comptes-3)
+--
+-- À QUOI ÇA SERT : le journal continue de dire qui a changé une fiche et quand, mais n'écrit plus les allergies, le régime,
+-- la date de naissance ni la personne à prévenir. Même quand on efface une personne : aujourd'hui, effacer une fiche
+-- recopie toute la fiche dans le journal.
+--
+-- COMMENT LA POSER
+--   1. Copier ce fichier dans flore-exposants/supabase/migrations/ et le .mjs du même nom dans flore-exposants/tests/blocs/
+--      (si une migration plus récente est déjà appliquée, renommer les deux avec une date plus récente)
+--   2. cd /Users/morganspirli/Desktop/flore-exposants && ./scripts/appliquer-migrations.sh        (essais et simulation)
+--   3. Vérifier que la simulation ne cite que les fichiers attendus, puis la même commande avec --appliquer
+--   4. Ensuite seulement, et si Morgan dit oui : nettoyer-anciennes-lignes.sql (même dossier)
+-- COMMENT VÉRIFIER : la requête de contrôle en bas de ce fichier rend « equipes_journal ».
+-- COMMENT REVENIR EN ARRIÈRE : retour-arriere.sql (même dossier). Aucune donnée n'est touchée par cette migration.
+-- ORDRE : les fichiers 20261225… du dossier de corrections « base-inconnu » portent une date plus ancienne. Les poser avant ou en
+--   même temps ; posés après, les renommer d'abord avec une date plus récente (la commande refuse une migration plus ancienne).
+-- AUCUN ÉCRAN NE CHANGE : aucune page du Dashboard ne lit ces lignes (cherché le 26/12 dans flore-qg/assets).
+-- ESSAYÉE le 26/12/2026 sur une copie de la base en mémoire, données inventées : défaut reproduit avant, disparu après, retour en
+--   arrière à l'identique. Toute la suite du dépôt avec les deux fichiers de ce dossier : 3 167 essais réussis, 0 échec.
+--   Avec celles de « base-inconnu » en plus : 3 186 réussis, 0 échec. Jamais posée dans la vraie base.
+
+create or replace function droits.equipes_journal()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_qui   text := coalesce(nullif(current_setting('flore.qui', true), ''), public.email_connecte(), 'claude');
+  v_new   jsonb := case when tg_op = 'DELETE' then null else to_jsonb(new) end;
+  v_old   jsonb := case when tg_op = 'INSERT' then null else to_jsonb(old) end;
+  v_ligne jsonb := coalesce(v_new, v_old);
+  v_prive text[] := case tg_table_name
+                      when 'personnes' then array['prenom', 'nom', 'competences', 'taille']
+                      when 'personnes_coordonnees' then array['telephone', 'email', 'ville', 'message', 'notes']
+                      -- Profils : tout est masqué, sauf cette courte liste (dates et accords oui/non). Un champ ajouté demain
+                      -- sera masqué d'office.
+                      when 'personnes_profils' then array(
+                        select k from jsonb_object_keys(v_ligne) as k
+                         where k <> all (array['personne_id', 'repondu_le', 'cree_le', 'image_nom', 'image_photo', 'image_metier',
+                                               'image_instagram', 'image_signee_le', 'convention_version', 'convention_signee_le']))
+                      else '{}'::text[] end;
+  v_det   jsonb;
+  v_modif jsonb;
+begin
+  v_det := jsonb_strip_nulls(jsonb_build_object(
+             'id', v_ligne -> 'id', 'personne_id', v_ligne -> 'personne_id', 'poste_id', v_ligne -> 'poste_id',
+             'code', v_ligne -> 'code',
+             'nom', case when tg_table_name in ('equipes', 'postes') then v_ligne -> 'nom' end));
+  if tg_op = 'UPDATE' then
+    select jsonb_object_agg(n.cle, case when n.cle = any (v_prive) then '"(modifié)"'::jsonb else n.valeur end)
+      into v_modif
+      from jsonb_each(v_new) as n(cle, valeur)
+     where n.cle not in ('maj_le', 'maj_par', 'statut_le', 'statut_par')
+       and (v_old -> n.cle) is distinct from n.valeur;
+    if v_modif is null then return null; end if;
+    v_det := v_det || v_modif;
+  elsif tg_table_name = 'personnes' then
+    v_det := v_det || jsonb_strip_nulls(jsonb_build_object('type', v_ligne -> 'type', 'statut', v_ligne -> 'statut',
+                                                            'source', v_ligne -> 'source'));
+  elsif tg_table_name in ('equipes', 'postes') and tg_op = 'INSERT' then
+    v_det := v_det || (v_ligne - 'cree_le' - 'maj_le' - 'maj_par' - 'creneaux');
+  end if;
+  insert into public.journal (exposant_id, qui, action, section, details)
+  values (null, v_qui, case tg_op when 'INSERT' then 'ajout' when 'UPDATE' then 'modification' else 'suppression' end,
+          tg_table_name, v_det);
+  return null;
+end;
+$function$;
+
+create or replace trigger personnes_profils_journal
+  after insert or delete or update on public.personnes_profils
+  for each row execute function droits.equipes_journal();
+
+-- Contrôle : select p.proname from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+--            where t.tgrelid = 'public.personnes_profils'::regclass and t.tgname = 'personnes_profils_journal';
+
+-- ======================================================================
+-- 20261226210200_champs_internes.sql
+-- ======================================================================
+-- FLORE 2027 · Espace exposant · Deux champs internes ne partent plus vers l'exposant
+-- PRÉPARÉE LE 26/12/2026, PAS APPLIQUÉE. Attend l'accord de Morgan. (Point ACCES-C5 du 25/12, confort)
+--
+-- À QUOI ÇA SERT : quand quelqu'un de l'équipe coche « produits vérifiés » ou change un produit, son adresse mail part aussi dans
+--   les données envoyées à l'espace de l'exposant (produits_verifies_par, modifie_flore_par). Rien ne l'affiche, mais elle s'y lit.
+--   Les deux champs sont vides dans la vraie base au 26/12/2026 : personne n'est concerné, on ferme avant que ça serve.
+-- CE QUI NE CHANGE PAS : l'exposant voit toujours la date et « à confirmer » ; le Dashboard lit ces champs dans les tables, comme avant.
+--
+-- COMMENT LA POSER
+--   1. Copier ce fichier dans flore-exposants/supabase/migrations/ et le .mjs du même nom dans flore-exposants/tests/blocs/
+--      (si une migration plus récente est déjà appliquée, renommer les deux avec une date plus récente)
+--   2. cd /Users/morganspirli/Desktop/flore-exposants && ./scripts/appliquer-migrations.sh        (essais et simulation)
+--   3. Vérifier que la simulation ne cite que les fichiers attendus, puis la même commande avec --appliquer
+-- COMMENT VÉRIFIER : ouvrir un espace exposant, il s'affiche comme avant.
+-- COMMENT REVENIR EN ARRIÈRE : retour-arriere.sql (même dossier). Aucune donnée n'est touchée.
+-- Si la fonction a changé depuis le 26/12, la migration s'arrête sans rien écrire.
+-- ESSAYÉE le 26/12/2026 sur une copie de la base en mémoire, comptes inventés : défaut reproduit avant, disparu après, retour en arrière
+--   à l'identique. Le texte de départ de la fonction est exactement celui de la vraie base (même empreinte). Avec toutes les autres
+--   corrections : 3 191 essais réussis, 0 échec. Jamais posée dans la vraie base.
+
+do $$
+declare
+  v_def  text := pg_get_functiondef('prive.fiche_json(uuid)'::regprocedure);
+  v_nouv text;
+begin
+  v_nouv := replace(v_def, $a$- 'fiche_site_par' - 'fiche_publique' - 'fiche_publique_par'$a$,
+                           $a$- 'fiche_site_par' - 'fiche_publique' - 'fiche_publique_par' - 'produits_verifies_par'$a$);
+  if v_nouv = v_def then
+    raise exception 'prive.fiche_json : liste des champs retirés introuvable, migration à revoir';
+  end if;
+  v_def := v_nouv;
+  v_nouv := replace(v_def, $a$to_jsonb(x) - 'exposant_id' order by x.ordre$a$, $a$to_jsonb(x) - 'exposant_id' - 'modifie_flore_par' order by x.ordre$a$);
+  if v_nouv = v_def then
+    raise exception 'prive.fiche_json : liste des produits introuvable, migration à revoir';
+  end if;
+  execute v_nouv;
+end;
+$$;
+
