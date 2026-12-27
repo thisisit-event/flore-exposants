@@ -113,6 +113,6 @@ window.FLORE_REGLES = [
     { q: 'Et le jour J ?', v: 'info',
       r: 'Un produit non déclaré ou non conforme est retiré de la vente. En cas de manque ou de doute sérieux, FLORE peut refuser l\'ouverture du stand ou le fermer, sans remboursement.' },
     { q: 'Puis-je annuler ma participation ?', v: 'non',
-      r: 'Le paiement confirme votre place : l\'emplacement et les options ne sont pas remboursables. Si le festival est annulé pour force majeure, vous choisissez : le remboursement de l\'emplacement ou le report en 2028 ; les options sont remboursées dans la limite de ce qu\'Ainterexpo rembourse.' }
+      r: 'FLORE vérifie d\'abord les points essentiels de votre dossier, puis ouvre le paiement. Le paiement confirme votre place : l\'emplacement et les options ne sont pas remboursables. Si le festival est annulé pour force majeure, vous choisissez : le remboursement de l\'emplacement ou le report en 2028 ; les options sont remboursées dans la limite de ce qu\'Ainterexpo rembourse.' }
   ] }
 ];

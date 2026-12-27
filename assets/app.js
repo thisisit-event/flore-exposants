@@ -460,6 +460,12 @@
   function gratuit(f) { return !!(f && f.exposant && f.exposant.espace === 'cocon'); }
   var TXT_COCON = 'Le Cocon est gratuit : pas d\'emplacement à payer. En échange, vous proposez vos services librement aux festivaliers. FLORE confirme votre place après avoir relu votre dossier.';
 
+  // Paiement après contrôle (décision de Morgan du 27/12/2026) : FLORE vérifie les points essentiels, puis ouvre le paiement
+  var TXT_ESSENTIELS = 'votre entreprise, vos produits avec leurs étiquettes, votre lieu de fabrication, vos appareils de cuisson si vous cuisinez, et vos signatures (CGV et charte)';
+  // Points vérifiés, lien en préparation : le paiement est « autorisé », ou la facture est déjà partie ou payée
+  var TXT_VERIFIE = 'FLORE a vérifié les points essentiels : votre lien de paiement arrive dans Mes paiements.';
+  function essentielsVus(f) { return ['autorise', 'a_regler', 'paye'].indexOf((paiementDe(f, 'emplacement') || {}).statut) >= 0 || ['envoyee', 'payee', 'offert'].indexOf(f.exposant.facture_ticket) >= 0; }
+
   // Les trois dates de l'édition, avec la prochaine échéance
   function lesDates(f) {
     var p = f.parametres;
@@ -467,7 +473,7 @@
     var d1 = p.date_paiement_emplacement || '2027-01-01', d2 = p.date_options_figees || '2027-03-15', d3 = p.date_fiche_figee || '2027-03-31';
     var liste = [
       { cle: 'paiement', jour: d1, titre: 'Paiement de l\'emplacement', quand: 'À partir du ' + jourLong(d1, true), passee: auj >= d1,
-        texte: prix(p.prix_ticket_ht || 99) + ' HT, en ligne, depuis Mes paiements. C\'est ce paiement qui confirme votre place.' },
+        texte: prix(p.prix_ticket_ht || 99) + ' HT, en ligne, depuis Mes paiements' + (essentielsVus(f) ? '' : ', dès que FLORE a vérifié les points essentiels de votre dossier') + '. C\'est ce paiement qui confirme votre place.' },
       { cle: 'options', jour: d2, titre: 'Options et stand définitif', quand: jourLong(d2, true), passee: auj > d2,
         texte: 'Vos options et votre stand sont figés ce jour-là. La facture des options suit.' },
       { cle: 'fiche', jour: d3, titre: 'Dernier jour pour votre fiche', quand: jourLong(d3, true), passee: auj > d3,
@@ -1001,8 +1007,9 @@
     if (S === PLACE.confirmee) phrase = 'Votre place est confirmée' + (e.place_confirmee_le ? ' depuis le ' + dateLongue(e.place_confirmee_le) : '') + '.';
     else if (gratuit(f)) phrase = 'Le Cocon est gratuit : rien à payer. FLORE confirme votre place après avoir relu votre dossier.';
     else if (e.facture_ticket === 'envoyee') phrase = 'Votre facture est dans Mes paiements : son paiement confirme votre place.';
-    else if (lesDates(f).auj >= (p.date_paiement_emplacement || '2027-01-01')) phrase = 'Le paiement de l\'emplacement est ouvert : votre facture arrivera dans Mes paiements, son paiement confirme votre place.';
-    else phrase = 'Rien à régler pour l\'instant : le paiement de l\'emplacement ouvre le ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + ', c\'est lui qui confirme votre place.';
+    else if (essentielsVus(f)) phrase = TXT_VERIFIE + ' Son paiement confirme votre place.';
+    else if (lesDates(f).auj >= (p.date_paiement_emplacement || '2027-01-01')) phrase = 'Votre paiement s\'ouvre dès que FLORE a vérifié les points essentiels : ' + TXT_ESSENTIELS + '. C\'est lui qui confirme votre place.';
+    else phrase = 'Rien à régler pour l\'instant : votre paiement s\'ouvre à partir du ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + ', dès que FLORE a vérifié les points essentiels de votre dossier. C\'est lui qui confirme votre place.';
 
     // À faire maintenant : les demandes de FLORE d'abord, puis une facture à régler, puis UNE étape
     var ESSENTIEL = ['coordonnees', 'stand', 'produits', 'documents', 'engagements'];
@@ -1070,7 +1077,7 @@
       : gratuit(f) ? { cle: 'place', etat: 'avenir', court: 'Place', titre: 'Place confirmée', texte: TXT_COCON }
       : e.facture_ticket === 'envoyee'
         ? { cle: 'place', etat: 'cours', court: 'Place', titre: 'Place confirmée', texte: 'Votre facture de ' + prix(p.prix_ticket_ht || 99) + ' HT est arrivée : son paiement confirme votre place.', action: { href: '#/paiements', texte: 'Payer mon emplacement' } }
-        : { cle: 'place', etat: 'avenir', court: 'Place', titre: 'Place confirmée', texte: 'Le paiement de l\'emplacement (' + prix(p.prix_ticket_ht || 99) + ' HT) ouvre le ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + '. Votre facture arrivera dans Mes paiements.' });
+        : { cle: 'place', etat: 'avenir', court: 'Place', titre: 'Place confirmée', texte: essentielsVus(f) ? TXT_VERIFIE : 'Le paiement de l\'emplacement (' + prix(p.prix_ticket_ht || 99) + ' HT) s\'ouvre à partir du ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + ', dès que FLORE a vérifié les points essentiels : ' + TXT_ESSENTIELS + '.' });
     // Premier temps : FLORE annonce la venue de l'exposant (fiche sur le site, post collaboratif)
     L.push(e.fiche_site_active
       ? { cle: 'annonce', court: 'Présence annoncée', etat: 'ok', titre: 'Présence annoncée', texte: 'Votre fiche est en ligne sur flore-festival.fr' + (e.fiche_publique_le ? ' depuis le ' + dateLongue(e.fiche_publique_le) : '') + ' : partagez-la à votre communauté.', lien: { href: lienFiche(e), texte: 'Voir ma fiche' } }
@@ -1320,10 +1327,10 @@
       heroFlore('Bienvenue parmi les exposants de FLORE', 'Merci de faire vivre la première édition du premier festival sans gluten et sans lactose.'),
       h('ol', { class: 'bienvenue-etapes' },
         bloc(1, 'Présentez-vous et présentez vos produits',
-          h('p', { text: 'Votre profil, votre stand, vos produits, vos photos. Tout s\'enregistre au fur et à mesure, dans l\'ordre que vous voulez : rien à envoyer, et vous avez jusqu\'au ' + limite + ' inclus.' })),
+          h('p', { text: 'Votre profil, votre stand, vos produits, vos photos. Tout s\'enregistre au fur et à mesure, dans l\'ordre que vous voulez : rien à envoyer, et vous avez jusqu\'au ' + limite + ' inclus.' + (gratuit(f) ? '' : ' Commencez par les points essentiels : ce sont eux qui ouvrent votre paiement.') })),
         gratuit(f) ? bloc(2, 'Votre place est offerte', h('p', { text: TXT_COCON })) :
         bloc(2, 'Réglez votre emplacement à partir du ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true),
-          h('p', { text: prix(p.prix_ticket_ht || 99) + ' HT, en ligne, depuis Mes paiements. C\'est ce paiement qui confirme votre place. Votre facture acquittée arrive ici le jour même ou le lendemain.' })),
+          h('p', { text: prix(p.prix_ticket_ht || 99) + ' HT, en ligne, depuis Mes paiements. Le paiement s\'ouvre dès que FLORE a vérifié les points essentiels : ' + TXT_ESSENTIELS + '. C\'est ce paiement qui confirme votre place. Votre facture acquittée arrive ici le jour même ou le lendemain.' })),
         bloc(3, 'FLORE relit, puis vous met en avant',
           h('p', { text: 'Votre fiche sur le site, le post collaboratif sur Instagram et Facebook, et le QR code de vos produits sur votre stand le jour J.' }))),
       carte('La promesse faite au public', h('div', { class: 'pile', style: 'gap:8px' },
@@ -1335,7 +1342,7 @@
           h('li', { text: 'la sécurité, sur son stand comme dans le hall.' })),
         h('details', { class: 'repli' }, h('summary', { text: 'Conditions de réservation' }),
           gratuit(f) ? h('p', { class: 'discret', text: 'Vous signez les CGV et la charte en ligne, dans Mes engagements. Elles évoluent jusqu\'au festival : chaque nouvelle version se signe à nouveau. ' + TXT_COCON }) :
-          h('p', { class: 'discret', text: 'Vous signez les CGV et la charte en ligne, dans Mes engagements. Elles évoluent jusqu\'au festival : chaque nouvelle version se signe à nouveau. Le paiement de l\'emplacement confirme votre place. Juste avant de payer, vous cochez « J\'ai lu le résumé des règles et mon offre les respecte » : vous payez en connaissance de cause, et une fausse déclaration ne donne lieu à aucun remboursement. Si votre dossier ne respecte pas la charte FLORE au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' (produits, documents), FLORE peut refuser votre stand : tout vous est alors remboursé. En cas d\'annulation pour force majeure, vous choisissez : le remboursement de l\'emplacement ou le report en 2028 ; les options sont remboursées dans la limite de ce qu\'Ainterexpo rembourse.' })))),
+          h('p', { class: 'discret', text: 'Vous signez les CGV et la charte en ligne, dans Mes engagements. Elles évoluent jusqu\'au festival : chaque nouvelle version se signe à nouveau. FLORE vérifie les points essentiels de votre dossier, puis ouvre le paiement. Le paiement de l\'emplacement confirme votre place. Juste avant de payer, vous cochez « J\'ai lu le résumé des règles et mon offre les respecte » : vous payez en connaissance de cause, et une fausse déclaration ne donne lieu à aucun remboursement. Si votre dossier ne respecte pas la charte FLORE au ' + jourLong(p.date_fiche_figee || '2027-03-31') + ' (produits, documents), FLORE peut refuser votre stand : tout vous est alors remboursé. En cas d\'annulation pour force majeure, vous choisissez : le remboursement de l\'emplacement ou le report en 2028 ; les options sont remboursées dans la limite de ce qu\'Ainterexpo rembourse.' })))),
       h('div', { class: 'actions' },
         h('a', { class: 'bouton bouton-principal', href: '#/coordonnees', text: 'Commencer par mon profil' }),
         h('a', { class: 'bouton bouton-secondaire', href: '#/accueil', text: 'Voir mon accueil' })));
@@ -1953,7 +1960,7 @@
       }
     } else if (expire) pied.push(h('p', { class: 'message message-alerte', text: 'Le lien de paiement a expiré. Écrivez-nous dans Mes messages : nous vous en envoyons un nouveau.' }));
     else if (st === 'avenir') pied.push(h('p', { class: 'fac-note', text: x ? 'Votre lien de paiement est en préparation : il arrive ici.'
-      : emp ? 'Le paiement ouvre le ' + dOuv + '. Le bouton pour payer arrive ici : votre place est confirmée dès le paiement, et votre facture acquittée suit le jour même ou le lendemain.'
+      : emp ? 'Le paiement s\'ouvre à partir du ' + dOuv + ', dès que FLORE a vérifié les points essentiels : ' + TXT_ESSENTIELS + '. Le bouton pour payer arrive ici : votre place est confirmée dès le paiement, et votre facture acquittée suit le jour même ou le lendemain.'
       : 'Le paiement de vos options ouvre quand votre panier est figé, le ' + dOuv + '. D\'ici là, vous pouvez le modifier.' }));
     else if (st === 'ok') pied.push(h('p', { class: 'fac-note fac-note-ok', text: emp ? 'Votre place est confirmée.' : 'Vos options sont commandées.' }));
     else if (st === 'rembourse') pied.push(h('p', { class: 'fac-note', text: 'Remboursée par le moyen de paiement utilisé.' }));
@@ -1973,7 +1980,7 @@
     var ttcDe = function (x) { return x ? montantTTC(x) : 0; };
     var paye = P.reduce(function (s, z) { return s + (z.x && z.x.statut === 'paye' ? ttcDe(z.x) : 0); }, 0);
     var aRegler = P.reduce(function (s, z) { return s + (z.x && z.x.statut === 'a_regler' ? ttcDe(z.x) : 0); }, 0);
-    var prochaine = !P[0].x || P[0].x.statut === 'autorise' ? 'Emplacement, à partir du ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true)
+    var prochaine = !P[0].x || P[0].x.statut === 'autorise' ? 'Emplacement, à partir du ' + jourLong(p.date_paiement_emplacement || '2027-01-01', true) + (essentielsVus(f) ? '' : ', après vérification')
       : P[0].x.statut === 'a_regler' ? 'Emplacement, à payer maintenant'
       : !P[1].x || P[1].x.statut === 'autorise' ? 'Options, après le ' + jourLong(p.date_options_figees || '2027-03-15', true)
       : P[1].x.statut === 'a_regler' ? 'Options, à payer maintenant' : 'Tout est réglé';
