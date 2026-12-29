@@ -54,6 +54,7 @@
           var depuis = Number(lireLocal(CLE_DEPUIS) || 0);
           if (!depuis) ecrireLocal(CLE_DEPUIS, String(Date.now()));
           else if (Date.now() - depuis > TRENTE_JOURS) { await client.auth.signOut({ scope: 'local' }); ecrireLocal(CLE_DEPUIS, null); return null; }
+          else ecrireLocal(CLE_DEPUIS, String(Date.now()));   // les 30 jours repartent à chaque visite, comme dans le Dashboard
         }
         return s;
       },
