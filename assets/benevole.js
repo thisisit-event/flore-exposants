@@ -114,6 +114,9 @@
   // Candidat : accès ouvert, pas encore accepté dans l'équipe (20/12) : sa fiche et ses échanges, rien d'autre
   function candidat() { return D.moi.statut !== 'accepte'; }
   function mineur() { var a = age(D.fiche.date_naissance); return a != null && a < 18; }
+  // Convention fermée à la signature (Morgan, 01/01/2027) : le nouveau texte se signe à partir du 3 avril 2027, deux semaines avant le festival.
+  // Pour rouvrir : texte version 2 en place ici et en base, puis CONV_OUVERTE = true.
+  var CONV_OUVERTE = false, CONV_DATE = '3 avril 2027';
   function convOk() { return D.convention.signee_version === D.convention.version; }
   function avecConvention() { return type() !== 'pro'; }
   function avecMoments() { return type() !== 'pro'; }
@@ -131,7 +134,7 @@
     if ((benevole() || type() === 'comite') && !sansEnvies) L.push(['envies', 'Tes envies de missions', 'Ce que tu aimerais faire', envies().length > 0, 'envies']);
     if (avecMoments()) L.push(['dispos', 'Tes moments du festival', 'On te place seulement quand tu es là', dispoFestival(), 'dispos']);
     L.push(['image', 'Ton droit à l\'image', 'Tu choisis ce que FLORE peut publier', imageOk(), 'papiers']);
-    if (avecConvention()) L.push(['convention', 'Ta convention', 'Elle te protège autant que l\'association', convOk(), 'papiers']);
+    if (avecConvention() && CONV_OUVERTE) L.push(['convention', 'Ta convention', 'Elle te protège autant que l\'association', convOk(), 'papiers']);
     return L;
   }
 
@@ -184,9 +187,9 @@
       '<div class="vip-stat vip-stat-anneau">' + V.anneau(faits, L.length) + '<div><b style="font-size:18px;color:#fff">Ta fiche</b><span>' + (faits === L.length ? 'complète' : (L.length - faits) + ' chose' + (L.length - faits > 1 ? 's' : '') + ' à faire') + '</span></div></div>' +
       (benevole() ? '<div class="vip-stat"><b>' + envies().length + '</b><span>envie' + (envies().length > 1 ? 's' : '') + ' de mission</span></div>' : '<div class="vip-stat"><b>' + esc(type() === 'comite' ? 'Comité' : type() === 'bureau' ? 'Bureau' : 'Prod') + '</b><span>ton rôle</span></div>') +
       (avecMoments() ? '<div class="vip-stat"><b>' + nDispo + '</b><span>moment' + (nDispo > 1 ? 's' : '') + ' du festival</span></div>' : '<div class="vip-stat"><b>' + (D.postes || []).length + '</b><span>mission' + ((D.postes || []).length > 1 ? 's' : '') + '</span></div>') +
-      '<div class="vip-stat"><b>' + (avecConvention() ? (convOk() ? '✓' : '1') : (imageOk() ? '✓' : '1')) + '</b><span>' + (avecConvention() ? (convOk() ? 'convention signée' : 'convention à signer') : (imageOk() ? 'droit à l\'image signé' : 'papier à signer')) + '</span></div></div>';
+      '<div class="vip-stat"><b>' + (avecConvention() && CONV_OUVERTE ? (convOk() ? '✓' : '1') : (imageOk() ? '✓' : '1')) + '</b><span>' + (avecConvention() && CONV_OUVERTE ? (convOk() ? 'convention signée' : 'convention à signer') : (imageOk() ? 'droit à l\'image signé' : 'papier à signer')) + '</span></div></div>';
     h += '<nav class="vip-onglets" aria-label="Sections">' + O.map(function (o) {
-      var pastille = o[0] === 'echanges' && nonLus && vue !== 'echanges' ? '<i>1</i>' : o[0] === 'papiers' && ((avecConvention() && !convOk()) || !imageOk()) ? '<i>!</i>' : o[0] === 'envies' && !envies().length && !sansEnvies ? '<i>!</i>' : '';
+      var pastille = o[0] === 'echanges' && nonLus && vue !== 'echanges' ? '<i>1</i>' : o[0] === 'papiers' && ((avecConvention() && CONV_OUVERTE && !convOk()) || !imageOk()) ? '<i>!</i>' : o[0] === 'envies' && !envies().length && !sansEnvies ? '<i>!</i>' : '';
       return '<button type="button" data-vue="' + o[0] + '"' + (vue === o[0] ? ' aria-current="page"' : '') + '>' + o[1] + pastille + '</button>';
     }).join('') + '</nav>' + ({ accueil: vAccueil, role: vRole, fiche: vFiche, envies: vEnvies, dispos: vDispos, postes: vPostes, equipe: vEquipe, infos: vInfos, kit: vKit, papiers: vPapiers, echanges: vEchanges }[vue] || vAccueil)() + '</div>';
     app.innerHTML = h;
@@ -412,6 +415,10 @@
           '<label><input type="radio" name="' + x[0] + '" value="0"' + (v === false ? ' checked' : '') + '><span>Non</span></label></fieldset>'; }).join('') +
       '<button class="vip-btn" type="submit">' + (imageOk() ? 'Mettre à jour' : 'Signer') + '</button><p class="vip-msg" role="status"></p></form>';
     if (!avecConvention()) return '<div class="vip-deux">' + image + '<section class="vip-carte"><span class="vip-sur">Production</span><h2>Ton contrat</h2><p class="vip-intro" style="margin-top:8px">Tu interviens comme professionnel : ton contrat ou ton devis remplace la convention bénévole.</p></section></div>';
+    if (!CONV_OUVERTE) return '<div class="vip-deux">' + image + '<section class="vip-carte mb-conv-fermee"><span class="vip-sur">À partir du ' + CONV_DATE + '</span><h2>Ma convention de bénévolat</h2>' +
+      '<p class="vip-intro" style="margin-top:8px">On termine le texte. Tu pourras le lire et le signer ici deux semaines avant le festival. Pour l\'instant, tu n\'as rien à faire.</p>' +
+      (C.signee_version ? '<p class="vip-intro" style="margin-top:8px">Tu as déjà signé la première version : on te proposera la nouvelle à cette date.</p>' : '') +
+      '<button class="vip-btn" type="button" disabled>Signer la convention</button></section></div>';
     var conv = '<section class="vip-carte"><span class="vip-sur">' + (convOk() ? 'Signée le ' + esc(V.heure(C.signee_le)) + ' par ' + esc(C.nom) + (C.parent ? ' et ' + esc(C.parent) : '') : C.signee_version ? 'Nouvelle version à signer' : 'À signer') + '</span>' +
       '<h2>Ma convention de bénévolat</h2>' +
       '<div class="mb-bref"><b>En bref</b><ul>' + bref.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul></div>' +

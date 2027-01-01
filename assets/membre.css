@@ -118,3 +118,7 @@
 .mb-art-v { background: transparent; }
 .mb-art h4 { margin: 2px 0 4px !important; }
 .mb-art p { margin: 0; line-height: 1.5; }
+/* Convention fermée à la signature jusqu'en avril */
+.mb-conv-fermee{background:#E9ECEF;box-shadow:none}
+.mb-conv-fermee h2,.mb-conv-fermee .vip-sur,.mb-conv-fermee .vip-intro{color:#56616E}
+.mb-conv-fermee .vip-btn{margin-top:16px;background:#CDD3DA;color:#56616E;cursor:default;box-shadow:none}
