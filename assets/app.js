@@ -606,7 +606,7 @@
   function carteDates(f, intro) {
     var D = lesDates(f), e = f.exposant;
     var etatPaiement = e.facture_ticket === 'payee' ? pastille('ok', 'Payée')
-      : e.facture_ticket === 'envoyee' ? pastille('alerte', 'Devis à régler') : null;
+      : e.facture_ticket === 'envoyee' ? pastille('alerte', 'Facture à régler') : null;
     return carte('Votre place et vos dates', [intro ? h('p', { class: 'dates-intro', text: intro }) : null, h('ol', { class: 'dates' }, D.liste.map(function (x) {
       var prochaine = D.prochaine && D.prochaine.cle === x.cle;
       var fait = x.cle === 'paiement' ? e.facture_ticket === 'payee' : x.passee;
@@ -1942,12 +1942,21 @@
       h('div', { class: 'fac-ttc' }, h('dt', { text: 'Total TTC' }), h('dd', { text: euros(ttc) }))) : null;
 
     // Pied : l'action qui compte selon l'état
-    var pied = [];
-    if (st === 'cours' && x.lien_paiement && !expire) {
-      var nSig = (SIG && SIG.nbASigner) ? SIG.nbASigner() : 0;
+    var pied = [], nSig = st === 'cours' && SIG && SIG.nbASigner ? SIG.nbASigner() : 0;
+    if (st === 'cours' && !expire) {
       if (nSig > 0) {
         // CGV 5.1 : aucun paiement sans la signature des documents en vigueur
         pied.push(h('p', { class: 'message message-info' }, 'Avant de payer, signez vos ' + (nSig > 1 ? nSig + ' documents' : 'documents') + ' dans ', h('a', { href: '#/engagements', text: 'Mes engagements' }), '.'));
+      } else if (!x.lien_paiement) {
+        // Facture sans lien : virement. Même case à cocher que pour la carte (CGV 5.4) avant d'ouvrir la facture
+        var pdfV = boutonFacture(x);
+        pied.push(h('p', { class: 'fac-note', text: !pdfV ? 'Votre facture à régler arrive ici.' : 'Cette facture se règle par virement : les coordonnées bancaires sont écrites dessus.' + (x.facture_numero ? ' Indiquez ' + x.facture_numero + ' en référence.' : '') + (emp ? ' Votre place est confirmée' : ' Vos options sont confirmées') + ' ici dès que FLORE a reçu votre virement.' }));
+        if (pdfV) {
+          pdfV.textContent = 'Télécharger la facture à régler'; pdfV.disabled = true;
+          pied.push(h('label', { class: 'case' }, h('input', { type: 'checkbox', onchange: function (ev) { pdfV.disabled = !ev.target.checked; } }),
+            h('span', null, 'J\'ai lu ', h('a', { href: '#/regles', text: 'le résumé des règles' }), ' et mon offre les respecte.')));
+          pied.push(h('div', { class: 'fac-outils' }, pdfV));
+        }
       } else {
         var payer = payerLien(x, 'Payer ' + euros(ttc)); payer.classList.add('bouton-inactif'); payer.setAttribute('aria-disabled', 'true');
         payer.addEventListener('click', function (ev) { if (payer.getAttribute('aria-disabled') === 'true') { ev.preventDefault(); ev.stopImmediatePropagation(); toast('Cochez d\'abord la case juste au-dessus.'); } }, true);
@@ -1965,7 +1974,7 @@
     else if (st === 'ok') pied.push(h('p', { class: 'fac-note fac-note-ok', text: emp ? 'Votre place est confirmée.' : 'Vos options sont commandées.' }));
     else if (st === 'rembourse') pied.push(h('p', { class: 'fac-note', text: 'Remboursée par le moyen de paiement utilisé.' }));
     var outils = h('div', { class: 'fac-outils' });
-    var dl = x && !(st === 'cours' && x.lien_paiement && !expire) ? boutonFacture(x) : null; if (dl) { dl.className = 'bouton bouton-secondaire fac-pdf'; dl.textContent = 'Télécharger le PDF'; outils.appendChild(dl); }
+    var dl = x && !(st === 'cours' && (!expire || nSig > 0)) ? boutonFacture(x) : null; if (dl) { dl.className = 'bouton bouton-secondaire fac-pdf'; dl.textContent = 'Télécharger le PDF'; outils.appendChild(dl); }
     if (!emp && st === 'avenir' && !f.options_figees && (f.catalogue || []).length) outils.appendChild(h('a', { class: 'bouton bouton-secondaire', href: '#/stand', text: L.length ? 'Modifier mon panier' : 'Voir les options' }));
     if (outils.children.length) pied.push(outils);
 
